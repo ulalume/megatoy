@@ -1,0 +1,253 @@
+#include "gui/window_chrome_platform.hpp"
+
+#include <AppKit/AppKit.h>
+#include <SDL3/SDL.h>
+
+namespace ui::window_chrome::platform {
+
+namespace {
+
+NSWindow *ns_window(SDL_Window *window) {
+  return (__bridge NSWindow *)SDL_GetPointerProperty(
+      SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+      nullptr);
+}
+
+bool custom_header = false;
+
+/// Whether `point`, in `window`'s coordinates, is on one of its own buttons.
+bool on_system_button(NSWindow *window, NSPoint point) {
+  for (const NSWindowButton kind :
+       {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
+    NSButton *button = [window standardWindowButton:kind];
+    if (button != nil && ![button isHidden] &&
+        NSPointInRect([button convertPoint:point fromView:nil],
+                      [button bounds])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// A double press on the header does what the system's settings say a
+/// double press on a title bar does.
+void act_on_double_click(NSWindow *window) {
+  NSString *action = [[NSUserDefaults standardUserDefaults]
+      stringForKey:@"AppleActionOnDoubleClick"];
+  if ([action isEqualToString:@"Minimize"]) {
+    [window performMiniaturize:nil];
+  } else if (![action isEqualToString:@"None"]) {
+    [window performZoom:nil];
+  }
+}
+
+/// Where the event falls in the header: on the window's own buttons, on the
+/// empty header that moves the window, or on the app's rows there.
+enum class HeaderSpot { Outside, SystemButton, Movable, App };
+
+HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
+  const NSPoint point = [event locationInWindow];
+  if (on_system_button(window, point)) {
+    return HeaderSpot::SystemButton;
+  }
+  const Regions &header = regions();
+  const NSSize size = [[window contentView] bounds].size;
+  const ImVec2 at(static_cast<float>(point.x),
+                  static_cast<float>(size.height - point.y));
+  if (at.x < 0.0f || at.y < 0.0f ||
+      at.x >= static_cast<float>(size.width) || at.y >= header.header_bottom) {
+    return HeaderSpot::Outside;
+  }
+  if (!header.popup_open) {
+    for (const ImRect &rect : header.drag) {
+      if (rect.Contains(at)) {
+        return HeaderSpot::Movable;
+      }
+    }
+  }
+  return HeaderSpot::App;
+}
+
+/**
+ * Presses on the header, before the title bar takes them: on its empty
+ * parts they move the window, as on a title bar; on the app's rows there
+ * they go to the app, with the drags and releases that follow.
+ */
+void watch_header_presses(NSWindow *window) {
+  static id monitor = nil;
+  if (monitor != nil) {
+    return;
+  }
+  static bool forwarding = false;
+  __weak NSWindow *watched = window;
+  const NSEventMask mask =
+      NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged |
+      NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown |
+      NSEventMaskRightMouseDragged | NSEventMaskRightMouseUp |
+      NSEventMaskMouseMoved;
+  monitor = [NSEvent
+      addLocalMonitorForEventsMatchingMask:mask
+                                   handler:^NSEvent *(NSEvent *event) {
+                                     NSWindow *target = watched;
+                                     if (target == nil ||
+                                         [event window] != target) {
+                                       return event;
+                                     }
+                                     NSView *app = [target contentView];
+                                     const NSEventType type = [event type];
+                                     if (forwarding) {
+                                       switch (type) {
+                                       case NSEventTypeLeftMouseDragged:
+                                         [app mouseDragged:event];
+                                         return nil;
+                                       case NSEventTypeRightMouseDragged:
+                                         [app rightMouseDragged:event];
+                                         return nil;
+                                       case NSEventTypeLeftMouseUp:
+                                         forwarding = false;
+                                         [app mouseUp:event];
+                                         return nil;
+                                       case NSEventTypeRightMouseUp:
+                                         forwarding = false;
+                                         [app rightMouseUp:event];
+                                         return nil;
+                                       default:
+                                         break;
+                                       }
+                                     }
+                                     // The title bar keeps the pointer's
+                                     // moves over it from the app, which
+                                     // takes a press where it saw the
+                                     // pointer last.
+                                     if (type == NSEventTypeMouseMoved) {
+                                       if (custom_header &&
+                                           header_spot(target, event) !=
+                                               HeaderSpot::Outside) {
+                                         [app mouseMoved:event];
+                                       }
+                                       return event;
+                                     }
+                                     const bool left =
+                                         type == NSEventTypeLeftMouseDown;
+                                     const bool right =
+                                         type == NSEventTypeRightMouseDown;
+                                     if (!custom_header || (!left && !right) ||
+                                         ([target styleMask] &
+                                          NSWindowStyleMaskFullScreen) != 0) {
+                                       return event;
+                                     }
+                                     switch (header_spot(target, event)) {
+                                     case HeaderSpot::Outside:
+                                     case HeaderSpot::SystemButton:
+                                       return event;
+                                     case HeaderSpot::Movable:
+                                       if (!left) {
+                                         return event;
+                                       }
+                                       if ([event clickCount] == 2) {
+                                         act_on_double_click(target);
+                                       } else {
+                                         [target
+                                             performWindowDragWithEvent:event];
+                                       }
+                                       return nil;
+                                     case HeaderSpot::App:
+                                       forwarding = true;
+                                       [app mouseMoved:event];
+                                       if (left) {
+                                         [app mouseDown:event];
+                                       } else {
+                                         [app rightMouseDown:event];
+                                       }
+                                       return nil;
+                                     }
+                                     return event;
+                                   }];
+}
+
+} // namespace
+
+bool can_take_header() { return true; }
+
+void apply(SDL_Window *window, bool custom) {
+  NSWindow *target = ns_window(window);
+  if (target == nil) {
+    return;
+  }
+  custom_header = custom;
+  @autoreleasepool {
+    if (custom) {
+      // A toolbar with nothing in it makes the title bar as tall as a
+      // compact toolbar's, its buttons in the middle of it.
+      NSToolbar *toolbar =
+          [[NSToolbar alloc] initWithIdentifier:@"megatoy.header"];
+      [target setStyleMask:[target styleMask] |
+                           NSWindowStyleMaskFullSizeContentView];
+      [target setTitlebarAppearsTransparent:YES];
+      [target setTitleVisibility:NSWindowTitleHidden];
+      [target setToolbar:toolbar];
+      [target setToolbarStyle:NSWindowToolbarStyleUnifiedCompact];
+      [target setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleNone];
+      watch_header_presses(target);
+    } else {
+      [target setToolbar:nil];
+      [target setToolbarStyle:NSWindowToolbarStyleAutomatic];
+      [target setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleAutomatic];
+      [target setTitleVisibility:NSWindowTitleVisible];
+      [target setTitlebarAppearsTransparent:NO];
+      [target setStyleMask:[target styleMask] &
+                           ~NSWindowStyleMaskFullSizeContentView];
+    }
+  }
+}
+
+bool is_fullscreen(SDL_Window *window) {
+  NSWindow *target = ns_window(window);
+  return target != nil &&
+         ([target styleMask] & NSWindowStyleMaskFullScreen) != 0;
+}
+
+float system_buttons_width(SDL_Window *window) {
+  NSWindow *target = ns_window(window);
+  NSButton *zoom = [target standardWindowButton:NSWindowZoomButton];
+  if (zoom == nil || [zoom isHidden]) {
+    return 0.0f;
+  }
+  const NSRect frame = [zoom convertRect:[zoom bounds] toView:nil];
+  // As far past the last button as the first stands in from the edge.
+  NSButton *close = [target standardWindowButton:NSWindowCloseButton];
+  const CGFloat margin =
+      close != nil ? [close convertRect:[close bounds] toView:nil].origin.x
+                   : 8.0;
+  return static_cast<float>(NSMaxX(frame) + margin);
+}
+
+bool draws_captions() { return false; }
+bool captions_take_imgui_input() { return false; }
+Caption hovered_caption() { return Caption::None; }
+Caption pressed_caption() { return Caption::None; }
+float caption_width(SDL_Window *) { return 0.0f; }
+void draw_caption_glyph(ImDrawList *, Caption, bool, const ImRect &, ImU32) {}
+
+bool is_maximized(SDL_Window *window) {
+  NSWindow *target = ns_window(window);
+  return target != nil && [target isZoomed];
+}
+
+void minimize(SDL_Window *window) { SDL_MinimizeWindow(window); }
+
+void toggle_maximized(SDL_Window *window) {
+  if (NSWindow *target = ns_window(window)) {
+    [target performZoom:nil];
+  }
+}
+
+void close(SDL_Window *window) {
+  if (NSWindow *target = ns_window(window)) {
+    [target performClose:nil];
+  }
+}
+
+void process_event(SDL_Window *, const SDL_Event &) {}
+
+} // namespace ui::window_chrome::platform

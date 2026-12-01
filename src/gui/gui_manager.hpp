@@ -67,6 +67,10 @@ public:
 
   bool supports_fullscreen() const;
   bool supports_quit() const;
+  /// Puts the system's title bar over the window, or the app's header.
+  void use_system_title_bar(bool system_title_bar);
+  /// Whether the app can draw the window's header in place of the system.
+  bool supports_custom_header() const;
 
   void set_theme(ui::styles::ThemeId theme);
   ui::styles::ThemeId theme() const { return theme_; }

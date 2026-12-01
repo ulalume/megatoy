@@ -15,15 +15,27 @@ ImGuiID dock_space_over_viewport(ImGuiID dockspace_id,
                                  const ImGuiViewport *viewport);
 
 /// Where a trailing button among `bar`'s tabs stands: right after them while
-/// they leave room, as ImGui lays it out, but moved to the bar's end.
+/// they leave room, as ImGui lays it out, but moved to the bar's end, the
+/// trailing buttons after it to its right.
 inline float trailing_tab_offset(const ImGuiTabBar &bar,
                                  const ImGuiTabItem &tab) {
-  return ImMax(tab.Offset, bar.BarRect.GetWidth() - tab.Width);
+  float after = 0.0f;
+  for (const ImGuiTabItem &other : bar.Tabs) {
+    if ((other.Flags & ImGuiTabItemFlags_Trailing) != 0 &&
+        other.Offset > tab.Offset && other.Width > 0.0f) {
+      after += other.Width;
+    }
+  }
+  return ImMax(tab.Offset, bar.BarRect.GetWidth() - tab.Width - after);
 }
 
 /// Draws the button among the tabs with id `tab_id` with a fill only while
 /// the pointer is over it.
 void leave_button_unfilled(ImGuiID tab_id);
+
+/// Draws nothing for the button among the tabs with id `tab_id`: it only
+/// keeps room.
+void leave_button_undrawn(ImGuiID tab_id);
 
 /// Keeps the tab bar of the dock node the current window is in drawn as the
 /// focused node's.

@@ -33,6 +33,9 @@ struct PreferencesContext {
   std::function<void(ui::styles::ThemeId theme_id)> apply_theme;
   /// Called with the new interface scale preference.
   std::function<void(float preference)> apply_ui_scale;
+  /// Called with the new title bar preference; absent where the system's
+  /// title bar is the only one.
+  std::function<void(bool system_title_bar)> apply_title_bar;
   /// Frames the audio device uses when the buffer preference is unset.
   int default_audio_buffer_frames = 0;
   /// Enlargement the display asks content for, for the automatic label.

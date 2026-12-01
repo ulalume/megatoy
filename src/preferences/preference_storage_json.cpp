@@ -132,6 +132,8 @@ public:
         read<int>(ui, "audio_buffer_frames",
                   data.ui_preferences.audio_buffer_frames);
         read<float>(ui, "ui_scale", data.ui_preferences.ui_scale);
+        read<bool>(ui, "use_system_title_bar",
+                   data.ui_preferences.use_system_title_bar);
         read<bool>(ui, "use_velocity", data.ui_preferences.use_velocity);
         read<bool>(ui, "use_pitch_bend", data.ui_preferences.use_pitch_bend);
         read<bool>(ui, "use_mod_wheel", data.ui_preferences.use_mod_wheel);
@@ -227,6 +229,7 @@ public:
       ui["ym2612_core"] = data.ui_preferences.ym2612_core;
       ui["audio_buffer_frames"] = data.ui_preferences.audio_buffer_frames;
       ui["ui_scale"] = data.ui_preferences.ui_scale;
+      ui["use_system_title_bar"] = data.ui_preferences.use_system_title_bar;
       ui["use_velocity"] = data.ui_preferences.use_velocity;
       ui["use_pitch_bend"] = data.ui_preferences.use_pitch_bend;
       ui["use_mod_wheel"] = data.ui_preferences.use_mod_wheel;

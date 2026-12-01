@@ -1,0 +1,390 @@
+#include "gui/window_chrome.hpp"
+
+#include "gui/app_window.hpp"
+#include "gui/areas.hpp"
+#include "gui/components/folded_tab_button.hpp"
+#include "gui/layouts.hpp"
+#include "gui/styles/megatoy_style.hpp"
+#include "gui/tab_bar_lines.hpp"
+#include "gui/ui_scale.hpp"
+#include "gui/window_chrome_platform.hpp"
+
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <imgui_internal.h>
+
+namespace ui::window_chrome {
+
+namespace {
+
+/// The header's height, before the interface's scale.
+constexpr float kHeaderHeight = 38.0f;
+
+struct State {
+  SDL_Window *window = nullptr;
+  bool system_title_bar = false;
+};
+
+State &state() {
+  static State value;
+  return value;
+}
+
+using platform::Caption;
+
+constexpr char kLeadingRoom[] = "##system_buttons_room";
+constexpr char kTrailingRoom[] = "##window_buttons_room";
+
+bool has_tab_bar(const ImGuiDockNode *node) {
+  return node != nullptr && node->TabBar != nullptr && !node->IsNoTabBar() &&
+         !node->IsHiddenTabBar();
+}
+
+bool holds_library(const ImGuiDockNode *node) {
+  for (const ImGuiWindow *window : node->Windows) {
+    if (areas::area_of(window->Name) == areas::Area::Sidebar) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The window's buttons, from the header's right end.
+float captions_width() {
+  if (!is_custom() || !platform::draws_captions()) {
+    return 0.0f;
+  }
+  return platform::caption_width(state().window) * 3.0f;
+}
+
+/// Where a top tab bar is empty, between its tabs and the buttons at its
+/// right: the window moves from there.
+void add_empty_tab_bar(const ImGuiDockNode &node,
+                       std::vector<ImRect> &drag) {
+  const ImGuiTabBar &bar = *node.TabBar;
+  const ImGuiID leading_room = ImHashStr(kLeadingRoom);
+  float left = bar.BarRect.Min.x;
+  float right = bar.BarRect.Max.x;
+  for (const ImGuiTabItem &tab : bar.Tabs) {
+    if (tab.Width <= 0.0f || tab.LastFrameVisible < ImGui::GetFrameCount() - 1) {
+      continue;
+    }
+    const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
+    const float start =
+        bar.BarRect.Min.x +
+        (trailing ? trailing_tab_offset(bar, tab) : tab.Offset);
+    if (trailing) {
+      right = std::min(right, start);
+    } else {
+      left = std::max(left, start + tab.Width);
+    }
+  }
+  if (right > left) {
+    drag.emplace_back(ImVec2(left, bar.BarRect.Min.y),
+                      ImVec2(right, bar.BarRect.Max.y));
+  }
+  // The room kept for the system's buttons moves the window too, around
+  // them.
+  if (const ImGuiTabItem *room =
+          ImGui::TabBarFindTabByID(const_cast<ImGuiTabBar *>(&bar),
+                                   leading_room)) {
+    drag.emplace_back(
+        ImVec2(bar.BarRect.Min.x + room->Offset, bar.BarRect.Min.y),
+        ImVec2(bar.BarRect.Min.x + room->Offset + room->Width,
+               bar.BarRect.Max.y));
+  }
+}
+
+/// The window's buttons along the header's right, lit under the pointer,
+/// and their presses where ImGui takes them.
+void draw_captions(const platform::Regions &regions) {
+  SDL_Window *window = state().window;
+  const bool maximized = platform::is_maximized(window);
+  const bool focused =
+      (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+  const bool from_imgui = platform::captions_take_imgui_input();
+
+  static Caption held = Caption::None;
+  Caption hovered = platform::hovered_caption();
+  Caption pressed = platform::pressed_caption();
+  const struct {
+    Caption caption;
+    const ImRect &rect;
+  } buttons[] = {{Caption::Minimize, regions.minimize},
+                 {Caption::Maximize, regions.maximize},
+                 {Caption::Close, regions.close}};
+  if (from_imgui) {
+    hovered = Caption::None;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    if (!regions.popup_open) {
+      for (const auto &button : buttons) {
+        if (button.rect.Contains(mouse)) {
+          hovered = button.caption;
+        }
+      }
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      held = hovered;
+    }
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+      const Caption released = held;
+      held = Caption::None;
+      if (released != Caption::None && released == hovered) {
+        switch (released) {
+        case Caption::Minimize:
+          platform::minimize(window);
+          break;
+        case Caption::Maximize:
+          platform::toggle_maximized(window);
+          break;
+        case Caption::Close:
+          platform::close(window);
+          break;
+        case Caption::None:
+          break;
+        }
+      }
+    }
+    pressed = held != Caption::None && held == hovered ? held : Caption::None;
+  }
+
+  ImDrawList *draw_list = ImGui::GetForegroundDrawList();
+  const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text, focused ? 1.0f : 0.45f);
+  for (const auto &button : buttons) {
+    const bool lit = hovered == button.caption;
+    const bool down = pressed == button.caption;
+    ImU32 glyph = text;
+    if (button.caption == Caption::Close && (lit || down)) {
+      draw_list->AddRectFilled(button.rect.Min, button.rect.Max,
+                               down ? IM_COL32(200, 60, 49, 255)
+                                    : IM_COL32(196, 43, 28, 255));
+      glyph = IM_COL32_WHITE;
+    } else if (lit || down) {
+      draw_list->AddRectFilled(
+          button.rect.Min, button.rect.Max,
+          ImGui::GetColorU32(ImGuiCol_Text, down ? 0.14f : 0.08f));
+    }
+    platform::draw_caption_glyph(draw_list, button.caption, maximized,
+                                 button.rect, glyph);
+  }
+}
+
+} // namespace
+
+namespace platform {
+
+Regions &regions() {
+  static Regions value;
+  return value;
+}
+
+void draw_drawn_caption_glyph(ImDrawList *draw_list, Caption caption,
+                              bool maximized, const ImRect &rect,
+                              ImU32 color) {
+  const float size = std::round(scale::px(10.0f));
+  const float stroke = std::max(1.0f, std::round(scale::px(1.0f)));
+  const ImVec2 centre(std::round(rect.GetCenter().x),
+                      std::round(rect.GetCenter().y));
+  const ImVec2 min(centre.x - size * 0.5f, centre.y - size * 0.5f);
+  const ImVec2 max(min.x + size, min.y + size);
+  switch (caption) {
+  case Caption::Minimize:
+    draw_list->AddRectFilled(ImVec2(min.x, centre.y),
+                             ImVec2(max.x, centre.y + stroke), color);
+    break;
+  case Caption::Maximize:
+    if (maximized) {
+      // The window behind, its corner showing above and right of the one
+      // in front.
+      const float shift = std::round(size * 0.2f);
+      draw_list->AddRect(ImVec2(min.x, min.y + shift),
+                         ImVec2(max.x - shift, max.y), color, stroke, 0,
+                         stroke);
+      draw_list->AddLine(ImVec2(min.x + shift, min.y + stroke * 0.5f),
+                         ImVec2(max.x - stroke * 0.5f, min.y + stroke * 0.5f),
+                         color, stroke);
+      draw_list->AddLine(ImVec2(max.x - stroke * 0.5f, min.y),
+                         ImVec2(max.x - stroke * 0.5f, max.y - shift),
+                         color, stroke);
+    } else {
+      draw_list->AddRect(min, max, color, stroke, 0, stroke);
+    }
+    break;
+  case Caption::Close:
+    draw_list->AddLine(min, max, color, stroke);
+    draw_list->AddLine(ImVec2(min.x, max.y), ImVec2(max.x, min.y), color,
+                       stroke);
+    break;
+  case Caption::None:
+    break;
+  }
+}
+
+} // namespace platform
+
+void attach(SDL_Window *window, bool system_title_bar) {
+  state().window = window;
+  state().system_title_bar = system_title_bar;
+  if (platform::can_take_header()) {
+    platform::apply(window, !system_title_bar);
+  }
+}
+
+void use_system_title_bar(bool system_title_bar) {
+  if (state().window == nullptr ||
+      state().system_title_bar == system_title_bar) {
+    return;
+  }
+  state().system_title_bar = system_title_bar;
+  if (platform::can_take_header()) {
+    platform::apply(state().window, !system_title_bar);
+  }
+}
+
+bool is_custom() {
+  return state().window != nullptr && !state().system_title_bar &&
+         platform::can_take_header() &&
+         !platform::is_fullscreen(state().window);
+}
+
+float strip_height() {
+  if (!is_custom()) {
+    return 0.0f;
+  }
+  return std::max(0.0f, std::round(scale::px(kHeaderHeight)) -
+                            std::round(tab_bar_height()));
+}
+
+float header_bottom() {
+  const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  if (!is_custom()) {
+    return viewport->Pos.y;
+  }
+  return viewport->Pos.y + strip_height() + tab_bar_height();
+}
+
+float clear_of_left_buttons(float x, float y) {
+  if (!is_custom() || y >= header_bottom()) {
+    return 0.0f;
+  }
+  const float width = platform::system_buttons_width(state().window);
+  return std::max(0.0f, ImGui::GetMainViewport()->Pos.x + width - x);
+}
+
+float clear_of_right_buttons(float x, float y) {
+  if (!is_custom() || y >= header_bottom()) {
+    return 0.0f;
+  }
+  const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  return std::max(0.0f, x - (viewport->Pos.x + viewport->Size.x -
+                             captions_width()));
+}
+
+void begin_frame() {
+  const float height = strip_height();
+  if (height <= 0.0f) {
+    return;
+  }
+  ImGuiViewport *viewport = ImGui::GetMainViewport();
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+  const bool open = ImGui::BeginViewportSideBar(
+      "##header_strip", viewport, ImGuiDir_Up, height,
+      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+          ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoDocking |
+          ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoInputs);
+  ImGui::PopStyleColor();
+  ImGui::PopStyleVar(2);
+  if (open) {
+    // Over each group at the top, the colour of the bar beneath; between
+    // them, the room between the areas.
+    const ImGuiWindow *strip = ImGui::GetCurrentWindow();
+    ImDrawList *draw_list = strip->DrawList;
+    const float top = strip->Pos.y;
+    const float bottom = top + strip->Size.y;
+    draw_list->AddRectFilled(
+        ImVec2(strip->Pos.x, top), ImVec2(strip->Pos.x + strip->Size.x, bottom),
+        styles::color_u32(styles::MegatoyCol::AreaSplitter));
+    for (const ImGuiDockNode *node : layouts::top_nodes()) {
+      const ImU32 color =
+          holds_library(node)
+              ? styles::color_u32(styles::MegatoyCol::BrowserHeaderBg)
+              : ImGui::GetColorU32(node->IsFocused ? ImGuiCol_TitleBgActive
+                                                   : ImGuiCol_TitleBg);
+      draw_list->AddRectFilled(ImVec2(node->Pos.x, top),
+                               ImVec2(node->Pos.x + node->Size.x, bottom),
+                               color);
+    }
+  }
+  ImGui::End();
+}
+
+void keep_leading_room() {
+  if (!is_custom()) {
+    return;
+  }
+  const float width = platform::system_buttons_width(state().window);
+  ImGuiDockNode *node = layouts::top_left_node();
+  if (width <= 0.0f || !has_tab_bar(node)) {
+    return;
+  }
+  const float room = ImGui::GetMainViewport()->Pos.x + width - node->Pos.x;
+  tab_bar_spacer(node, kLeadingRoom, ImGuiTabItemFlags_Leading, room);
+}
+
+void keep_trailing_room() {
+  const float width = captions_width();
+  ImGuiDockNode *node = layouts::top_right_node();
+  if (width <= 0.0f || !has_tab_bar(node)) {
+    return;
+  }
+  const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  const float room =
+      node->Pos.x + node->Size.x - (viewport->Pos.x + viewport->Size.x - width);
+  tab_bar_spacer(node, kTrailingRoom, ImGuiTabItemFlags_Trailing, room);
+}
+
+void end_frame() {
+  platform::Regions &regions = platform::regions();
+  regions = {};
+  if (!is_custom()) {
+    return;
+  }
+  const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  regions.header_bottom = header_bottom();
+  regions.popup_open = GImGui->OpenPopupStack.Size > 0;
+  if (const float strip = strip_height(); strip > 0.0f) {
+    regions.drag.emplace_back(viewport->Pos,
+                              ImVec2(viewport->Pos.x + viewport->Size.x,
+                                     viewport->Pos.y + strip));
+  }
+  for (const ImGuiDockNode *node : layouts::top_nodes()) {
+    if (has_tab_bar(node)) {
+      add_empty_tab_bar(*node, regions.drag);
+    }
+  }
+
+  if (const float width = captions_width(); width > 0.0f) {
+    const float button = width / 3.0f;
+    const float right = viewport->Pos.x + viewport->Size.x;
+    const float top = viewport->Pos.y;
+    regions.close = ImRect(ImVec2(right - button, top),
+                           ImVec2(right, regions.header_bottom));
+    regions.maximize = ImRect(ImVec2(right - button * 2.0f, top),
+                              ImVec2(right - button, regions.header_bottom));
+    regions.minimize = ImRect(ImVec2(right - button * 3.0f, top),
+                              ImVec2(right - button * 2.0f,
+                                     regions.header_bottom));
+    draw_captions(regions);
+  }
+}
+
+void process_event(const SDL_Event &event) {
+  if (state().window != nullptr) {
+    platform::process_event(state().window, event);
+  }
+}
+
+} // namespace ui::window_chrome

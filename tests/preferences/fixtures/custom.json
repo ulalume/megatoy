@@ -53,6 +53,7 @@
     "show_wave_viewer": false,
     "steal_oldest_note_when_full": true,
     "ui_scale": 1.5,
+    "use_system_title_bar": false,
     "use_mod_wheel": false,
     "use_pitch_bend": true,
     "use_velocity": true,

@@ -29,6 +29,12 @@ std::vector<ImGuiID> &unfilled_buttons() {
   return buttons;
 }
 
+/// The buttons among the tabs that only keep room.
+std::vector<ImGuiID> &undrawn_buttons() {
+  static std::vector<ImGuiID> buttons;
+  return buttons;
+}
+
 bool is_pointed_at(ImGuiID id) {
   const ImGuiContext &g = *GImGui;
   return id != 0 && (g.HoveredId == id || g.HoveredIdPreviousFrame == id ||
@@ -80,7 +86,9 @@ void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
   const float shown_bottom = bar.BarRect.Max.y - line;
   draw_list->PushClipRect(bar.BarRect.Min, bar.BarRect.Max, true);
   for (const ImGuiTabItem &tab : bar.Tabs) {
-    if (tab.Width <= 0.0f) {
+    if (tab.Width <= 0.0f ||
+        std::find(undrawn_buttons().begin(), undrawn_buttons().end(),
+                  tab.ID) != undrawn_buttons().end()) {
       continue;
     }
     // The shown tab keeps its colour under the pointer; its close button
@@ -164,6 +172,13 @@ ImGuiID dock_space_over_viewport(ImGuiID dockspace_id,
 
 void leave_button_unfilled(ImGuiID tab_id) {
   auto &buttons = unfilled_buttons();
+  if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
+    buttons.push_back(tab_id);
+  }
+}
+
+void leave_button_undrawn(ImGuiID tab_id) {
+  auto &buttons = undrawn_buttons();
   if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
     buttons.push_back(tab_id);
   }

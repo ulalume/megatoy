@@ -297,6 +297,11 @@ PreferencesContext make_preferences_context(AppContext &ctx) {
       [&ctx](float preference) {
         ctx.services.gui_manager.apply_ui_scale(preference);
       },
+      ctx.services.gui_manager.supports_custom_header()
+          ? std::function<void(bool)>([&ctx](bool system_title_bar) {
+              ctx.services.gui_manager.use_system_title_bar(system_title_bar);
+            })
+          : std::function<void(bool)>(),
       ctx.services.audio_manager.default_buffer_frames(),
       ctx.services.gui_manager.display_scale(),
   };

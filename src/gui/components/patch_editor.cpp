@@ -1,5 +1,6 @@
 #include "patch_editor.hpp"
 #include "audio/audio_manager.hpp"
+#include "gui/layouts.hpp"
 #include "gui/app_window.hpp"
 
 #include "common.hpp"
@@ -1158,12 +1159,12 @@ void render_patch_editor_tab_buttons(PatchEditorContext &context) {
       ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
   render_open_patches_button(context, node);
 
-  // A new patch from the right of the editors' tabs, as the folder icon adds
-  // a folder at the right of the browser's search row.
+  // A new patch from the window's top right, as the folder icon adds a
+  // folder at the right of the browser's search row.
   static bool new_patch_pressed = false;
-  const auto new_patch =
-      tab_bar_button(node, "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
-                     ImGuiTabItemFlags_Trailing, unshown_tab_height());
+  const auto new_patch = tab_bar_button(
+      layouts::top_right_node(), "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
+      ImGuiTabItemFlags_Trailing, unshown_tab_height());
   if (folded_tab_button_clicked(new_patch, new_patch_pressed) &&
       context.new_patch) {
     context.new_patch();

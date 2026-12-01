@@ -469,6 +469,11 @@ void render_general_page(PreferencesContext &context) {
 
   render_ui_scale_combo(context);
 
+  if (context.apply_title_bar &&
+      ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
+    context.apply_title_bar(ui_prefs.use_system_title_bar);
+  }
+
   section_title("Editing");
   static constexpr const char *multi_edit_modes[] = {
       "Relative (keep the distance between operators)",

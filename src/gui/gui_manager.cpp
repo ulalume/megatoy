@@ -15,6 +15,7 @@
 #include "gui/styles/theme.hpp"
 #include "gui/tab_bar_lines.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "patches/instrument_icons.hpp"
 #include "platform/file_dialog.hpp"
@@ -194,6 +195,8 @@ bool GuiManager::initialize(const std::string &window_title, int width,
   }
 
   ui::init_icon_font();
+  ui::window_chrome::attach(
+      window_, preferences_.ui_preferences().use_system_title_bar);
 
   sync_imgui_ini();
   sync_web_imgui_ini();
@@ -309,6 +312,8 @@ void GuiManager::begin_frame(bool waveform_shown) {
   ui::layouts::fit_sidebar_to_width();
   ui::areas::close_empty_main_group();
 
+  ui::window_chrome::begin_frame();
+
   ImGuiViewport *viewport = ImGui::GetMainViewport();
   ImGuiID dockspace_id = viewport->ID;
 
@@ -388,6 +393,7 @@ bool GuiManager::is_minimized() const {
 
 void GuiManager::process_event(const SDL_Event &event) {
   ImGui_ImplSDL3_ProcessEvent(&event);
+  ui::window_chrome::process_event(event);
 
   switch (event.type) {
   case SDL_EVENT_KEY_DOWN:
@@ -549,6 +555,14 @@ void GuiManager::set_fullscreen(bool enable) {
       std::cerr << "Failed to exit fullscreen: " << SDL_GetError() << std::endl;
     }
   }
+}
+
+void GuiManager::use_system_title_bar(bool system_title_bar) {
+  ui::window_chrome::use_system_title_bar(system_title_bar);
+}
+
+bool GuiManager::supports_custom_header() const {
+  return megatoy::platform::is_desktop();
 }
 
 bool GuiManager::supports_fullscreen() const {

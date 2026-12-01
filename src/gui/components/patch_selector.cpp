@@ -6,6 +6,7 @@
 #include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "patch_selector_shared.hpp"
 #include "patch_tree_view.hpp"
@@ -149,6 +150,15 @@ void render_patch_selector_contents(PatchSelectorContext &context,
       styles::color_u32(styles::MegatoyCol::BrowserHeaderBg));
   window->DrawList->PopClipRect();
   const float work_right = window->WorkRect.Max.x;
+  // In the window's header, the row stands clear of the window's buttons.
+  window->WorkRect.Max.x -=
+      window_chrome::clear_of_right_buttons(work_right, header_top);
+  if (const float inset = window_chrome::clear_of_left_buttons(
+          ImGui::GetCursorScreenPos().x, header_top);
+      inset > 0.0f) {
+    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + inset,
+                                     ImGui::GetCursorScreenPos().y));
+  }
   if (context.add_folder) {
     window->WorkRect.Max.x -= render_add_folder_icon(context);
   }

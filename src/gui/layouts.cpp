@@ -5,6 +5,7 @@
 #include "gui/window_title.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <algorithm>
 #include <optional>
 #include <string>
 
@@ -34,6 +35,49 @@ struct SidebarWidths {
 } sidebar;
 
 } // namespace
+
+namespace {
+
+void collect_top_nodes(ImGuiDockNode *node, float top,
+                       std::vector<ImGuiDockNode *> &nodes) {
+  if (node == nullptr || !node->IsVisible) {
+    return;
+  }
+  if (node->IsSplitNode()) {
+    collect_top_nodes(node->ChildNodes[0], top, nodes);
+    collect_top_nodes(node->ChildNodes[1], top, nodes);
+    return;
+  }
+  if (node->Pos.y <= top + 0.5f) {
+    nodes.push_back(node);
+  }
+}
+
+} // namespace
+
+std::vector<ImGuiDockNode *> top_nodes() {
+  std::vector<ImGuiDockNode *> nodes;
+  ImGuiDockNode *root =
+      ImGui::DockBuilderGetNode(ImGui::GetMainViewport()->ID);
+  if (root != nullptr) {
+    collect_top_nodes(root, root->Pos.y, nodes);
+  }
+  std::sort(nodes.begin(), nodes.end(),
+            [](const ImGuiDockNode *a, const ImGuiDockNode *b) {
+              return a->Pos.x < b->Pos.x;
+            });
+  return nodes;
+}
+
+ImGuiDockNode *top_left_node() {
+  const auto nodes = top_nodes();
+  return nodes.empty() ? nullptr : nodes.front();
+}
+
+ImGuiDockNode *top_right_node() {
+  const auto nodes = top_nodes();
+  return nodes.empty() ? nullptr : nodes.back();
+}
 
 bool window_is_narrow() {
   return ImGui::GetMainViewport()->WorkSize.x <

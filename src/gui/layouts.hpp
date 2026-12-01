@@ -1,6 +1,18 @@
 #pragma once
 
+#include <vector>
+
+struct ImGuiDockNode;
+
 namespace ui::layouts {
+
+/// The dock space's groups shown along the window's top, left to right.
+std::vector<ImGuiDockNode *> top_nodes();
+
+/// The group at the top left and the one at the top right, which may be the
+/// same; nullptr before the dock space is laid out.
+ImGuiDockNode *top_left_node();
+ImGuiDockNode *top_right_node();
 
 /**
  * Whether the window is too narrow for the library beside the editor.
