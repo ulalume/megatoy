@@ -1,5 +1,7 @@
 #pragma once
 
+struct ImGuiDockNode;
+
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
@@ -81,6 +83,12 @@ struct PatchSelectorContext {
   std::optional<std::string> pending_duplicate;
   /// A drop in the tree, carried out once the tree is no longer being drawn.
   std::function<void()> pending_drop;
+  /// The app's menu button, `size` square at the cursor; absent where the
+  /// menus are in the system's menu bar.
+  std::function<void(float size)> menu_button;
+  /// The same at the left of a dock's tabs, while the library is folded or
+  /// closed.
+  std::function<void(ImGuiDockNode *node)> menu_tab_button;
 };
 
 void render_patch_selector(const char *title, PatchSelectorContext &context);

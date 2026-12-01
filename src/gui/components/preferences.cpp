@@ -732,7 +732,9 @@ void render_input_page(PreferencesContext &context) {
 void render_preferences_window(const char *title, PreferencesContext &context) {
   auto &ui_prefs = context.ui_prefs;
   const bool open_sound_tab = std::exchange(context.open_sound_tab, false);
-  if (open_sound_tab) {
+  const bool focus =
+      std::exchange(context.open_preferences, false) || open_sound_tab;
+  if (focus) {
     ui_prefs.show_preferences = true;
   }
   if (!ui_prefs.show_preferences) {
@@ -741,7 +743,7 @@ void render_preferences_window(const char *title, PreferencesContext &context) {
 
   ImGui::SetNextWindowSize(ui::scale::px(ImVec2(480, 260)),
                            ImGuiCond_FirstUseEver);
-  if (open_sound_tab) {
+  if (focus) {
     ImGui::SetNextWindowFocus();
   }
 

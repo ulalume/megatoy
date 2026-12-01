@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/components/menu_builder.hpp"
 #include "gui/components/operator_selection.hpp"
 #include "ym2612/operator_edit.hpp"
 #include <functional>
@@ -56,6 +57,9 @@ void paste_operator_command(OperatorCommandContext &context);
 void swap_operators_command(OperatorCommandContext &context);
 
 /// The three items, shared by the Edit menu and an operator's context menu.
+/// The commands as rows of `menu`.
+void operator_command_items(MenuBuilder &menu, OperatorCommandContext &context);
+
 void render_operator_command_items(OperatorCommandContext &context);
 
 } // namespace ui

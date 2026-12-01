@@ -20,6 +20,8 @@ struct PreferencesContext {
   bool &open_add_folder_dialog;
   /// Show the window with the Sound tab selected. Consumed when it is drawn.
   bool &open_sound_tab;
+  /// Bring the window to the front. Consumed when it is drawn.
+  bool &open_preferences;
   const std::vector<std::string> &connected_midi_devices;
   std::string midi_status_message;
   bool show_web_midi_button = false;

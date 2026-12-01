@@ -77,7 +77,8 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
       [&ctx](const std::string &message, std::function<void()> proceed) {
         ctx.ui_state().danger_confirmation_state.request_merge_folders(
             message, std::move(proceed));
-      }};
+      },
+      ui_state.open_preferences};
 }
 
 FooterBarContext make_footer_bar_context(AppContext &ctx) {
@@ -276,6 +277,7 @@ PreferencesContext make_preferences_context(AppContext &ctx) {
       ui_state.prefs,
       ui_state.open_add_folder_dialog,
       ui_state.open_sound_preferences,
+      ui_state.open_preferences,
       state.connected_midi_inputs(),
       midi_status.message,
       midi_status.show_enable_button,
@@ -323,6 +325,14 @@ FrameContexts::FrameContexts(AppContext &ctx)
       midi_keyboard(make_midi_keyboard_context(ctx)),
       patch_lab(make_patch_lab_context(ctx)),
       waveform(make_waveform_context(ctx)) {
+  if (!main_menu_is_native()) {
+    patch_selector.menu_button = [this](float size) {
+      render_main_menu_button(main_menu, size);
+    };
+    patch_selector.menu_tab_button = [this](ImGuiDockNode *node) {
+      render_main_menu_tab_button(main_menu, node);
+    };
+  }
   patch_editor.begin_history = [&ctx, this](const std::string &label,
                                             const std::string &merge_key) {
     patch_actions::activate_document(ctx, patch_editor.document);

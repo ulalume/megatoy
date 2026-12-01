@@ -107,8 +107,19 @@ void render_tree(PatchSelectorContext &context) {
   ImGui::EndChild();
 }
 
-/// Everything inside the library, whether a window or folded away.
-void render_patch_selector_contents(PatchSelectorContext &context) {
+/// The menu button at the start of the filter row; returns the width it
+/// takes.
+float render_menu_button(PatchSelectorContext &context) {
+  const float size = ImGui::GetFrameHeight();
+  context.menu_button(size);
+  ImGui::SameLine();
+  return size + ImGui::GetStyle().ItemSpacing.x;
+}
+
+/// Everything inside the library, whether a window or folded away. The
+/// menu button leads its filter row unless `with_menu_button` is false.
+void render_patch_selector_contents(PatchSelectorContext &context,
+                                    bool with_menu_button = true) {
   if (context.workspace_is_empty && context.add_folder) {
     render_empty_workspace_prompt(context);
     render_add_folder_button(context);
@@ -140,6 +151,9 @@ void render_patch_selector_contents(PatchSelectorContext &context) {
   const float work_right = window->WorkRect.Max.x;
   if (context.add_folder) {
     window->WorkRect.Max.x -= render_add_folder_icon(context);
+  }
+  if (with_menu_button && context.menu_button) {
+    render_menu_button(context);
   }
   render_filter_bar(context);
   window->WorkRect.Max.x = work_right;
@@ -205,9 +219,13 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
   static const ImGuiID popup_id = ImHashStr("##folded_library");
   static bool open_at_press = false;
 
-  const auto button = folded_tab_button(
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID),
-      "##folded_library", LIBRARY_ICON, LIBRARY_TITLE);
+  ImGuiDockNode *node =
+      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+  if (context.menu_tab_button) {
+    context.menu_tab_button(node);
+  }
+  const auto button = folded_tab_button(node, "##folded_library",
+                                        LIBRARY_ICON, LIBRARY_TITLE);
   if (!button) {
     return;
   }
@@ -229,20 +247,24 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
     return;
   }
   ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
-  render_patch_selector_contents(context);
+  render_patch_selector_contents(context, false);
   ImGui::PopItemFlag();
   ImGui::EndPopup();
 }
 
 /// The closed library as the same button, a click on which brings
 /// the sidebar back.
-void render_closed_patch_selector(bool &show) {
+void render_closed_patch_selector(PatchSelectorContext &context) {
   static bool pressed = false;
-  const auto button = folded_tab_button(
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID),
-      "##folded_library", LIBRARY_ICON, LIBRARY_TITLE);
+  ImGuiDockNode *node =
+      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+  if (context.menu_tab_button) {
+    context.menu_tab_button(node);
+  }
+  const auto button = folded_tab_button(node, "##folded_library",
+                                        LIBRARY_ICON, LIBRARY_TITLE);
   if (folded_tab_button_clicked(button, pressed)) {
-    show = true;
+    context.prefs.show_patch_selector = true;
   }
 }
 
@@ -257,7 +279,7 @@ void render_patch_selector(const char *title, PatchSelectorContext &context) {
     return;
   }
   if (!prefs.show_patch_selector) {
-    render_closed_patch_selector(prefs.show_patch_selector);
+    render_closed_patch_selector(context);
     return;
   }
 

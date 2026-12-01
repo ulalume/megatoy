@@ -1,6 +1,5 @@
 #pragma once
 
-#include "gui/components/bar_centre_fit.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/save_export_state.hpp"
@@ -8,6 +7,7 @@
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
 #include <functional>
+#include <imgui_internal.h>
 
 namespace ui {
 
@@ -36,8 +36,23 @@ struct MainMenuContext {
   std::function<void()> close_patch;
   /// Ask before a folder being added merges in the ones inside it.
   PreferenceManager::ConfirmReplace confirm_replace_folders;
+  /// Raised to bring the preferences to the front.
+  bool &open_preferences;
 };
 
+/// Whether the app's menus are in the system's menu bar, leaving no menu
+/// button to draw.
+bool main_menu_is_native();
+
+/// The menu button, `size` square at the cursor, and the menus it opens.
+void render_main_menu_button(MainMenuContext &context, float size);
+
+/// The menu button at the left of `node`'s tabs.
+void render_main_menu_tab_button(MainMenuContext &context,
+                                 ImGuiDockNode *node);
+
+/// What the menus do each frame, wherever they are shown: their shortcuts,
+/// the system's menu bar's choices, and the dialogs they open.
 void render_main_menu(MainMenuContext &context);
 
 } // namespace ui
