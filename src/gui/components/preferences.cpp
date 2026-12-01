@@ -1,5 +1,4 @@
 #include "preferences.hpp"
-#include "audio/load_meter.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
 #include "gui/components/menu_rows.hpp"
@@ -645,15 +644,7 @@ void render_sound_page(PreferencesContext &context) {
     }
     ImGui::TextWrapped("Lower values reduce latency but increase the risk of "
                        "audio dropouts.");
-
-    ImGui::Spacing();
   }
-
-  static constexpr const char *load_readings[] = {"Peak", "Peak and average"};
-  ui_prefs.audio_load_reading = static_cast<int>(
-      audio::load_reading_from_int(ui_prefs.audio_load_reading));
-  ui::combo("Load meter", &ui_prefs.audio_load_reading, load_readings,
-            static_cast<int>(std::size(load_readings)));
 
   section_title("Channels");
   // Not a MIDI setting: the channel allocator runs the same whichever

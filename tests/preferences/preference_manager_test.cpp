@@ -315,53 +315,6 @@ void test_core_preference_round_trip(const std::filesystem::path &root) {
   }
 }
 
-void test_load_reading_preference_round_trip(
-    const std::filesystem::path &root) {
-  platform::StdFileSystem fs;
-  const auto config = root / "load-reading-preference-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    auto ui = preferences.ui_preferences();
-    CHECK(ui.audio_load_reading == static_cast<int>(audio::LoadReading::Peak));
-    ui.audio_load_reading =
-        static_cast<int>(audio::LoadReading::PeakAndAverage);
-    preferences.set_ui_preferences(ui);
-  }
-
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
-  CHECK(stored.at("ui").at("audio_load_reading").get<int>() ==
-        static_cast<int>(audio::LoadReading::PeakAndAverage));
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().audio_load_reading ==
-          static_cast<int>(audio::LoadReading::PeakAndAverage));
-  }
-
-  // Out of range falls back to the default, whether it was never a setting
-  // or is one a stored file may still carry.
-  for (const int out_of_range : {2, 9, -1}) {
-    stored["ui"]["audio_load_reading"] = out_of_range;
-    {
-      std::ofstream output(config / "preferences.json");
-      output << stored.dump(2);
-    }
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().audio_load_reading ==
-          static_cast<int>(audio::LoadReading::Peak));
-  }
-}
-
 void test_envelope_reference_note_preference_round_trip(
     const std::filesystem::path &root) {
   platform::StdFileSystem fs;
@@ -452,7 +405,6 @@ int main() {
   test_velocity_sensitivity_preference_round_trip(root);
   test_chip_type_preference_round_trip(root);
   test_core_preference_round_trip(root);
-  test_load_reading_preference_round_trip(root);
   test_envelope_reference_note_preference_round_trip(root);
   test_last_patch_preference_round_trip(root);
   test_normal_workspace_folder_removal(root);

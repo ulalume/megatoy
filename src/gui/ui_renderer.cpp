@@ -85,6 +85,7 @@ void render_all(AppContext &ctx) {
 
   os_file_drop::submit_source();
   render_main_menu(contexts.main_menu);
+  render_footer_bar(contexts.footer_bar);
   render_patch_drop_feedback(contexts.patch_drop);
   render_confirmation_dialog(contexts.confirmation);
   render_patch_duplicate_dialog(ctx);

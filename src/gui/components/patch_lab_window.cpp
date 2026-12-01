@@ -652,8 +652,9 @@ void render_patch_lab(const char *title, PatchLabContext &context,
   ImGui::SetNextWindowSize(ui::scale::px(ImVec2(700, 320)),
                            ImGuiCond_FirstUseEver);
 
-  areas::keep_in_area(areas::Area::FooterRight, title);
-  if (!ui::begin_window(title, &context.prefs.show_patch_lab)) {
+  areas::keep_in_area(areas::Area::FooterRight, title,
+                      ImGuiDockNodeFlags_NoTabBar);
+  if (!ui::begin_window(title, nullptr)) {
     ImGui::End();
     return;
   }

@@ -46,7 +46,7 @@
     "show_mml": false,
     "show_mml_console": true,
     "show_patch_editor": true,
-    "show_patch_lab": true,
+    "show_patch_lab": false,
     "show_patch_selector": true,
     "show_preferences": true,
     "show_quick_edit": false,

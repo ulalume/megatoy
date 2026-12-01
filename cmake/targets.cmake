@@ -135,6 +135,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
   src/gui/components/envelope_image.cpp
+  src/gui/components/footer_bar.cpp
   src/gui/envelope/envelope_curve.cpp
   src/gui/input/history_shortcuts.cpp
   src/gui/input/keyboard_typing.cpp

@@ -69,9 +69,6 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
         patch_actions::begin_change(ctx, label, {});
       },
       [&ctx]() { patch_actions::commit_change(ctx); },
-      ctx.services.audio_manager.load_meter(),
-      ui_state.open_sound_preferences,
-      ctx.services.audio_manager.default_buffer_frames(),
       [&ctx]() { patch_actions::new_patch(ctx); },
       [&ctx]() {
         request_close_document(ctx,
@@ -81,6 +78,14 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
         ctx.ui_state().danger_confirmation_state.request_merge_folders(
             message, std::move(proceed));
       }};
+}
+
+FooterBarContext make_footer_bar_context(AppContext &ctx) {
+  auto &ui_state = ctx.app_state().ui_state();
+  return {ui_state.prefs, ctx.services.patch_session,
+          ctx.services.audio_manager.load_meter(),
+          ui_state.open_sound_preferences,
+          ctx.services.audio_manager.default_buffer_frames()};
 }
 
 PatchDropContext make_patch_drop_context(AppContext &ctx) {
@@ -309,6 +314,7 @@ WaveformContext make_waveform_context(AppContext &ctx) {
 
 FrameContexts::FrameContexts(AppContext &ctx)
     : owner(&ctx), main_menu(make_main_menu_context(ctx)),
+      footer_bar(make_footer_bar_context(ctx)),
       patch_drop(make_patch_drop_context(ctx)),
       confirmation(make_confirmation_context(ctx)),
       patch_editor(make_patch_editor_context(ctx)),
@@ -317,13 +323,6 @@ FrameContexts::FrameContexts(AppContext &ctx)
       midi_keyboard(make_midi_keyboard_context(ctx)),
       patch_lab(make_patch_lab_context(ctx)),
       waveform(make_waveform_context(ctx)) {
-  main_menu.bar_centre_size = [this](BarCentreFit fit) {
-    return scale_play_size(midi_keyboard, fit);
-  };
-  main_menu.bar_centre = [this](BarCentreFit fit, float left, float right,
-                                float row_y) {
-    render_scale_play(midi_keyboard, fit, left, right, row_y);
-  };
   patch_editor.begin_history = [&ctx, this](const std::string &label,
                                             const std::string &merge_key) {
     patch_actions::activate_document(ctx, patch_editor.document);
