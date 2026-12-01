@@ -159,17 +159,37 @@ void render_patch_selector_contents(PatchSelectorContext &context,
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + inset,
                                      ImGui::GetCursorScreenPos().y));
   }
+  const float row_left = window->WorkRect.Min.x;
   if (context.add_folder) {
     window->WorkRect.Max.x -= render_add_folder_icon(context);
   }
   if (with_menu_button && context.menu_button) {
     render_menu_button(context);
   }
-  render_filter_bar(context);
+  render_search_button(context);
+  // Between the buttons, the header moves the window.
+  window_chrome::movable_area(
+      ImRect(ImVec2(ImGui::GetItemRectMax().x, header_top),
+             ImVec2(window->WorkRect.Max.x, header_bottom)));
   window->WorkRect.Max.x = work_right;
   ImGui::PopStyleVar();
-  ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
-                                   header_bottom + ui::scale::px(kHeaderGap)));
+
+  // The search row below the header, on a band of the same colour.
+  float tree_top = header_bottom + ui::scale::px(kHeaderGap);
+  if (search_row_open(context)) {
+    const float row_top = header_bottom;
+    const float row_bottom = row_top + ImGui::GetFrameHeight() +
+                             ui::scale::px(kHeaderPadding) * 2.0f;
+    window->DrawList->AddRectFilled(
+        ImVec2(window->Pos.x, row_top),
+        ImVec2(window->Pos.x + window->Size.x, row_bottom),
+        styles::color_u32(styles::MegatoyCol::BrowserHeaderBg));
+    ImGui::SetCursorScreenPos(
+        ImVec2(row_left, row_top + ui::scale::px(kHeaderPadding)));
+    render_search_row(context);
+    tree_top = row_bottom + ui::scale::px(kHeaderGap);
+  }
+  ImGui::SetCursorScreenPos(ImVec2(row_left, tree_top));
   render_tree(context);
 
   if (context.pending_remove_folder && context.remove_folder) {

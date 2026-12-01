@@ -1,6 +1,7 @@
 #pragma once
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 struct SDL_Window;
 union SDL_Event;
@@ -42,6 +43,10 @@ void begin_frame();
 void keep_leading_room();
 /// The same at the right end, called after the other buttons there.
 void keep_trailing_room();
+
+/// Takes `rect`, part of the header the app leaves empty, as moving the
+/// window this frame.
+void movable_area(const ImRect &rect);
 
 /// Once the windows are drawn: where the header can move the window, and
 /// the window's buttons over it.

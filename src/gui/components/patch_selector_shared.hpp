@@ -30,7 +30,15 @@ void entry_context_menu(PatchSelectorContext &context,
 /// pending_icon_picker.
 void render_icon_picker(PatchSelectorContext &context);
 
-/// The search box above the tree, and its star menu.
-void render_filter_bar(PatchSelectorContext &context);
+/// The search button, a frame high and square at the cursor, which opens
+/// the search row below the library's header; Ctrl/Cmd+F opens it too.
+void render_search_button(PatchSelectorContext &context);
+
+/// Whether the search row shows: once opened, until it is left empty.
+bool search_row_open(const PatchSelectorContext &context);
+
+/// The search row: its box, taking the keyboard as it opens, and the stars
+/// that show the patches rated that many or more.
+void render_search_row(PatchSelectorContext &context);
 
 } // namespace ui::selector_detail

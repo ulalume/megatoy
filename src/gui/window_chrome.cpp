@@ -33,6 +33,12 @@ State &state() {
 
 using platform::Caption;
 
+/// The empty parts of the header the app's rows report this frame.
+std::vector<ImRect> &movable_areas() {
+  static std::vector<ImRect> areas;
+  return areas;
+}
+
 constexpr char kLeadingRoom[] = "##system_buttons_room";
 constexpr char kTrailingRoom[] = "##window_buttons_room";
 
@@ -346,12 +352,21 @@ void keep_trailing_room() {
   tab_bar_spacer(node, kTrailingRoom, ImGuiTabItemFlags_Trailing, room);
 }
 
+void movable_area(const ImRect &rect) {
+  if (is_custom() && rect.Min.y < header_bottom() && rect.GetWidth() > 0.0f) {
+    movable_areas().push_back(rect);
+  }
+}
+
 void end_frame() {
   platform::Regions &regions = platform::regions();
   regions = {};
+  std::vector<ImRect> reported;
+  reported.swap(movable_areas());
   if (!is_custom()) {
     return;
   }
+  regions.drag = std::move(reported);
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
   regions.header_bottom = header_bottom();
   regions.popup_open = GImGui->OpenPopupStack.Size > 0;

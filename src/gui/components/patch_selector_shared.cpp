@@ -1,4 +1,5 @@
 #include "patch_selector_shared.hpp"
+#include "gui/components/centred_glyph.hpp"
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
 
@@ -180,63 +181,6 @@ void entry_context_menu(PatchSelectorContext &context,
   ui::end_popup();
 }
 
-namespace {
-
-/**
- * Beside the search box, while it is typed in or the menu is in use: the
- * stars, dragged as the editor's rating is to show the patches rated that
- * many or more. Writes the pick into `query` as it changes, and sets
- * `refocus` once it is let go.
- */
-void render_star_menu(const ImRect &box, bool typing, std::string &query,
-                      bool &refocus) {
-  static bool open = false;
-  open = open || typing;
-  if (!open) {
-    return;
-  }
-  // Against the box's right end and as tall, so the list below stays in
-  // sight; below it where the screen has no room to its right. The stars
-  // take all of it, the room around them included.
-  const ImGuiStyle &style = ImGui::GetStyle();
-  const float padding = style.FramePadding.x + style.WindowPadding.x;
-  const ImVec2 size(star_rating_width(padding), box.GetHeight());
-  const ImGuiViewport *viewport = ImGui::GetMainViewport();
-  ImGui::SetNextWindowPos(box.Max.x + size.x <=
-                                  viewport->WorkPos.x + viewport->WorkSize.x
-                              ? ImVec2(box.Max.x, box.Min.y)
-                              : ImVec2(box.Min.x, box.Max.y));
-  ImGui::SetNextWindowSize(size);
-  ImGui::PushStyleColor(ImGuiCol_WindowBg,
-                        ImGui::GetStyleColorVec4(ImGuiCol_PopupBg));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, style.PopupRounding);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, style.PopupBorderSize);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0.0f, 0.0f));
-  ImGui::Begin("##star_search", nullptr,
-               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                   ImGuiWindowFlags_NoSavedSettings |
-                   ImGuiWindowFlags_NoFocusOnAppearing |
-                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking);
-  ImGui::PopStyleVar(4);
-  ImGui::PopStyleColor();
-  ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-
-  int stars = patches::least_stars(patches::parse_search(query).stars);
-  if (star_rating_slider("##stars", stars, "Rating", padding)) {
-    query = patches::with_least_stars(query, stars);
-  }
-  refocus = refocus || ImGui::IsItemDeactivated();
-
-  const bool held =
-      ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) ||
-      ImGui::IsWindowFocused();
-  ImGui::End();
-  open = typing || held;
-}
-
-} // namespace
-
 void render_icon_picker(PatchSelectorContext &context) {
   static std::string picking;
   if (context.pending_icon_picker) {
@@ -259,20 +203,79 @@ void render_icon_picker(PatchSelectorContext &context) {
   ImGui::EndPopup();
 }
 
-void render_filter_bar(PatchSelectorContext &context) {
+namespace {
+
+/// Whether the search row shows, and whether its box takes the keyboard in
+/// the next frame.
+struct SearchRow {
+  bool open = false;
+  bool focus = false;
+};
+
+SearchRow &search_row() {
+  static SearchRow row;
+  return row;
+}
+
+bool is_filtering(const PatchSelectorContext &context) {
+  const auto search = patches::parse_search(context.prefs.metadata_search_query);
+  return !search.text_lower.empty() || search.stars.active();
+}
+
+} // namespace
+
+void render_search_button(PatchSelectorContext &context) {
+  auto &row = search_row();
+  const float size = ImGui::GetFrameHeight();
+  const bool filtering = is_filtering(context);
+  const bool pressed = ImGui::Selectable("##search_button", row.open,
+                                         ImGuiSelectableFlags_None,
+                                         ImVec2(size, size));
+  draw_centred_glyph(ICON_MEGATOY_MAGNIFYING_GLASS, ImGui::GetItemRectMin(),
+                     ImGui::GetItemRectMax(),
+                     row.open || filtering
+                         ? ImGui::GetColorU32(ImGuiCol_Text)
+                         : styles::color_u32(styles::MegatoyCol::TextMuted));
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Search");
+  }
+  if (pressed) {
+    // Shut again while it holds nothing; otherwise back into its box.
+    if (row.open && !filtering) {
+      row.open = false;
+    } else {
+      row.open = true;
+      row.focus = true;
+    }
+  }
+  const ImGuiIO &io = ImGui::GetIO();
+  if ((io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
+      ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+    row.open = true;
+    row.focus = true;
+  }
+}
+
+bool search_row_open(const PatchSelectorContext &context) {
+  auto &row = search_row();
+  row.open = row.open || is_filtering(context);
+  return row.open;
+}
+
+void render_search_row(PatchSelectorContext &context) {
+  auto &row = search_row();
   auto &prefs = context.prefs;
   char search_buffer[128];
   std::strncpy(search_buffer, prefs.metadata_search_query.c_str(),
                sizeof(search_buffer));
   search_buffer[sizeof(search_buffer) - 1] = '\0';
 
-  // Back into the box once a rating is picked from its menu, typing on
-  // after its text rather than over it.
-  static bool refocus = false;
+  // Into the box as the row opens; back into it once a rating is picked,
+  // typing on after its text rather than over it.
   static bool to_end = false;
-  if (refocus) {
+  if (row.focus) {
     ImGui::SetKeyboardFocusHere();
-    refocus = false;
+    row.focus = false;
     to_end = true;
   }
   const auto place_cursor = [](ImGuiInputTextCallbackData *data) {
@@ -283,19 +286,27 @@ void render_filter_bar(PatchSelectorContext &context) {
     }
     return 0;
   };
-  // The search box takes the row, up to where the caller has narrowed it to.
+  const ImGuiStyle &style = ImGui::GetStyle();
+  const float stars_width = star_rating_width();
+  // The box takes the row up to the stars at its right end.
   ImGui::SetNextItemWidth(ImGui::GetCurrentWindow()->WorkRect.Max.x -
-                          ImGui::GetCursorScreenPos().x);
+                          ImGui::GetCursorScreenPos().x - stars_width -
+                          style.ItemSpacing.x);
   // The clear button sits over the box's right end and has to win the hover.
   ImGui::SetNextItemAllowOverlap();
-  if (ImGui::InputTextWithHint(
-          "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
-          search_buffer, sizeof(search_buffer),
-          ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
+  if (ImGui::InputTextWithHint("##SharedSearch", "Search...", search_buffer,
+                               sizeof(search_buffer),
+                               ImGuiInputTextFlags_CallbackAlways,
+                               place_cursor)) {
     prefs.metadata_search_query = std::string(search_buffer);
   }
   const bool typing = ImGui::IsItemActive();
+  const bool box_left = ImGui::IsItemDeactivated();
   const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+  if (typing && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    prefs.metadata_search_query.clear();
+    row.open = false;
+  }
   if (!prefs.metadata_search_query.empty()) {
     const float size = box.GetHeight();
     ImGui::SetCursorScreenPos(ImVec2(box.Max.x - size, box.Min.y));
@@ -305,11 +316,29 @@ void render_filter_bar(PatchSelectorContext &context) {
     if (ImGui::Button(ICON_MEGATOY_XMARK "##clear_search",
                       ImVec2(size, size))) {
       prefs.metadata_search_query.clear();
+      row.focus = true;
     }
     ImGui::PopStyleColor(2);
   }
 
-  render_star_menu(box, typing, prefs.metadata_search_query, refocus);
+  // The stars, dragged as the editor's rating is to show the patches rated
+  // that many or more.
+  ImGui::SetCursorScreenPos(ImVec2(box.Max.x + style.ItemSpacing.x, box.Min.y));
+  int stars = patches::least_stars(
+      patches::parse_search(prefs.metadata_search_query).stars);
+  if (star_rating_slider("##stars", stars, "Rating")) {
+    prefs.metadata_search_query =
+        patches::with_least_stars(prefs.metadata_search_query, stars);
+  }
+  const bool rating = ImGui::IsItemActive();
+  if (ImGui::IsItemDeactivated()) {
+    row.focus = true;
+  }
+
+  // Left with nothing in it, the row shuts.
+  if (box_left && !rating && !row.focus && !is_filtering(context)) {
+    row.open = false;
+  }
 }
 
 } // namespace ui::selector_detail
