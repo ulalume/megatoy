@@ -127,6 +127,10 @@
     {
       "name": "redo",
       "from": "iconoven:redo"
+    },
+    {
+      "name": "sidebar",
+      "from": "custom"
     }
   ]
 }

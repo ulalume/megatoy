@@ -28,26 +28,49 @@ const char *add_folder_label() {
                                                    : "Add Folder...";
 }
 
-/// Add Folder as a header button at the right end of the header row, its
-/// right edge on the tree's below. Drawn before the row, which is kept clear
-/// of it; returns the width it takes.
-float render_add_folder_icon(PatchSelectorContext &context) {
+/**
+ * The buttons at the right end of the header row, its right edge on the
+ * tree's below: Add Folder, then, unless `folded`, the search button and the
+ * sidebar's, which hides the library. Drawn before the row, which is kept
+ * clear of them; returns the width they take.
+ */
+float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
   const float size = ImGui::GetFrameHeight();
+  const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
   ImGuiWindow *window = ImGui::GetCurrentWindow();
-  const float right = window->WorkRect.Max.x + window->WindowPadding.x -
-                      ui::scale::px(1.0f);
-  ImGui::SetCursorScreenPos(ImVec2(right - size, row.y));
-  if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
-                    ImGui::GetColorU32(ImGuiCol_Text))) {
-    context.add_folder();
+  float left = window->WorkRect.Max.x + window->WindowPadding.x -
+               ui::scale::px(1.0f);
+  const auto next = [&] {
+    left -= size;
+    ImGui::SetCursorScreenPos(ImVec2(left, row.y));
+    left -= gap;
+  };
+  if (!folded) {
+    next();
+    if (header_button("##sidebar", ICON_MEGATOY_SIDEBAR, true, false,
+                      ImGui::GetColorU32(ImGuiCol_Text))) {
+      context.prefs.show_patch_selector = false;
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", LIBRARY_TITLE);
+    }
+    next();
+    render_search_button(context);
   }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", add_folder_label());
+  if (context.add_folder) {
+    next();
+    if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
+                      ImGui::GetColorU32(ImGuiCol_Text))) {
+      context.add_folder();
+    }
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s", add_folder_label());
+    }
   }
   ImGui::SetCursorScreenPos(row);
-  return window->WorkRect.Max.x - (right - size) +
-         ImGui::GetStyle().ItemSpacing.x;
+  return window->WorkRect.Max.x - left + ImGui::GetStyle().ItemSpacing.x -
+         gap;
 }
 
 /// The search row's band reaches this far below it, and the tree starts
@@ -102,8 +125,9 @@ float render_menu_button(PatchSelectorContext &context) {
 
 /**
  * Everything inside the library, whether a window or folded away. Its
- * header row leads with the menu and search buttons, the search row opening
- * below it; folded, the search row itself stands in the header row.
+ * header row leads with the menu button and ends with Add Folder, search
+ * and the sidebar's button, the search row opening below it; folded, the
+ * search row itself stands in the header row beside Add Folder.
  */
 void render_patch_selector_contents(PatchSelectorContext &context,
                                     bool folded = false) {
@@ -144,19 +168,18 @@ void render_patch_selector_contents(PatchSelectorContext &context,
     }
   }
   const float row_left = window->WorkRect.Min.x;
-  if (context.add_folder) {
-    window->WorkRect.Max.x -= render_add_folder_icon(context);
-  }
+  window->WorkRect.Max.x -= render_header_end_buttons(context, folded);
   if (folded) {
     render_search_row(context);
   } else {
+    float start = ImGui::GetCursorScreenPos().x;
     if (context.menu_button) {
       render_menu_button(context);
+      start = ImGui::GetItemRectMax().x;
     }
-    render_search_button(context);
     // Between the buttons, the header moves the window.
     window_chrome::movable_area(
-        ImRect(ImVec2(ImGui::GetItemRectMax().x, header_top),
+        ImRect(ImVec2(start, header_top),
                ImVec2(window->WorkRect.Max.x, header_bottom)));
   }
   window->WorkRect.Max.x = work_right;
@@ -238,13 +261,12 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
   static const ImGuiID popup_id = ImHashStr("##folded_library");
   static bool open_at_press = false;
 
-  ImGuiDockNode *node =
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+  ImGuiDockNode *node = layouts::top_left_editor_node();
   if (context.menu_tab_button) {
     context.menu_tab_button(node);
   }
   const auto button = folded_tab_button(node, "##folded_library",
-                                        LIBRARY_ICON, LIBRARY_TITLE);
+                                        ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE);
   if (!button) {
     return;
   }
@@ -278,13 +300,12 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
 /// the sidebar back.
 void render_closed_patch_selector(PatchSelectorContext &context) {
   static bool pressed = false;
-  ImGuiDockNode *node =
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+  ImGuiDockNode *node = layouts::top_left_editor_node();
   if (context.menu_tab_button) {
     context.menu_tab_button(node);
   }
   const auto button = folded_tab_button(node, "##folded_library",
-                                        LIBRARY_ICON, LIBRARY_TITLE);
+                                        ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE);
   if (folded_tab_button_clicked(button, pressed)) {
     context.prefs.show_patch_selector = true;
   }

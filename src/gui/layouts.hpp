@@ -14,6 +14,11 @@ std::vector<ImGuiDockNode *> top_nodes();
 ImGuiDockNode *top_left_node();
 ImGuiDockNode *top_right_node();
 
+/// The editors' group at the top left, beside the library or at the
+/// window's left without it; the dock space's central group before the
+/// dock space is laid out.
+ImGuiDockNode *top_left_editor_node();
+
 /**
  * Whether the window is too narrow for the library beside the editor.
  * The browser then folds away, the waveform goes above the keyboard, and the

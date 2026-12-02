@@ -1150,9 +1150,7 @@ void render_patch_editors(PatchEditorContext &context,
 }
 
 void render_patch_editor_tab_buttons(PatchEditorContext &context) {
-  ImGuiDockNode *node =
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
-  render_open_patches_button(context, node);
+  render_open_patches_button(context, layouts::top_left_editor_node());
 
   // A new patch from the window's top right, as the folder icon adds a
   // folder at the right of the browser's search row.

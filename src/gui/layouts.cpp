@@ -86,6 +86,15 @@ ImGuiDockNode *top_left_node() {
   return nodes.empty() ? nullptr : nodes.front();
 }
 
+ImGuiDockNode *top_left_editor_node() {
+  for (ImGuiDockNode *node : top_nodes()) {
+    if (!areas::holds_side_view(*node)) {
+      return node;
+    }
+  }
+  return ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+}
+
 ImGuiDockNode *top_right_node() {
   const auto nodes = top_nodes();
   return nodes.empty() ? nullptr : nodes.back();
