@@ -35,9 +35,8 @@ float render_add_folder_icon(PatchSelectorContext &context) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
   const float size = ImGui::GetFrameHeight();
   ImGuiWindow *window = ImGui::GetCurrentWindow();
-  const float right =
-      window->InnerRect.Max.x - ui::scale::px(1.0f) -
-      window_chrome::clear_of_right_buttons(window->InnerRect.Max.x, row.y);
+  const float right = window->WorkRect.Max.x + window->WindowPadding.x -
+                      ui::scale::px(1.0f);
   ImGui::SetCursorScreenPos(ImVec2(right - size, row.y));
   if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
                     ImGui::GetColorU32(ImGuiCol_Text))) {
@@ -101,15 +100,18 @@ float render_menu_button(PatchSelectorContext &context) {
   return size + ImGui::GetStyle().ItemSpacing.x;
 }
 
-/// Everything inside the library, whether a window or folded away. The
-/// menu button leads its filter row unless `with_menu_button` is false.
+/**
+ * Everything inside the library, whether a window or folded away. Its
+ * header row leads with the menu and search buttons, the search row opening
+ * below it; folded, the search row itself stands in the header row.
+ */
 void render_patch_selector_contents(PatchSelectorContext &context,
-                                    bool with_menu_button = true) {
-  // The add-folder icon closes the filter row, which is kept clear of it.
-  // Docked, the row stands at the window's top, as tall as the editors' tabs
-  // beside it, its contents as far in as the folders' below.
+                                    bool folded = false) {
+  // The add-folder icon closes the header row, which is kept clear of it.
+  // The row stands at the window's top, as tall as the editors' tabs beside
+  // it, its contents as far in as the folders' below.
   ImGuiWindow *window = ImGui::GetCurrentWindow();
-  if (window->DockNode != nullptr) {
+  if (window->DockNode != nullptr || folded) {
     ImGui::SetCursorPosY(0.0f);
   }
   ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding,
@@ -129,33 +131,40 @@ void render_patch_selector_contents(PatchSelectorContext &context,
       styles::color_u32(styles::MegatoyCol::BrowserHeaderBg));
   window->DrawList->PopClipRect();
   const float work_right = window->WorkRect.Max.x;
-  // In the window's header, the row stands clear of the window's buttons.
-  window->WorkRect.Max.x -=
-      window_chrome::clear_of_right_buttons(work_right, header_top);
-  if (const float inset = window_chrome::clear_of_left_buttons(
-          ImGui::GetCursorScreenPos().x, header_top);
-      inset > 0.0f) {
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + inset,
-                                     ImGui::GetCursorScreenPos().y));
+  // In the window's header, the row stands clear of the window's buttons;
+  // folded, it opens below the header.
+  if (!folded) {
+    window->WorkRect.Max.x -=
+        window_chrome::clear_of_right_buttons(work_right, header_top);
+    if (const float inset = window_chrome::clear_of_left_buttons(
+            ImGui::GetCursorScreenPos().x, header_top);
+        inset > 0.0f) {
+      ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + inset,
+                                       ImGui::GetCursorScreenPos().y));
+    }
   }
   const float row_left = window->WorkRect.Min.x;
   if (context.add_folder) {
     window->WorkRect.Max.x -= render_add_folder_icon(context);
   }
-  if (with_menu_button && context.menu_button) {
-    render_menu_button(context);
+  if (folded) {
+    render_search_row(context);
+  } else {
+    if (context.menu_button) {
+      render_menu_button(context);
+    }
+    render_search_button(context);
+    // Between the buttons, the header moves the window.
+    window_chrome::movable_area(
+        ImRect(ImVec2(ImGui::GetItemRectMax().x, header_top),
+               ImVec2(window->WorkRect.Max.x, header_bottom)));
   }
-  render_search_button(context);
-  // Between the buttons, the header moves the window.
-  window_chrome::movable_area(
-      ImRect(ImVec2(ImGui::GetItemRectMax().x, header_top),
-             ImVec2(window->WorkRect.Max.x, header_bottom)));
   window->WorkRect.Max.x = work_right;
   ImGui::PopStyleVar();
 
   // The search row below the header, on a band of the same colour.
   float tree_top = header_bottom + ui::scale::px(kHeaderGap);
-  if (search_row_open(context)) {
+  if (!folded && search_row_open(context)) {
     const float row_top = header_bottom;
     const float row_bottom = row_top + ImGui::GetFrameHeight() +
                              ui::scale::px(kHeaderPadding) * 2.0f;
@@ -220,7 +229,8 @@ void render_patch_selector_contents(PatchSelectorContext &context,
 
 /**
  * The library folded into a button at the left of the editors' tabs.
- * It opens the browser as a menu does, over the editor at its least width,
+ * It opens the browser as a menu does, over the editor at its least width
+ * from the window's left edge, its search row always shown,
  * and leaves it open while patches are chosen so each shows behind it; a
  * click outside closes it.
  */
@@ -238,10 +248,13 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
   if (!button) {
     return;
   }
-  const ImVec2 below(button->min.x, button->max.y);
   open_popup_from(*button, popup_id, open_at_press);
 
+  // At the window's left edge, from the bottom of the editors' tab bar.
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
+  const ImVec2 below(viewport->Pos.x, node->TabBar != nullptr
+                                          ? node->TabBar->BarRect.Max.y
+                                          : button->max.y);
   const float bottom = viewport->WorkPos.y + viewport->WorkSize.y;
   ImGui::SetNextWindowPos(below);
   ImGui::SetNextWindowSize(
@@ -256,7 +269,7 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
     return;
   }
   ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
-  render_patch_selector_contents(context, false);
+  render_patch_selector_contents(context, true);
   ImGui::PopItemFlag();
   ImGui::EndPopup();
 }

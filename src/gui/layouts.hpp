@@ -42,7 +42,7 @@ void fit_footer_to_waveform(bool waveform_shown);
 /**
  * Narrows the library before the patch editor as the window narrows,
  * down to its least width, then the editor to its own. Below the two least
- * widths together the browser is folded away. Its divider dragged well below
+ * widths together the browser is folded away. Its divider let go well below
  * its least width closes it (take_library_dragged_shut). Called before the
  * dockspace is submitted.
  */
@@ -51,7 +51,7 @@ void fit_sidebar_to_width();
 /// The library's least width beside the editor, and its width folded.
 float library_min_width();
 
-/// Whether the library's divider was dragged far enough to close it since
+/// Whether the library's divider was let go far enough in to close it since
 /// this was last asked.
 bool take_library_dragged_shut();
 

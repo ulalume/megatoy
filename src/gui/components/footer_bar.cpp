@@ -252,7 +252,8 @@ float button_width(float text_width) {
 /**
  * A button of the bar at `x`, the bar's frame height tall and centred in it,
  * highlighted while its popup `popup` is open. Pressing it opens the popup
- * above it, or closes it when open. Its label is drawn by the caller.
+ * above it, right-aligned with it, or closes it when open. Its label is
+ * drawn by the caller.
  */
 bool bar_button(const char *id, const char *popup, float x, float width) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
@@ -262,13 +263,14 @@ bool bar_button(const char *id, const char *popup, float x, float width) {
   const bool open = ImGui::IsPopupOpen(popup);
   const bool pressed = ImGui::Selectable(
       id, open, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(width, height));
-  const ImVec2 min = ImGui::GetItemRectMin();
+  const ImVec2 max = ImGui::GetItemRectMax();
   if (pressed && !open) {
     ImGui::OpenPopup(popup);
   }
+  // Its right edge on the button's, so it stays inside the window.
   if (ImGui::IsPopupOpen(popup)) {
-    ImGui::SetNextWindowPos(ImVec2(min.x, bar->Pos.y), ImGuiCond_Always,
-                            ImVec2(0.0f, 1.0f));
+    ImGui::SetNextWindowPos(ImVec2(max.x, bar->Pos.y), ImGuiCond_Always,
+                            ImVec2(1.0f, 1.0f));
   }
   return pressed;
 }

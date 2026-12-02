@@ -232,7 +232,10 @@ bool header_button(const char *id, const char *icon, bool shown, bool held,
   if (held) {
     ImGui::Dummy(extent);
   } else {
-    pressed = ImGui::InvisibleButton(id, extent);
+    // Taken as it goes down, as a tab is: a search box left as the button
+    // is pressed shuts its row before the button is let go.
+    pressed =
+        ImGui::InvisibleButton(id, extent, ImGuiButtonFlags_PressedOnClick);
   }
   const ImU32 fill =
       ImGui::GetColorU32(held                     ? ImGuiCol_HeaderActive
@@ -314,6 +317,11 @@ void render_search_row(PatchSelectorContext &context) {
   }
   const bool typing = ImGui::IsItemActive();
   const bool box_left = ImGui::IsItemDeactivated();
+  // The box shows it takes the keys by its text cursor alone, without the
+  // keyboard navigation's frame.
+  if (typing) {
+    ImGui::SetNavCursorVisible(false);
+  }
   const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
   if (typing && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
     prefs.metadata_search_query.clear();
