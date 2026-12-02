@@ -5,6 +5,7 @@
 #include "gui/components/named_slider.hpp"
 #include "gui/components/panel.hpp"
 #include "gui/components/preferences.hpp"
+#include "gui/components/tab_style_button.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
@@ -385,16 +386,10 @@ bool panel_switch(const char *id, const char *icon, const char *title,
   const float size = ImGui::GetFrameHeight();
   ImGui::SetCursorScreenPos(
       ImVec2(x, bar->Pos.y + (bar->Size.y - size) * 0.5f));
-  const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
-  const ImU32 fill = ImGui::GetColorU32(
-      shown ? ImGuiCol_TabSelected
-            : (ImGui::IsItemHovered() ? ImGuiCol_TabHovered : ImGuiCol_Tab));
-  ImGui::GetWindowDrawList()->AddRectFilled(
-      ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), fill,
-      ImGui::GetStyle().TabRounding);
-  label_last_item(icon, shown
-                            ? ImGui::GetColorU32(ImGuiCol_Text)
-                            : styles::color_u32(styles::MegatoyCol::TextMuted));
+  const bool pressed = tab_style_button(
+      id, icon, shown, false,
+      shown ? ImGui::GetColorU32(ImGuiCol_Text)
+            : styles::color_u32(styles::MegatoyCol::TextMuted));
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("%s", title);
   }

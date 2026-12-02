@@ -80,10 +80,12 @@ void arrange_top_right_tabs() {
     return tab.Window != nullptr ? 3 : 4;
   };
   ImVector<ImGuiTabItem> &tabs = node->TabBar->Tabs;
-  std::stable_sort(tabs.begin(), tabs.end(),
-                   [&rank](const ImGuiTabItem &a, const ImGuiTabItem &b) {
-                     return rank(a) < rank(b);
-                   });
+  const auto by_rank = [&rank](const ImGuiTabItem &a, const ImGuiTabItem &b) {
+    return rank(a) < rank(b);
+  };
+  if (!std::is_sorted(tabs.begin(), tabs.end(), by_rank)) {
+    std::stable_sort(tabs.begin(), tabs.end(), by_rank);
+  }
 }
 
 bool has_tab_bar(const ImGuiDockNode *node) {

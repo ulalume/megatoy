@@ -862,7 +862,7 @@ struct ListedTab {
 };
 
 /// The Preferences window.
-ImGuiWindow *preferences_window(const PatchEditorContext &) {
+ImGuiWindow *preferences_window() {
   static const std::string id = panel_window_id(PREFERENCES_TITLE);
   return ImGui::FindWindowByName(id.c_str());
 }
@@ -876,7 +876,7 @@ std::vector<ListedTab> tabs_in_order(PatchEditorContext &context) {
                     ImGui::FindWindowByName(
                         document_window_title(context, *document).c_str())});
   }
-  if (ImGuiWindow *window = preferences_window(context)) {
+  if (ImGuiWindow *window = preferences_window()) {
     tabs.push_back({std::nullopt, window});
   }
   for (ListedTab &tab : tabs) {
@@ -926,8 +926,7 @@ ListedRow listed_row(PatchEditorContext &context, const ListedTab &tab) {
   if (!tab.document) {
     return {.icon = PREFERENCES_ICON,
             .icon_scale = 1.0f,
-            .name = PREFERENCES_TITLE,
-            .closable = false};
+            .name = PREFERENCES_TITLE};
   }
   const auto *document = session.find_document(*tab.document);
   const char *icon = document_icon(session, *document);

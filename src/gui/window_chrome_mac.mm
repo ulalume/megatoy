@@ -52,9 +52,6 @@ constexpr float kResizeCorner = 16.0f;
 
 HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
   const NSPoint point = [event locationInWindow];
-  if (on_system_button(window, point)) {
-    return HeaderSpot::SystemButton;
-  }
   const Regions &header = regions();
   const NSSize size = [[window contentView] bounds].size;
   const ImVec2 at(static_cast<float>(point.x),
@@ -62,6 +59,9 @@ HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
   if (at.x < 0.0f || at.y < 0.0f ||
       at.x >= static_cast<float>(size.width) || at.y >= header.header_bottom) {
     return HeaderSpot::Outside;
+  }
+  if (on_system_button(window, point)) {
+    return HeaderSpot::SystemButton;
   }
   // Along the window's edges and round its corners the system resizes it.
   const float right = static_cast<float>(size.width) - at.x;
@@ -312,9 +312,9 @@ void process_event(SDL_Window *window, const SDL_Event &event) {
   // SDL gives the window back its own style as it leaves full screen, the
   // title bar above the content again and the frame as tall as it was less
   // the title bar; the header takes the style back and the window its
-  // frame from before.
+  // frame from before, kept with either header.
   static NSRect windowed_frame = NSZeroRect;
-  if (!custom_header || event.type < SDL_EVENT_WINDOW_FIRST ||
+  if (event.type < SDL_EVENT_WINDOW_FIRST ||
       event.type > SDL_EVENT_WINDOW_LAST) {
     return;
   }
@@ -323,9 +323,10 @@ void process_event(SDL_Window *window, const SDL_Event &event) {
       ([target styleMask] & NSWindowStyleMaskFullScreen) != 0) {
     return;
   }
-  if (([target styleMask] & NSWindowStyleMaskFullSizeContentView) == 0 ||
-      [target toolbar] == nil ||
-      [target titleVisibility] != NSWindowTitleHidden) {
+  if (custom_header &&
+      (([target styleMask] & NSWindowStyleMaskFullSizeContentView) == 0 ||
+       [target toolbar] == nil ||
+       [target titleVisibility] != NSWindowTitleHidden)) {
     apply(window, true);
     if (!NSIsEmptyRect(windowed_frame)) {
       [target setFrame:windowed_frame display:YES];

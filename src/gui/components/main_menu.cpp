@@ -307,8 +307,7 @@ void render_menu_popup(MainMenuContext &context, bool &open_about) {
   ImGuiMenuBuilder imgui;
   MenuBuilder &builder = imgui;
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ui::list_row_spacing());
-  if (ImGui::BeginMenu("megatoy")) {
-    ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ui::list_row_spacing());
+  if (ui::begin_menu("megatoy")) {
     if (builder.item("About megatoy")) {
       open_about = true;
     }
@@ -324,8 +323,7 @@ void render_menu_popup(MainMenuContext &context, bool &open_about) {
     ui::end_menu();
   }
   for (std::size_t menu = 0; menu < std::size(kMenuTitles); ++menu) {
-    if (ImGui::BeginMenuEx(kMenuTitles[menu], kMenuIcons[menu])) {
-      ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ui::list_row_spacing());
+    if (ui::begin_menu(kMenuTitles[menu], true, kMenuIcons[menu])) {
       menu_items(menu, builder, context);
       ui::end_menu();
     }

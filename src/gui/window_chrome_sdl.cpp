@@ -21,6 +21,11 @@ constexpr Uint64 kDoubleClickMs = 400;
 SDL_HitTestResult last_hit = SDL_HITTEST_NORMAL;
 
 SDL_HitTestResult find_hit(SDL_Window *window, const SDL_Point *point) {
+  // Filling the screen, the window has no edges to resize nor header to move
+  // it by.
+  if (is_fullscreen(window)) {
+    return SDL_HITTEST_NORMAL;
+  }
   const ImVec2 at(static_cast<float>(point->x), static_cast<float>(point->y));
   if (!is_maximized(window)) {
     int width = 0;

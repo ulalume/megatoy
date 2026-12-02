@@ -202,21 +202,33 @@ void finish_tab_bars() {
   const float shift = (scale::px(kTabRoomAbove - kTabRoomBelow) -
                        GImGui->Style.TabBarBorderSize) *
                       0.5f;
+  struct Span {
+    float laid;
+    float width;
+    float move;
+    bool button;
+  };
+  std::vector<Span> spans;
   for_each_tab_bar([&](const ImGuiDockNode &node, const ImGuiTabBar &bar) {
+    spans.clear();
+    for (const ImGuiTabItem &tab : bar.Tabs) {
+      const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
+      const float left = tab_left(bar, tab);
+      const float laid = trailing ? bar.BarRect.Min.x + tab.Offset : left;
+      spans.push_back({laid, tab.Width, left - laid,
+                       (tab.Flags & ImGuiTabItemFlags_Button) != 0});
+    }
     for (ImDrawVert &vert : node.HostWindow->DrawList->VtxBuffer) {
       if (vert.pos.y < bar.BarRect.Min.y - 1.0f ||
           vert.pos.y > bar.BarRect.Max.y) {
         continue;
       }
-      for (const ImGuiTabItem &tab : bar.Tabs) {
-        const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
-        const float left = tab_left(bar, tab);
-        const float laid = trailing ? bar.BarRect.Min.x + tab.Offset : left;
-        if (vert.pos.x >= laid - 1.0f &&
-            vert.pos.x <= laid + tab.Width + 1.0f) {
-          vert.pos.x += left - laid;
+      for (const Span &span : spans) {
+        if (vert.pos.x >= span.laid - 1.0f &&
+            vert.pos.x <= span.laid + span.width + 1.0f) {
+          vert.pos.x += span.move;
           // A button's icon is set in the middle of its own fill.
-          if ((tab.Flags & ImGuiTabItemFlags_Button) == 0) {
+          if (!span.button) {
             vert.pos.y += shift;
           }
           break;

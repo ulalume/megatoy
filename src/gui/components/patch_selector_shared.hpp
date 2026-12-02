@@ -30,16 +30,6 @@ void entry_context_menu(PatchSelectorContext &context,
 /// pending_icon_picker.
 void render_icon_picker(PatchSelectorContext &context);
 
-/**
- * A button of the library's header, a frame high and square at the cursor,
- * drawn as a tab: rounded, filled as the shown tab while `shown`, lit under
- * the pointer otherwise, with `icon` in its middle in `icon_color`. While
- * `held` it is filled in the selected colour and takes no presses. Returns
- * whether it was pressed.
- */
-bool header_button(const char *id, const char *icon, bool shown, bool held,
-                   ImU32 icon_color);
-
 /// The search button, a header button that opens the search row below the
 /// library's header, held while the row holds a search; Ctrl/Cmd+F opens
 /// the row too.

@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace ui {
 
@@ -37,8 +38,9 @@ inline float bar_item_spacing() {
 
 /// BeginMenu, BeginPopup and BeginPopupContextItem with their items spaced
 /// like list rows. Each that returns true is closed by end_menu or end_popup.
-inline bool begin_menu(const char *label, bool enabled = true) {
-  if (!ImGui::BeginMenu(label, enabled)) {
+inline bool begin_menu(const char *label, bool enabled = true,
+                       const char *icon = nullptr) {
+  if (!ImGui::BeginMenuEx(label, icon, enabled)) {
     return false;
   }
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, list_row_spacing());

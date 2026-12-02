@@ -27,12 +27,12 @@ struct UIPreferences {
    * audio device.
    */
   int audio_buffer_frames = 0;
+  /// The system's title bar over the window instead of the app's header.
+  bool use_system_title_bar = false;
   /**
    * Factor the interface is drawn at; 0 follows the display. Values outside
    * the supported range are clamped when the style is built.
    */
-  /// The system's title bar over the window instead of the app's header.
-  bool use_system_title_bar = false;
   float ui_scale = 0.0f;
   bool use_velocity = true;
   int velocity_sensitivity_depth = 100;

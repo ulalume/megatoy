@@ -1,5 +1,5 @@
 #include "patch_selector_shared.hpp"
-#include "gui/components/centred_glyph.hpp"
+#include "gui/components/tab_style_button.hpp"
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
 
@@ -224,36 +224,10 @@ bool is_filtering(const PatchSelectorContext &context) {
 
 } // namespace
 
-bool header_button(const char *id, const char *icon, bool shown, bool held,
-                   ImU32 icon_color) {
-  const float size = ImGui::GetFrameHeight();
-  const ImVec2 extent(size, size);
-  bool pressed = false;
-  if (held) {
-    ImGui::Dummy(extent);
-  } else {
-    // Taken as it goes down, as a tab is: a search box left as the button
-    // is pressed shuts its row before the button is let go.
-    pressed =
-        ImGui::InvisibleButton(id, extent, ImGuiButtonFlags_PressedOnClick);
-  }
-  const ImU32 fill =
-      ImGui::GetColorU32(held                     ? ImGuiCol_HeaderActive
-                         : shown                  ? ImGuiCol_TabSelected
-                         : ImGui::IsItemHovered() ? ImGuiCol_TabHovered
-                                                  : ImGuiCol_Tab);
-  const ImVec2 min = ImGui::GetItemRectMin();
-  const ImVec2 max = ImGui::GetItemRectMax();
-  ImGui::GetWindowDrawList()->AddRectFilled(min, max, fill,
-                                            ImGui::GetStyle().TabRounding);
-  draw_centred_glyph(icon, min, max, icon_color);
-  return pressed;
-}
-
 void render_search_button(PatchSelectorContext &context) {
   auto &row = search_row();
   const bool filtering = is_filtering(context);
-  const bool pressed = header_button(
+  const bool pressed = tab_style_button(
       "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, row.open, filtering,
       row.open || filtering ? ImGui::GetColorU32(ImGuiCol_Text)
                             : styles::color_u32(styles::MegatoyCol::TextMuted));
@@ -264,8 +238,10 @@ void render_search_button(PatchSelectorContext &context) {
     row.open = !row.open;
     row.focus = row.open;
   }
+  // Not while another box takes the keys or a dialog is up.
   const ImGuiIO &io = ImGui::GetIO();
-  if ((io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
+  if (!io.WantTextInput && ImGui::GetTopMostPopupModal() == nullptr &&
+      (io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
       ImGui::IsKeyPressed(ImGuiKey_F, false)) {
     row.open = true;
     row.focus = true;
@@ -323,7 +299,8 @@ void render_search_row(PatchSelectorContext &context) {
     ImGui::SetNavCursorVisible(false);
   }
   const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-  if (typing && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+  // Escape leaves the box, and clears the search and shuts the row.
+  if (box_left && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
     prefs.metadata_search_query.clear();
     row.open = false;
   }

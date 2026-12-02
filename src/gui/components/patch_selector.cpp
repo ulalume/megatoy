@@ -3,6 +3,7 @@
 
 #include "gui/areas.hpp"
 #include "gui/components/folded_tab_button.hpp"
+#include "gui/components/tab_style_button.hpp"
 #include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
@@ -12,8 +13,10 @@
 #include "patch_tree_view.hpp"
 
 #include "gui/fonts/megatoy_icons.hpp"
+#include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,8 +33,7 @@ const char *add_folder_label() {
 
 /// Add Folder, a header button at the cursor.
 void render_add_folder_button(PatchSelectorContext &context) {
-  if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
-                    ImGui::GetColorU32(ImGuiCol_Text))) {
+  if (tab_style_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS)) {
     context.add_folder();
   }
   if (ImGui::IsItemHovered()) {
@@ -50,12 +52,12 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
   const float size = ImGui::GetFrameHeight();
   const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
   ImGuiWindow *window = ImGui::GetCurrentWindow();
-  float left = window->WorkRect.Max.x + window->WindowPadding.x -
-               ui::scale::px(1.0f);
+  const float right = window->WorkRect.Max.x;
+  // The left edge of the next button, then of the last one drawn.
+  float left = right + window->WindowPadding.x - ui::scale::px(1.0f) + gap;
   const auto next = [&] {
-    left -= size;
+    left -= gap + size;
     ImGui::SetCursorScreenPos(ImVec2(left, row.y));
-    left -= gap;
   };
   if (folded) {
     if (context.add_folder) {
@@ -64,8 +66,7 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
     }
   } else {
     next();
-    if (header_button("##sidebar", ICON_MEGATOY_SIDEBAR, true, false,
-                      ImGui::GetColorU32(ImGuiCol_Text))) {
+    if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, true)) {
       context.prefs.show_patch_selector = false;
     }
     if (ImGui::IsItemHovered()) {
@@ -75,8 +76,7 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
     render_search_button(context);
   }
   ImGui::SetCursorScreenPos(row);
-  return window->WorkRect.Max.x - left + ImGui::GetStyle().ItemSpacing.x -
-         gap;
+  return std::max(0.0f, right - left + ImGui::GetStyle().ItemSpacing.x);
 }
 
 /// The search row's band reaches this far below it, and the tree starts
@@ -120,15 +120,6 @@ void render_tree(PatchSelectorContext &context) {
   ImGui::EndChild();
 }
 
-/// The menu button at the start of the filter row; returns the width it
-/// takes.
-float render_menu_button(PatchSelectorContext &context) {
-  const float size = ImGui::GetFrameHeight();
-  context.menu_button(size);
-  ImGui::SameLine();
-  return size + ImGui::GetStyle().ItemSpacing.x;
-}
-
 /**
  * Everything inside the library, whether a window or folded away. Its
  * header row leads with the menu button and Add Folder and ends with search
@@ -137,7 +128,6 @@ float render_menu_button(PatchSelectorContext &context) {
  */
 void render_patch_selector_contents(PatchSelectorContext &context,
                                     bool folded = false) {
-  // The add-folder icon closes the header row, which is kept clear of it.
   // The row stands at the window's top, as tall as the editors' tabs beside
   // it, its contents as far in as the folders' below.
   ImGuiWindow *window = ImGui::GetCurrentWindow();
@@ -180,8 +170,9 @@ void render_patch_selector_contents(PatchSelectorContext &context,
   } else {
     float start = ImGui::GetCursorScreenPos().x;
     if (context.menu_button) {
-      render_menu_button(context);
+      context.menu_button(ImGui::GetFrameHeight());
       start = ImGui::GetItemRectMax().x;
+      ImGui::SameLine();
     }
     if (context.add_folder) {
       render_add_folder_button(context);
@@ -260,6 +251,18 @@ void render_patch_selector_contents(PatchSelectorContext &context,
   }
 }
 
+/// The folded or closed library's button at the left of the top left
+/// editors' tabs, after the menu button; the node it stands in.
+std::pair<ImGuiDockNode *, std::optional<FoldedTabButton>>
+library_tab_button(PatchSelectorContext &context) {
+  ImGuiDockNode *node = layouts::top_left_editor_node();
+  if (context.menu_tab_button) {
+    context.menu_tab_button(node);
+  }
+  return {node, folded_tab_button(node, "##folded_library",
+                                  ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE)};
+}
+
 /**
  * The library folded into a button at the left of the editors' tabs.
  * It opens the browser as a menu does, over the editor at its least width
@@ -271,12 +274,7 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
   static const ImGuiID popup_id = ImHashStr("##folded_library");
   static bool open_at_press = false;
 
-  ImGuiDockNode *node = layouts::top_left_editor_node();
-  if (context.menu_tab_button) {
-    context.menu_tab_button(node);
-  }
-  const auto button = folded_tab_button(node, "##folded_library",
-                                        ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE);
+  const auto [node, button] = library_tab_button(context);
   if (!button) {
     return;
   }
@@ -310,12 +308,7 @@ void render_folded_patch_selector(PatchSelectorContext &context) {
 /// the sidebar back.
 void render_closed_patch_selector(PatchSelectorContext &context) {
   static bool pressed = false;
-  ImGuiDockNode *node = layouts::top_left_editor_node();
-  if (context.menu_tab_button) {
-    context.menu_tab_button(node);
-  }
-  const auto button = folded_tab_button(node, "##folded_library",
-                                        ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE);
+  const auto button = library_tab_button(context).second;
   if (folded_tab_button_clicked(button, pressed)) {
     context.prefs.show_patch_selector = true;
   }

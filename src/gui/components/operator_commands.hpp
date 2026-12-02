@@ -56,10 +56,11 @@ void copy_operator_command(OperatorCommandContext &context);
 void paste_operator_command(OperatorCommandContext &context);
 void swap_operators_command(OperatorCommandContext &context);
 
-/// The three items, shared by the Edit menu and an operator's context menu.
-/// The commands as rows of `menu`.
+/// The three items as rows of `menu`, shared by the Edit menu, the system's
+/// menu bar and an operator's context menu.
 void operator_command_items(MenuBuilder &menu, OperatorCommandContext &context);
 
+/// The same items, drawn by ImGui in a menu already begun.
 void render_operator_command_items(OperatorCommandContext &context);
 
 } // namespace ui

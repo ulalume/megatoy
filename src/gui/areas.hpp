@@ -26,6 +26,9 @@ bool is_editor_window(std::string_view window_name);
 /// window that is not a view.
 std::optional<Area> area_of(std::string_view window_name);
 
+/// Whether `node` holds a view of a side area.
+bool holds_side_view(const ImGuiDockNode &node);
+
 /**
  * Call right before Begin() of a view. A side area's tab group refuses other
  * windows, being split and having tabs pulled out of it. A main view left
@@ -33,9 +36,6 @@ std::optional<Area> area_of(std::string_view window_name);
  * or to the main area's central group when that is 0. `node_flags` are
  * added to the group the view is in, and `tab_flags` to the view's tab.
  */
-/// Whether `node` holds a view of a side area.
-bool holds_side_view(const ImGuiDockNode &node);
-
 void keep_in_area(Area area, const char *window_name,
                   unsigned int node_flags = 0, unsigned int main_dock_id = 0,
                   unsigned int tab_flags = 0);
