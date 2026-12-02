@@ -182,6 +182,46 @@ void watch_header_presses(NSWindow *window) {
                                    }];
 }
 
+/// A toolbar with nothing in it, which makes the title bar as tall as a
+/// compact toolbar's, its buttons in the middle of it.
+void give_header_toolbar(NSWindow *window) {
+  NSToolbar *toolbar =
+      [[NSToolbar alloc] initWithIdentifier:@"megatoy.header"];
+  [window setToolbar:toolbar];
+  [window setToolbarStyle:NSWindowToolbarStyleUnifiedCompact];
+}
+
+/**
+ * Full screen has no header to hold the room of: the empty toolbar would
+ * stand there as a blank band. It goes as the window starts to fill the
+ * screen and comes back as it starts to leave.
+ */
+void watch_full_screen(NSWindow *window) {
+  static bool watching = false;
+  if (watching) {
+    return;
+  }
+  watching = true;
+  __weak NSWindow *watched = window;
+  NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+  [center addObserverForName:NSWindowWillEnterFullScreenNotification
+                      object:window
+                       queue:nil
+                  usingBlock:^(NSNotification *) {
+                    if (custom_header) {
+                      [watched setToolbar:nil];
+                    }
+                  }];
+  [center addObserverForName:NSWindowWillExitFullScreenNotification
+                      object:window
+                       queue:nil
+                  usingBlock:^(NSNotification *) {
+                    if (custom_header && watched != nil) {
+                      give_header_toolbar(watched);
+                    }
+                  }];
+}
+
 } // namespace
 
 bool can_take_header() { return true; }
@@ -194,22 +234,20 @@ void apply(SDL_Window *window, bool custom) {
   custom_header = custom;
   @autoreleasepool {
     if (custom) {
-      // A toolbar with nothing in it makes the title bar as tall as a
-      // compact toolbar's, its buttons in the middle of it.
-      NSToolbar *toolbar =
-          [[NSToolbar alloc] initWithIdentifier:@"megatoy.header"];
       [target setStyleMask:[target styleMask] |
                            NSWindowStyleMaskFullSizeContentView];
       [target setTitlebarAppearsTransparent:YES];
       [target setTitleVisibility:NSWindowTitleHidden];
-      [target setToolbar:toolbar];
-      [target setToolbarStyle:NSWindowToolbarStyleUnifiedCompact];
+      if (([target styleMask] & NSWindowStyleMaskFullScreen) == 0) {
+        give_header_toolbar(target);
+      }
       [target setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleNone];
       // The system would move the window from anywhere along the title bar,
       // the tabs too; it moves only from the header's empty parts, which
       // watch_header_presses moves it from.
       [target setMovable:NO];
       watch_header_presses(target);
+      watch_full_screen(target);
     } else {
       [target setMovable:YES];
       [target setToolbar:nil];
