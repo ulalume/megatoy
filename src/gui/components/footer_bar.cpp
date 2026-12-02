@@ -373,16 +373,23 @@ void load_meter(FooterBarContext &context, float x, float width) {
   }
 }
 
-/// A panel's switch at `x`, its icon lit while the panel shows and its
-/// title as a tooltip. Returns whether it was pressed.
+/// A panel's switch at `x`, coloured as a tab: as the shown one while the
+/// panel shows, lit under the pointer otherwise. Its icon is faint while the
+/// panel is hidden, and its title is its tooltip. Returns whether it was
+/// pressed.
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
   const float size = ImGui::GetFrameHeight();
   ImGui::SetCursorScreenPos(
       ImVec2(x, bar->Pos.y + (bar->Size.y - size) * 0.5f));
-  const bool pressed = ImGui::Selectable(id, shown, ImGuiSelectableFlags_None,
-                                         ImVec2(size, size));
+  const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
+  const ImU32 fill = ImGui::GetColorU32(
+      shown ? ImGuiCol_TabSelected
+            : (ImGui::IsItemHovered() ? ImGuiCol_TabHovered : ImGuiCol_Tab));
+  ImGui::GetWindowDrawList()->AddRectFilled(
+      ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), fill,
+      ImGui::GetStyle().TabRounding);
   label_last_item(icon, shown
                             ? ImGui::GetColorU32(ImGuiCol_Text)
                             : styles::color_u32(styles::MegatoyCol::TextMuted));
@@ -429,8 +436,9 @@ void render_footer_bar(FooterBarContext &context) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ImGui::GetFrameHeight() + ui::scale::px(kBarPadding);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+  // The header's colour, as over the editors' tabs.
   ImGui::PushStyleColor(ImGuiCol_WindowBg,
-                        ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+                        ImGui::GetStyleColorVec4(ImGuiCol_TitleBg));
   const bool open = ImGui::BeginViewportSideBar(
       "##footer_bar", ImGui::GetMainViewport(), ImGuiDir_Down, height,
       ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
@@ -454,7 +462,7 @@ void render_footer_bar(FooterBarContext &context) {
     const float lfo_width =
         button_width(std::max(ImGui::CalcTextSize("LFO On").x,
                               ImGui::CalcTextSize("LFO Off").x));
-    const float lfo_x = operators_x - lfo_width;
+    const float lfo_x = operators_x - spacing - lfo_width;
 
     panel_switches(context.ui_prefs, bar->Pos.x + style.WindowPadding.x);
     lfo_button(playback, lfo_x, lfo_width);

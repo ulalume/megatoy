@@ -48,9 +48,6 @@ struct PatchSelectorContext {
   std::function<void()> save_current_patch_as;
   /// Where Save As has no file dialog to open: the browser's own dialog.
   std::function<void()> save_current_patch_to_storage;
-  /// True when the workspace has no folders, so the browser can offer to add
-  /// one instead of showing an empty tree.
-  bool workspace_is_empty = false;
   std::function<void()> add_folder;
   std::function<bool(const std::filesystem::path &)> folder_is_protected;
   std::function<void(const std::filesystem::path &)> remove_folder;

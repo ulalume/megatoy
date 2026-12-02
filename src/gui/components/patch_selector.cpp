@@ -23,31 +23,12 @@ namespace {
 
 using namespace selector_detail;
 
-void render_empty_workspace_prompt(PatchSelectorContext &context) {
-  if (PreferenceManager::folder_add_is_import()) {
-    ImGui::TextWrapped("Import a local folder of patches -- "
-                       "megatoy copies it into browser storage.");
-  } else {
-    ImGui::TextWrapped("No patch folders yet.");
-  }
-}
-
 const char *add_folder_label() {
   return PreferenceManager::folder_add_is_import() ? "Import Folder..."
                                                    : "Add Folder...";
 }
 
-/// The labelled button, under the prompt shown while there are no folders.
-void render_add_folder_button(PatchSelectorContext &context) {
-  const std::string label =
-      std::string(ICON_MEGATOY_FOLDER_PLUS " ") + add_folder_label();
-  if (ImGui::Button(label.c_str())) {
-    context.add_folder();
-  }
-  ImGui::Separator();
-}
-
-/// The same action as an icon at the right end of the filter row. Drawn
+/// Add Folder as an icon at the right end of the filter row. Drawn
 /// before the row, which is kept clear of it; returns the width it takes.
 float render_add_folder_icon(PatchSelectorContext &context) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
@@ -121,11 +102,6 @@ float render_menu_button(PatchSelectorContext &context) {
 /// menu button leads its filter row unless `with_menu_button` is false.
 void render_patch_selector_contents(PatchSelectorContext &context,
                                     bool with_menu_button = true) {
-  if (context.workspace_is_empty && context.add_folder) {
-    render_empty_workspace_prompt(context);
-    render_add_folder_button(context);
-  }
-
   // The add-folder icon closes the filter row, which is kept clear of it.
   // Docked, the row stands at the window's top, as tall as the editors' tabs
   // beside it, its contents as far in as the folders' below.

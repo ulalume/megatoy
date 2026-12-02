@@ -71,8 +71,6 @@ void render_all(AppContext &ctx) {
   follow_outside_changes(ctx, periodic_check);
 
   // Per-frame values; everything else in the contexts is stable references.
-  contexts.patch_selector.workspace_is_empty =
-      ctx.services.preference_manager.workspace().empty();
   {
     MidiInputManager::StatusInfo status =
         ctx.midi ? ctx.midi->status()

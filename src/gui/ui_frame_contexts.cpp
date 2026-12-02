@@ -206,7 +206,6 @@ PatchSelectorContext make_patch_selector_context(AppContext &ctx) {
 #else
       {},
 #endif
-      ctx.services.preference_manager.workspace().empty(),
       [&ctx]() { ctx.app_state().ui_state().open_add_folder_dialog = true; },
       [&ctx](const std::filesystem::path &path) {
         return ctx.services.preference_manager.workspace_folder_is_protected(
