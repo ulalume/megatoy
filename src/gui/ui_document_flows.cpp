@@ -127,9 +127,6 @@ bool *panel_switch(UIPreferences &prefs, std::string_view name) {
   if (name == WAVEFORM_TITLE) {
     return &prefs.show_waveform;
   }
-  if (name == PREFERENCES_TITLE) {
-    return &prefs.show_preferences;
-  }
   return nullptr;
 }
 

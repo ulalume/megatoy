@@ -89,12 +89,14 @@ void watch_header_presses(NSWindow *window) {
       addLocalMonitorForEventsMatchingMask:mask
                                    handler:^NSEvent *(NSEvent *event) {
                                      NSWindow *target = watched;
-                                     if (target == nil ||
-                                         [event window] != target) {
+                                     if (target == nil) {
                                        return event;
                                      }
                                      NSView *app = [target contentView];
                                      const NSEventType type = [event type];
+                                     // What follows a press passed to the
+                                     // app goes there too, wherever it
+                                     // lands.
                                      if (forwarding) {
                                        switch (type) {
                                        case NSEventTypeLeftMouseDragged:
@@ -114,6 +116,9 @@ void watch_header_presses(NSWindow *window) {
                                        default:
                                          break;
                                        }
+                                     }
+                                     if ([event window] != target) {
+                                       return event;
                                      }
                                      // The title bar keeps the pointer's
                                      // moves over it from the app, which

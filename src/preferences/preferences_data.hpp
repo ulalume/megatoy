@@ -12,7 +12,6 @@
 struct UIPreferences {
   bool show_midi_keyboard = true;
   bool show_patch_selector = true;
-  bool show_preferences = true;
   bool show_waveform = true;
   /// Shown in the soft keyboard's place: at most one of the two is.
   bool show_patch_lab = false;
@@ -79,7 +78,6 @@ struct UIPreferences {
     // typing in the library from dirtying the persistent store.
     return lhs.show_midi_keyboard == rhs.show_midi_keyboard &&
            lhs.show_patch_selector == rhs.show_patch_selector &&
-           lhs.show_preferences == rhs.show_preferences &&
            lhs.show_waveform == rhs.show_waveform &&
            lhs.show_patch_lab == rhs.show_patch_lab &&
            lhs.show_quick_edit == rhs.show_quick_edit &&

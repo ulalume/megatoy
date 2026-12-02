@@ -41,6 +41,49 @@ std::vector<ImRect> &movable_areas() {
 
 constexpr char kLeadingRoom[] = "##system_buttons_room";
 constexpr char kTrailingRoom[] = "##window_buttons_room";
+constexpr char kStretch[] = "##tabs_stretch";
+
+/// The rooms' tabs in the top right group's bar, as last kept.
+struct TrailingRooms {
+  ImGuiID stretch = 0;
+  ImGuiID buttons = 0;
+};
+
+TrailingRooms &trailing_rooms() {
+  static TrailingRooms rooms;
+  return rooms;
+}
+
+/**
+ * Keeps the top right group's tabs in place: the editors', then the room
+ * that pushes the rest to the bar's end, then the windows kept at the right
+ * such as Preferences, the buttons such as New Patch, and the room for the
+ * window's buttons outermost.
+ */
+void arrange_top_right_tabs() {
+  ImGuiDockNode *node = layouts::top_right_node();
+  if (node == nullptr || node->TabBar == nullptr) {
+    return;
+  }
+  const TrailingRooms &rooms = trailing_rooms();
+  const auto rank = [&rooms](const ImGuiTabItem &tab) {
+    if ((tab.Flags & ImGuiTabItemFlags_Leading) != 0) {
+      return 0;
+    }
+    if ((tab.Flags & ImGuiTabItemFlags_Trailing) == 0) {
+      return tab.ID == rooms.stretch ? 2 : 1;
+    }
+    if (tab.ID == rooms.buttons) {
+      return 5;
+    }
+    return tab.Window != nullptr ? 3 : 4;
+  };
+  ImVector<ImGuiTabItem> &tabs = node->TabBar->Tabs;
+  std::stable_sort(tabs.begin(), tabs.end(),
+                   [&rank](const ImGuiTabItem &a, const ImGuiTabItem &b) {
+                     return rank(a) < rank(b);
+                   });
+}
 
 bool has_tab_bar(const ImGuiDockNode *node) {
   return node != nullptr && node->TabBar != nullptr && !node->IsNoTabBar() &&
@@ -65,15 +108,16 @@ float captions_width() {
 }
 
 /// Where a top tab bar is empty, between its tabs and the buttons at its
-/// right: the window moves from there.
-void add_empty_tab_bar(const ImGuiDockNode &node,
+/// right, from the header's top down: the window moves from there.
+void add_empty_tab_bar(const ImGuiDockNode &node, float top,
                        std::vector<ImRect> &drag) {
   const ImGuiTabBar &bar = *node.TabBar;
   const ImGuiID leading_room = ImHashStr(kLeadingRoom);
   float left = bar.BarRect.Min.x;
   float right = bar.BarRect.Max.x;
   for (const ImGuiTabItem &tab : bar.Tabs) {
-    if (tab.Width <= 0.0f || tab.LastFrameVisible < ImGui::GetFrameCount() - 1) {
+    if (tab.Width <= 0.0f || tab.ID == trailing_rooms().stretch ||
+        tab.LastFrameVisible < ImGui::GetFrameCount() - 1) {
       continue;
     }
     const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
@@ -87,8 +131,7 @@ void add_empty_tab_bar(const ImGuiDockNode &node,
     }
   }
   if (right > left) {
-    drag.emplace_back(ImVec2(left, bar.BarRect.Min.y),
-                      ImVec2(right, bar.BarRect.Max.y));
+    drag.emplace_back(ImVec2(left, top), ImVec2(right, bar.BarRect.Max.y));
   }
   // The room kept for the system's buttons moves the window too, around
   // them.
@@ -96,7 +139,7 @@ void add_empty_tab_bar(const ImGuiDockNode &node,
           ImGui::TabBarFindTabByID(const_cast<ImGuiTabBar *>(&bar),
                                    leading_room)) {
     drag.emplace_back(
-        ImVec2(bar.BarRect.Min.x + room->Offset, bar.BarRect.Min.y),
+        ImVec2(bar.BarRect.Min.x + room->Offset, top),
         ImVec2(bar.BarRect.Min.x + room->Offset + room->Width,
                bar.BarRect.Max.y));
   }
@@ -341,15 +384,37 @@ void keep_leading_room() {
 }
 
 void keep_trailing_room() {
-  const float width = captions_width();
+  TrailingRooms &rooms = trailing_rooms();
   ImGuiDockNode *node = layouts::top_right_node();
-  if (width <= 0.0f || !has_tab_bar(node)) {
+  if (!has_tab_bar(node)) {
+    rooms = {};
     return;
   }
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
-  const float room =
-      node->Pos.x + node->Size.x - (viewport->Pos.x + viewport->Size.x - width);
-  tab_bar_spacer(node, kTrailingRoom, ImGuiTabItemFlags_Trailing, room);
+  if (const float width = captions_width(); width > 0.0f) {
+    const float room = node->Pos.x + node->Size.x -
+                       (viewport->Pos.x + viewport->Size.x - width);
+    rooms.buttons =
+        tab_bar_spacer(node, kTrailingRoom, ImGuiTabItemFlags_Trailing, room);
+  } else {
+    rooms.buttons = 0;
+  }
+
+  // The rest of the bar, so the trailing tabs stand at its end: ImGui puts
+  // them right after the others. A little over is taken back from it, the
+  // widest tab, when the bar is laid out.
+  const ImGuiTabBar &bar = *node->TabBar;
+  const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+  float taken = 0.0f;
+  for (const ImGuiTabItem &tab : bar.Tabs) {
+    if (tab.ID != rooms.stretch &&
+        tab.LastFrameVisible >= ImGui::GetFrameCount() - 1) {
+      taken += tab.ContentWidth + spacing;
+    }
+  }
+  const float rest = bar.BarRect.GetWidth() - taken + scale::px(2.0f);
+  rooms.stretch = tab_bar_spacer(node, kStretch, ImGuiTabItemFlags_NoReorder,
+                                 std::max(1.0f, rest));
 }
 
 void movable_area(const ImRect &rect) {
@@ -359,6 +424,7 @@ void movable_area(const ImRect &rect) {
 }
 
 void end_frame() {
+  arrange_top_right_tabs();
   platform::Regions &regions = platform::regions();
   regions = {};
   std::vector<ImRect> reported;
@@ -377,7 +443,7 @@ void end_frame() {
   }
   for (const ImGuiDockNode *node : layouts::top_nodes()) {
     if (has_tab_bar(node)) {
-      add_empty_tab_bar(*node, regions.drag);
+      add_empty_tab_bar(*node, viewport->Pos.y, regions.drag);
     }
   }
 

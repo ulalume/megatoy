@@ -41,7 +41,8 @@ void begin_frame();
 /// Keeps room among the top tab bars for the window's buttons. Called before
 /// the other buttons there are drawn, so this room stays outermost.
 void keep_leading_room();
-/// The same at the right end, called after the other buttons there.
+/// The same at the right end, called after the other buttons there, and
+/// the room that keeps the trailing tabs at the top right group's end.
 void keep_trailing_room();
 
 /// Takes `rect`, part of the header the app leaves empty, as moving the

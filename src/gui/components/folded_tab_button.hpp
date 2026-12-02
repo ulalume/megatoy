@@ -104,13 +104,15 @@ tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
 /**
  * Room `width` wide among `node`'s tabs, at their left with
  * ImGuiTabItemFlags_Leading or at the bar's right end with
- * ImGuiTabItemFlags_Trailing, with nothing drawn in it or taking the pointer.
+ * ImGuiTabItemFlags_Trailing, after the tabs without either, with nothing
+ * drawn in it or taking the pointer. Returns its tab's ID, 0 when there is
+ * no tab bar to add to.
  */
-inline void tab_bar_spacer(ImGuiDockNode *node, const char *id,
-                           ImGuiTabItemFlags placement, float width) {
+inline ImGuiID tab_bar_spacer(ImGuiDockNode *node, const char *id,
+                              ImGuiTabItemFlags placement, float width) {
   if (node == nullptr || width <= 0.0f ||
       !ImGui::DockNodeBeginAmendTabBar(node)) {
-    return;
+    return 0;
   }
   ImGuiTabBar *bar = node->TabBar;
   const ImGuiID tab_id = ImGui::GetID(id);
@@ -132,6 +134,7 @@ inline void tab_bar_spacer(ImGuiDockNode *node, const char *id,
     keep_leading_order(*bar, tab_id);
   }
   ImGui::DockNodeEndAmendTabBar();
+  return tab_id;
 }
 
 /// A folded view's button at the left of `node`'s tabs, as wide as the tabs

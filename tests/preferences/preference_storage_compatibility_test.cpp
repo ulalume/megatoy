@@ -22,6 +22,7 @@ nlohmann::json current_keys(nlohmann::json value) {
   value["ui"].erase("show_patch_editor");
   value["ui"].erase("show_mml_console");
   value["ui"].erase("audio_load_reading");
+  value["ui"].erase("show_preferences");
   return value;
 }
 

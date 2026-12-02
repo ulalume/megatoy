@@ -861,11 +861,8 @@ struct ListedTab {
   int order = 0;
 };
 
-/// The Preferences window while it is open.
-ImGuiWindow *preferences_window(const PatchEditorContext &context) {
-  if (!context.prefs.show_preferences) {
-    return nullptr;
-  }
+/// The Preferences window.
+ImGuiWindow *preferences_window(const PatchEditorContext &) {
   static const std::string id = panel_window_id(PREFERENCES_TITLE);
   return ImGui::FindWindowByName(id.c_str());
 }
@@ -930,7 +927,7 @@ ListedRow listed_row(PatchEditorContext &context, const ListedTab &tab) {
     return {.icon = PREFERENCES_ICON,
             .icon_scale = 1.0f,
             .name = PREFERENCES_TITLE,
-            .closable = true};
+            .closable = false};
   }
   const auto *document = session.find_document(*tab.document);
   const char *icon = document_icon(session, *document);
@@ -1095,8 +1092,6 @@ void render_open_patches_button(PatchEditorContext &context,
         context.activate(*tab.document);
         context.reveal_document = *tab.document;
       }
-    } else if (close) {
-      context.prefs.show_preferences = false;
     } else if (chosen && tab.window != nullptr) {
       bring_window_forward(tab.window);
       ImGui::FocusWindow(tab.window);

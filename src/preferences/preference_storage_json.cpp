@@ -112,8 +112,6 @@ public:
         read<bool>(ui, "show_patch_selector",
                    data.ui_preferences.show_patch_selector);
         read<bool>(ui, "show_wave_viewer", data.ui_preferences.show_waveform);
-        read<bool>(ui, "show_preferences",
-                   data.ui_preferences.show_preferences);
         read<bool>(ui, "show_patch_lab", data.ui_preferences.show_patch_lab);
         // The two share one place: with both set, the keyboard shows.
         if (data.ui_preferences.show_midi_keyboard) {
@@ -220,7 +218,6 @@ public:
       nlohmann::json ui;
       ui["show_midi_keyboard"] = data.ui_preferences.show_midi_keyboard;
       ui["show_patch_selector"] = data.ui_preferences.show_patch_selector;
-      ui["show_preferences"] = data.ui_preferences.show_preferences;
       ui["show_patch_lab"] = data.ui_preferences.show_patch_lab;
       ui["show_quick_edit"] = data.ui_preferences.show_quick_edit;
       ui["show_mml"] = data.ui_preferences.show_mml;

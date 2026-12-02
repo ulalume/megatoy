@@ -1,6 +1,8 @@
 #include "preferences.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
+#include "gui/layouts.hpp"
+#include "gui/window_title.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/envelope/envelope_curve.hpp"
 #include "gui/input/key_name_utils.hpp"
@@ -432,11 +434,10 @@ void section_title(const char *title, bool first = false) {
   ImGui::SeparatorText(title);
 }
 
-void render_general_page(PreferencesContext &context) {
+void render_appearance_page(PreferencesContext &context) {
   auto &prefs = context.preferences;
   auto &ui_prefs = context.ui_prefs;
 
-  section_title("Appearance", true);
   const auto &themes = ui::styles::available_themes();
   int current_theme_index = 0;
   auto current_theme = prefs.theme();
@@ -473,8 +474,12 @@ void render_general_page(PreferencesContext &context) {
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
     context.apply_title_bar(ui_prefs.use_system_title_bar);
   }
+}
 
-  section_title("Editing");
+void render_editor_page(PreferencesContext &context) {
+  auto &ui_prefs = context.ui_prefs;
+
+  section_title("Operators", true);
   static constexpr const char *multi_edit_modes[] = {
       "Relative (keep the distance between operators)",
       "Absolute (set every selected operator to the same value)"};
@@ -484,13 +489,29 @@ void render_general_page(PreferencesContext &context) {
     ui_prefs.multi_operator_edit_absolute = multi_edit_mode == 1;
   }
   ImGui::TextWrapped("Applies while several operators are selected.");
+
+  section_title("Envelope");
+  int reference_note = std::clamp(ui_prefs.envelope_reference_midi_note,
+                                  ui::envelope::kMinReferenceMidiNote,
+                                  ui::envelope::kMaxReferenceMidiNote);
+  // A slider over MIDI numbers showing the note it lands on, the same way the
+  // keyboard's octave slider shows the range it covers.
+  const std::string note_name =
+      ym2612::Note::from_midi_note(static_cast<uint8_t>(reference_note)).name();
+  if (ImGui::SliderInt("Reference note", &reference_note,
+                       ui::envelope::kMinReferenceMidiNote,
+                       ui::envelope::kMaxReferenceMidiNote,
+                       note_name.c_str())) {
+    ui_prefs.envelope_reference_midi_note = reference_note;
+  }
+  ImGui::TextWrapped(
+      "The note the operator envelope graphs are drawn at. Only key scaling "
+      "makes an envelope depend on pitch.");
 }
 
-// Named for what the list is rather than what it holds: the built-in presets
-// switch below it is a patch source too, and it has nowhere to sit under a
-// heading that only admits folders.
-void render_patches_page(PreferencesContext &context) {
-  section_title("Sources", true);
+// The folders and the built-in presets: where the library's patches come
+// from.
+void render_library_page(PreferencesContext &context) {
   ImGui::TextWrapped("megatoy reads patches from the folders you add here.");
   ImGui::Spacing();
 
@@ -577,28 +598,6 @@ void render_patches_page(PreferencesContext &context) {
       context.sync_workspace();
     }
   }
-
-  // After the folders rather than before them: Sources is what the page is
-  // named for, and pushing the list down for one slider would bury it.
-  section_title("Editor");
-
-  auto &ui_prefs = context.ui_prefs;
-  int reference_note = std::clamp(ui_prefs.envelope_reference_midi_note,
-                                  ui::envelope::kMinReferenceMidiNote,
-                                  ui::envelope::kMaxReferenceMidiNote);
-  // A slider over MIDI numbers showing the note it lands on, the same way the
-  // keyboard's octave slider shows the range it covers.
-  const std::string note_name =
-      ym2612::Note::from_midi_note(static_cast<uint8_t>(reference_note)).name();
-  if (ImGui::SliderInt("Envelope reference note", &reference_note,
-                       ui::envelope::kMinReferenceMidiNote,
-                       ui::envelope::kMaxReferenceMidiNote,
-                       note_name.c_str())) {
-    ui_prefs.envelope_reference_midi_note = reference_note;
-  }
-  ImGui::TextWrapped(
-      "The note the operator envelope graphs are drawn at. Only key scaling "
-      "makes an envelope depend on pitch.");
 }
 
 void render_sound_page(PreferencesContext &context) {
@@ -658,13 +657,10 @@ void render_sound_page(PreferencesContext &context) {
                   &ui_prefs.steal_oldest_note_when_full);
 }
 
-// MIDI and the typing keyboard share a page because they answer the same
-// question -- how notes get in -- and neither fills one on its own.
-void render_input_page(PreferencesContext &context) {
+void render_midi_page(PreferencesContext &context) {
   auto &ui_prefs = context.ui_prefs;
 
-  section_title("MIDI", true);
-
+  section_title("Velocity", true);
   ImGui::Checkbox("Use MIDI velocity", &ui_prefs.use_velocity);
   if (!ui_prefs.use_velocity) {
     ImGui::TextWrapped("Notes play at full velocity.");
@@ -672,9 +668,11 @@ void render_input_page(PreferencesContext &context) {
   ImGui::SliderInt("Velocity sensitivity", &ui_prefs.velocity_sensitivity_depth,
                    0, 100, "%d%%");
 
+  section_title("Controllers");
   ImGui::Checkbox("Use pitch bend", &ui_prefs.use_pitch_bend);
   ImGui::Checkbox("Use mod wheel (vibrato)", &ui_prefs.use_mod_wheel);
 
+  section_title("Devices");
   if (!context.midi_status_message.empty()) {
     ImGui::TextWrapped("%s", context.midi_status_message.c_str());
   }
@@ -703,8 +701,11 @@ void render_input_page(PreferencesContext &context) {
     }
     ImGui::Unindent();
   }
+}
 
-  section_title("Typing Keyboard");
+/// The computer's keyboard, played as a piano.
+void render_keyboard_page(PreferencesContext &context) {
+  auto &ui_prefs = context.ui_prefs;
 
   static constexpr const char *kLayouts[] = {"One Keyboard", "Two Keyboards"};
   constexpr TypingKeyboardLayout kLayoutValues[] = {
@@ -739,12 +740,6 @@ void render_preferences_window(const char *title, PreferencesContext &context) {
   const bool open_sound_tab = std::exchange(context.open_sound_tab, false);
   const bool focus =
       std::exchange(context.open_preferences, false) || open_sound_tab;
-  if (focus) {
-    ui_prefs.show_preferences = true;
-  }
-  if (!ui_prefs.show_preferences) {
-    return;
-  }
 
   ImGui::SetNextWindowSize(ui::scale::px(ImVec2(480, 260)),
                            ImGuiCond_FirstUseEver);
@@ -752,30 +747,51 @@ void render_preferences_window(const char *title, PreferencesContext &context) {
     ImGui::SetNextWindowFocus();
   }
 
-  areas::keep_in_area(areas::Area::Main, title);
-  if (ui::begin_window(title, &ui_prefs.show_preferences)) {
-    static constexpr const char *kPages[] = {"General", "Patches", "Sound",
-                                             "Input"};
-    constexpr int kSoundPage = 2;
+  // A tab of its own at the right end of the top right group, which stays
+  // there.
+  areas::keep_in_area(areas::Area::Main, title, 0, 0,
+                      ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoReorder);
+  if (ImGuiDockNode *corner = layouts::top_right_node();
+      corner != nullptr && !areas::holds_side_view(*corner)) {
+    const ImGuiWindow *window = ImGui::FindWindowByName(title);
+    if (window != nullptr && window->DockId != corner->ID) {
+      ImGui::SetNextWindowDockID(corner->ID, ImGuiCond_Always);
+    }
+  }
+  const bool visible =
+      ui::begin_window(title, nullptr, ImGuiWindowFlags_NoMove);
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("%s", PREFERENCES_TITLE);
+  }
+  if (visible) {
+    static constexpr const char *kPages[] = {"Appearance", "Library", "Editor",
+                                             "Sound",      "MIDI",    "Keyboard"};
+    constexpr int kSoundPage = 3;
     const int page = side_list("##preference_pages", kPages,
                                open_sound_tab ? kSoundPage : -1);
     // Each page scrolls on its own, beside the list, and keeps its own place.
-    // Input in particular is taller than the window once a few devices show
+    // MIDI in particular is taller than the window once a few devices show
     // up.
     ImGui::PushID(page);
     if (ImGui::BeginChild("##preference_page")) {
       switch (page) {
       case 0:
-        render_general_page(context);
+        render_appearance_page(context);
         break;
       case 1:
-        render_patches_page(context);
+        render_library_page(context);
+        break;
+      case 2:
+        render_editor_page(context);
         break;
       case kSoundPage:
         render_sound_page(context);
         break;
+      case 4:
+        render_midi_page(context);
+        break;
       default:
-        render_input_page(context);
+        render_keyboard_page(context);
         break;
       }
     }

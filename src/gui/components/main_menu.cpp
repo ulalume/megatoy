@@ -185,10 +185,6 @@ void view_menu_items(MenuBuilder &menu, MainMenuContext &context) {
   if (panel_item(WAVEFORM_ICON, WAVEFORM_TITLE, ui_prefs.show_waveform)) {
     ui_prefs.show_waveform = !ui_prefs.show_waveform;
   }
-  if (panel_item(PREFERENCES_ICON, PREFERENCES_TITLE,
-                 ui_prefs.show_preferences)) {
-    ui_prefs.show_preferences = !ui_prefs.show_preferences;
-  }
 
   menu.separator();
 
@@ -279,7 +275,6 @@ void take_native_requests(MainMenuContext &context, bool &open_about) {
     open_changelog_dialog();
   }
   if (requests.settings) {
-    context.ui_prefs.show_preferences = true;
     context.open_preferences = true;
   }
 }

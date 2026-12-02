@@ -119,7 +119,8 @@ void render_all(AppContext &ctx) {
   static const PanelTitle waveform(WAVEFORM_ICON, WAVEFORM_TITLE);
   window_chrome::keep_leading_room();
   render_patch_selector(library.get(), contexts.patch_selector);
-  render_preferences_window(preferences.get(), contexts.preferences);
+  // Preferences keeps its icon alone, at the window's top right.
+  render_preferences_window(preferences.icon.c_str(), contexts.preferences);
   render_midi_keyboard(soft_keyboard.get(), contexts.midi_keyboard);
   render_patch_lab(patch_lab.get(), contexts.patch_lab, patch_lab_state());
   render_waveform(waveform.get(), contexts.waveform);

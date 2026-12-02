@@ -19,11 +19,12 @@ ImGuiID dock_space_over_viewport(ImGuiID dockspace_id,
 /// trailing buttons after it to its right.
 inline float trailing_tab_offset(const ImGuiTabBar &bar,
                                  const ImGuiTabItem &tab) {
+  const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
   float after = 0.0f;
   for (const ImGuiTabItem &other : bar.Tabs) {
     if ((other.Flags & ImGuiTabItemFlags_Trailing) != 0 &&
         other.Offset > tab.Offset && other.Width > 0.0f) {
-      after += other.Width;
+      after += other.Width + spacing;
     }
   }
   return ImMax(tab.Offset, bar.BarRect.GetWidth() - tab.Width - after);
