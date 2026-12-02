@@ -90,6 +90,45 @@ bool has_tab_bar(const ImGuiDockNode *node) {
          !node->IsHiddenTabBar();
 }
 
+/**
+ * The colour of the divider between `left` and `right`, groups side by
+ * side, while it is pointed at or held, as ImGui draws it: 0 at rest. ImGui
+ * names a divider "##Splitter" under the split group's ID in the dock
+ * space's window.
+ */
+ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
+  const ImGuiDockNode *split = left.ParentNode;
+  while (split != nullptr) {
+    const ImGuiDockNode *above = &right;
+    while (above != nullptr && above != split) {
+      above = above->ParentNode;
+    }
+    if (above == split) {
+      break;
+    }
+    split = split->ParentNode;
+  }
+  const ImGuiDockNode *root = split;
+  while (root != nullptr && root->ParentNode != nullptr) {
+    root = root->ParentNode;
+  }
+  if (split == nullptr || root == nullptr || root->HostWindow == nullptr) {
+    return 0;
+  }
+  const int split_id = static_cast<int>(split->ID);
+  const ImGuiID seed =
+      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID);
+  const ImGuiID id = ImHashStr("##Splitter", 0, seed);
+  const ImGuiContext &g = *GImGui;
+  if (g.ActiveId == id) {
+    return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
+  }
+  if (g.HoveredIdPreviousFrame == id) {
+    return ImGui::GetColorU32(ImGuiCol_SeparatorHovered);
+  }
+  return 0;
+}
+
 bool holds_library(const ImGuiDockNode *node) {
   for (const ImGuiWindow *window : node->Windows) {
     if (areas::area_of(window->Name) == areas::Area::Sidebar) {
@@ -356,15 +395,26 @@ void begin_frame() {
     draw_list->AddRectFilled(
         ImVec2(strip->Pos.x, top), ImVec2(strip->Pos.x + strip->Size.x, bottom),
         styles::color_u32(styles::MegatoyCol::AreaSplitter));
-    for (const ImGuiDockNode *node : layouts::top_nodes()) {
+    const auto nodes = layouts::top_nodes();
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+      const ImGuiDockNode *node = nodes[i];
       const ImU32 color =
           holds_library(node)
               ? styles::color_u32(styles::MegatoyCol::BrowserHeaderBg)
-              : ImGui::GetColorU32(node->IsFocused ? ImGuiCol_TitleBgActive
-                                                   : ImGuiCol_TitleBg);
+              : ImGui::GetColorU32(tab_bar_lit(*node) ? ImGuiCol_TitleBgActive
+                                                      : ImGuiCol_TitleBg);
       draw_list->AddRectFilled(ImVec2(node->Pos.x, top),
                                ImVec2(node->Pos.x + node->Size.x, bottom),
                                color);
+      // The divider to the next group runs up through the strip, lit as
+      // it is below.
+      if (i + 1 < nodes.size()) {
+        if (const ImU32 lit = divider_color(*node, *nodes[i + 1]); lit != 0) {
+          draw_list->AddRectFilled(
+              ImVec2(node->Pos.x + node->Size.x, top),
+              ImVec2(nodes[i + 1]->Pos.x, bottom), lit);
+        }
+      }
     }
   }
   ImGui::End();

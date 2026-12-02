@@ -71,9 +71,7 @@ float tab_left(const ImGuiTabBar &bar, const ImGuiTabItem &tab) {
 void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
                   const ImGuiTabBar &bar) {
   const ImGuiStyle &style = ImGui::GetStyle();
-  const bool focused =
-      node.IsFocused || std::find(lit_before().begin(), lit_before().end(),
-                                  node.ID) != lit_before().end();
+  const bool focused = tab_bar_lit(node);
   const ImRect bar_rect(ImVec2(node.Pos.x, bar.BarRect.Min.y),
                         ImVec2(node.Pos.x + node.Size.x, bar.BarRect.Max.y));
   draw_list->PushClipRect(bar_rect.Min, bar_rect.Max, true);
@@ -182,6 +180,11 @@ void leave_button_undrawn(ImGuiID tab_id) {
   if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
     buttons.push_back(tab_id);
   }
+}
+
+bool tab_bar_lit(const ImGuiDockNode &node) {
+  return node.IsFocused || std::find(lit_before().begin(), lit_before().end(),
+                                     node.ID) != lit_before().end();
 }
 
 void keep_tab_bar_lit() {

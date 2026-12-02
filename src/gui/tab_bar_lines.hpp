@@ -38,6 +38,9 @@ void leave_button_unfilled(ImGuiID tab_id);
 /// keeps room.
 void leave_button_undrawn(ImGuiID tab_id);
 
+/// Whether `node`'s tab bar is drawn as the focused node's.
+bool tab_bar_lit(const ImGuiDockNode &node);
+
 /// Keeps the tab bar of the dock node the current window is in drawn as the
 /// focused node's.
 void keep_tab_bar_lit();
