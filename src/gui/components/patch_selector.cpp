@@ -28,10 +28,21 @@ const char *add_folder_label() {
                                                    : "Add Folder...";
 }
 
+/// Add Folder, a header button at the cursor.
+void render_add_folder_button(PatchSelectorContext &context) {
+  if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
+                    ImGui::GetColorU32(ImGuiCol_Text))) {
+    context.add_folder();
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("%s", add_folder_label());
+  }
+}
+
 /**
  * The buttons at the right end of the header row, its right edge on the
- * tree's below: Add Folder, then, unless `folded`, the search button and the
- * sidebar's, which hides the library. Drawn before the row, which is kept
+ * tree's below: the search button and the sidebar's, which hides the
+ * library; folded, Add Folder alone. Drawn before the row, which is kept
  * clear of them; returns the width they take.
  */
 float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
@@ -46,7 +57,12 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
     ImGui::SetCursorScreenPos(ImVec2(left, row.y));
     left -= gap;
   };
-  if (!folded) {
+  if (folded) {
+    if (context.add_folder) {
+      next();
+      render_add_folder_button(context);
+    }
+  } else {
     next();
     if (header_button("##sidebar", ICON_MEGATOY_SIDEBAR, true, false,
                       ImGui::GetColorU32(ImGuiCol_Text))) {
@@ -57,16 +73,6 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
     }
     next();
     render_search_button(context);
-  }
-  if (context.add_folder) {
-    next();
-    if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
-                      ImGui::GetColorU32(ImGuiCol_Text))) {
-      context.add_folder();
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s", add_folder_label());
-    }
   }
   ImGui::SetCursorScreenPos(row);
   return window->WorkRect.Max.x - left + ImGui::GetStyle().ItemSpacing.x -
@@ -125,7 +131,7 @@ float render_menu_button(PatchSelectorContext &context) {
 
 /**
  * Everything inside the library, whether a window or folded away. Its
- * header row leads with the menu button and ends with Add Folder, search
+ * header row leads with the menu button and Add Folder and ends with search
  * and the sidebar's button, the search row opening below it; folded, the
  * search row itself stands in the header row beside Add Folder.
  */
@@ -175,6 +181,10 @@ void render_patch_selector_contents(PatchSelectorContext &context,
     float start = ImGui::GetCursorScreenPos().x;
     if (context.menu_button) {
       render_menu_button(context);
+      start = ImGui::GetItemRectMax().x;
+    }
+    if (context.add_folder) {
+      render_add_folder_button(context);
       start = ImGui::GetItemRectMax().x;
     }
     // Between the buttons, the header moves the window.
