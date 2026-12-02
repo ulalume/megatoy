@@ -270,6 +270,31 @@ void close(SDL_Window *window) {
   }
 }
 
-void process_event(SDL_Window *, const SDL_Event &) {}
+void process_event(SDL_Window *window, const SDL_Event &event) {
+  // SDL gives the window back its own style as it leaves full screen, the
+  // title bar above the content again and the frame as tall as it was less
+  // the title bar; the header takes the style back and the window its
+  // frame from before.
+  static NSRect windowed_frame = NSZeroRect;
+  if (!custom_header || event.type < SDL_EVENT_WINDOW_FIRST ||
+      event.type > SDL_EVENT_WINDOW_LAST) {
+    return;
+  }
+  NSWindow *target = ns_window(window);
+  if (target == nil ||
+      ([target styleMask] & NSWindowStyleMaskFullScreen) != 0) {
+    return;
+  }
+  if (([target styleMask] & NSWindowStyleMaskFullSizeContentView) == 0 ||
+      [target toolbar] == nil ||
+      [target titleVisibility] != NSWindowTitleHidden) {
+    apply(window, true);
+    if (!NSIsEmptyRect(windowed_frame)) {
+      [target setFrame:windowed_frame display:YES];
+    }
+    return;
+  }
+  windowed_frame = [target frame];
+}
 
 } // namespace ui::window_chrome::platform
