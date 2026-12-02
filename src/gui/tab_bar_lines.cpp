@@ -196,31 +196,34 @@ void keep_tab_bar_lit() {
 void finish_tab_bars() {
   // ImGui sets a label in the middle of the bar; the tabs not shown stand
   // between the room above them and the room and line below, which differ,
-  // and their labels, the shown one's too, are moved to their middle.
+  // and their labels, the shown one's too, are moved to their middle. A
+  // trailing tab ImGui laid out short of the bar's end, after tabs that
+  // narrowed this frame, has its label moved to the end, where it is drawn.
   const float shift = (scale::px(kTabRoomAbove - kTabRoomBelow) -
                        GImGui->Style.TabBarBorderSize) *
                       0.5f;
-  if (shift != 0.0f) {
-    for_each_tab_bar([&](const ImGuiDockNode &node, const ImGuiTabBar &bar) {
-      for (ImDrawVert &vert : node.HostWindow->DrawList->VtxBuffer) {
-        if (vert.pos.y < bar.BarRect.Min.y - 1.0f ||
-            vert.pos.y > bar.BarRect.Max.y) {
-          continue;
-        }
-        for (const ImGuiTabItem &tab : bar.Tabs) {
-          const float left = tab_left(bar, tab);
-          if (vert.pos.x >= left - 1.0f &&
-              vert.pos.x <= left + tab.Width + 1.0f) {
-            // A button's icon is set in the middle of its own fill.
-            if ((tab.Flags & ImGuiTabItemFlags_Button) == 0) {
-              vert.pos.y += shift;
-            }
-            break;
+  for_each_tab_bar([&](const ImGuiDockNode &node, const ImGuiTabBar &bar) {
+    for (ImDrawVert &vert : node.HostWindow->DrawList->VtxBuffer) {
+      if (vert.pos.y < bar.BarRect.Min.y - 1.0f ||
+          vert.pos.y > bar.BarRect.Max.y) {
+        continue;
+      }
+      for (const ImGuiTabItem &tab : bar.Tabs) {
+        const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
+        const float left = tab_left(bar, tab);
+        const float laid = trailing ? bar.BarRect.Min.x + tab.Offset : left;
+        if (vert.pos.x >= laid - 1.0f &&
+            vert.pos.x <= laid + tab.Width + 1.0f) {
+          vert.pos.x += left - laid;
+          // A button's icon is set in the middle of its own fill.
+          if ((tab.Flags & ImGuiTabItemFlags_Button) == 0) {
+            vert.pos.y += shift;
           }
+          break;
         }
       }
-    });
-  }
+    }
+  });
   lit_before().swap(lit_now());
   lit_now().clear();
 }

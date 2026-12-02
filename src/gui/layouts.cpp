@@ -15,7 +15,7 @@ namespace ui::layouts {
 namespace {
 
 constexpr float kEditorMinWidth = 300.0f;
-constexpr float kBrowserMinWidth = 200.0f;
+constexpr float kBrowserMinWidth = 210.0f;
 // The library let go narrower than this by its divider closes.
 constexpr float kBrowserCloseWidth = 120.0f;
 
