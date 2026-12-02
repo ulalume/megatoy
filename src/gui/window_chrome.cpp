@@ -40,6 +40,7 @@ std::vector<ImRect> &movable_areas() {
 }
 
 constexpr char kLeadingRoom[] = "##system_buttons_room";
+constexpr char kStripName[] = "##header_strip";
 constexpr char kTrailingRoom[] = "##window_buttons_room";
 constexpr char kStretch[] = "##tabs_stretch";
 
@@ -123,7 +124,7 @@ ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
   if (g.ActiveId == id) {
     return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
   }
-  if (g.HoveredIdPreviousFrame == id) {
+  if (g.HoveredId == id) {
     return ImGui::GetColorU32(ImGuiCol_SeparatorHovered);
   }
   return 0;
@@ -138,6 +139,46 @@ bool holds_library(const ImGuiDockNode *node) {
   return false;
 }
 
+/**
+ * The strip's look, drawn as the frame ends so it keeps up with the groups
+ * below as their dividers move: over each group at the top, the colour of
+ * its bar; between them, the room between the areas as the dock space's
+ * window shows it, or a divider's colour while it is pointed at or held.
+ */
+void draw_strip() {
+  ImGuiWindow *strip = ImGui::FindWindowByName(kStripName);
+  if (strip == nullptr || !strip->Active) {
+    return;
+  }
+  ImDrawList *draw_list = strip->DrawList;
+  const float top = strip->Pos.y;
+  const float bottom = top + strip->Size.y;
+  const ImVec2 min(strip->Pos.x, top);
+  const ImVec2 max(strip->Pos.x + strip->Size.x, bottom);
+  draw_list->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_WindowBg));
+  draw_list->AddRectFilled(
+      min, max, styles::color_u32(styles::MegatoyCol::AreaSplitter));
+  const auto nodes = layouts::top_nodes();
+  for (std::size_t i = 0; i < nodes.size(); ++i) {
+    const ImGuiDockNode *node = nodes[i];
+    const ImU32 color =
+        holds_library(node)
+            ? styles::color_u32(styles::MegatoyCol::BrowserHeaderBg)
+            : ImGui::GetColorU32(tab_bar_lit(*node) ? ImGuiCol_TitleBgActive
+                                                    : ImGuiCol_TitleBg);
+    draw_list->AddRectFilled(ImVec2(node->Pos.x, top),
+                             ImVec2(node->Pos.x + node->Size.x, bottom),
+                             color);
+    if (i + 1 < nodes.size()) {
+      if (const ImU32 lit = divider_color(*node, *nodes[i + 1]); lit != 0) {
+        draw_list->AddRectFilled(ImVec2(node->Pos.x + node->Size.x, top),
+                                 ImVec2(nodes[i + 1]->Pos.x, bottom), lit);
+      }
+    }
+  }
+}
+
+
 /// The window's buttons, from the header's right end.
 float captions_width() {
   if (!is_custom() || !platform::draws_captions()) {
@@ -147,7 +188,8 @@ float captions_width() {
 }
 
 /// Where a top tab bar is empty, between its tabs and the buttons at its
-/// right, from the header's top down: the window moves from there.
+/// right, from the header's top down, and above its tabs: the window moves
+/// from there.
 void add_empty_tab_bar(const ImGuiDockNode &node, float top,
                        std::vector<ImRect> &drag) {
   const ImGuiTabBar &bar = *node.TabBar;
@@ -172,6 +214,10 @@ void add_empty_tab_bar(const ImGuiDockNode &node, float top,
   if (right > left) {
     drag.emplace_back(ImVec2(left, top), ImVec2(right, bar.BarRect.Max.y));
   }
+  // So does the room above the tabs, across the group.
+  drag.emplace_back(ImVec2(node.Pos.x, top),
+                    ImVec2(node.Pos.x + node.Size.x,
+                           unshown_tab_span(bar.BarRect).top));
   // The room kept for the system's buttons moves the window too, around
   // them.
   if (const ImGuiTabItem *room =
@@ -378,45 +424,15 @@ void begin_frame() {
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-  const bool open = ImGui::BeginViewportSideBar(
-      "##header_strip", viewport, ImGuiDir_Up, height,
+  // Only keeps the room: what it shows is drawn once the groups below are
+  // laid out, in draw_strip.
+  ImGui::BeginViewportSideBar(
+      kStripName, viewport, ImGuiDir_Up, height,
       ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
           ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoDocking |
           ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoInputs);
   ImGui::PopStyleColor();
   ImGui::PopStyleVar(2);
-  if (open) {
-    // Over each group at the top, the colour of the bar beneath; between
-    // them, the room between the areas.
-    const ImGuiWindow *strip = ImGui::GetCurrentWindow();
-    ImDrawList *draw_list = strip->DrawList;
-    const float top = strip->Pos.y;
-    const float bottom = top + strip->Size.y;
-    draw_list->AddRectFilled(
-        ImVec2(strip->Pos.x, top), ImVec2(strip->Pos.x + strip->Size.x, bottom),
-        styles::color_u32(styles::MegatoyCol::AreaSplitter));
-    const auto nodes = layouts::top_nodes();
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-      const ImGuiDockNode *node = nodes[i];
-      const ImU32 color =
-          holds_library(node)
-              ? styles::color_u32(styles::MegatoyCol::BrowserHeaderBg)
-              : ImGui::GetColorU32(tab_bar_lit(*node) ? ImGuiCol_TitleBgActive
-                                                      : ImGuiCol_TitleBg);
-      draw_list->AddRectFilled(ImVec2(node->Pos.x, top),
-                               ImVec2(node->Pos.x + node->Size.x, bottom),
-                               color);
-      // The divider to the next group runs up through the strip, lit as
-      // it is below.
-      if (i + 1 < nodes.size()) {
-        if (const ImU32 lit = divider_color(*node, *nodes[i + 1]); lit != 0) {
-          draw_list->AddRectFilled(
-              ImVec2(node->Pos.x + node->Size.x, top),
-              ImVec2(nodes[i + 1]->Pos.x, bottom), lit);
-        }
-      }
-    }
-  }
   ImGui::End();
 }
 
@@ -475,6 +491,9 @@ void movable_area(const ImRect &rect) {
 
 void end_frame() {
   arrange_top_right_tabs();
+  if (strip_height() > 0.0f) {
+    draw_strip();
+  }
   platform::Regions &regions = platform::regions();
   regions = {};
   std::vector<ImRect> reported;

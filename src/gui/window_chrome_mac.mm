@@ -47,7 +47,7 @@ enum class HeaderSpot { Outside, SystemButton, Movable, App };
 
 /// How far in from the window's edges, and from its top corners each way,
 /// the system's resizing reaches.
-constexpr float kResizeEdge = 5.0f;
+constexpr float kResizeEdge = 3.0f;
 constexpr float kResizeCorner = 16.0f;
 
 HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
