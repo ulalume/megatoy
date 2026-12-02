@@ -224,29 +224,42 @@ bool is_filtering(const PatchSelectorContext &context) {
 
 } // namespace
 
+bool header_button(const char *id, const char *icon, bool shown, bool held,
+                   ImU32 icon_color) {
+  const float size = ImGui::GetFrameHeight();
+  const ImVec2 extent(size, size);
+  bool pressed = false;
+  if (held) {
+    ImGui::Dummy(extent);
+  } else {
+    pressed = ImGui::InvisibleButton(id, extent);
+  }
+  const ImU32 fill =
+      ImGui::GetColorU32(held                     ? ImGuiCol_HeaderActive
+                         : shown                  ? ImGuiCol_TabSelected
+                         : ImGui::IsItemHovered() ? ImGuiCol_TabHovered
+                                                  : ImGuiCol_Tab);
+  const ImVec2 min = ImGui::GetItemRectMin();
+  const ImVec2 max = ImGui::GetItemRectMax();
+  ImGui::GetWindowDrawList()->AddRectFilled(min, max, fill,
+                                            ImGui::GetStyle().TabRounding);
+  draw_centred_glyph(icon, min, max, icon_color);
+  return pressed;
+}
+
 void render_search_button(PatchSelectorContext &context) {
   auto &row = search_row();
-  const float size = ImGui::GetFrameHeight();
   const bool filtering = is_filtering(context);
-  const bool pressed = ImGui::Selectable("##search_button", row.open,
-                                         ImGuiSelectableFlags_None,
-                                         ImVec2(size, size));
-  draw_centred_glyph(ICON_MEGATOY_MAGNIFYING_GLASS, ImGui::GetItemRectMin(),
-                     ImGui::GetItemRectMax(),
-                     row.open || filtering
-                         ? ImGui::GetColorU32(ImGuiCol_Text)
-                         : styles::color_u32(styles::MegatoyCol::TextMuted));
+  const bool pressed = header_button(
+      "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, row.open, filtering,
+      row.open || filtering ? ImGui::GetColorU32(ImGuiCol_Text)
+                            : styles::color_u32(styles::MegatoyCol::TextMuted));
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Search");
   }
   if (pressed) {
-    // Shut again while it holds nothing; otherwise back into its box.
-    if (row.open && !filtering) {
-      row.open = false;
-    } else {
-      row.open = true;
-      row.focus = true;
-    }
+    row.open = !row.open;
+    row.focus = row.open;
   }
   const ImGuiIO &io = ImGui::GetIO();
   if ((io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
@@ -294,10 +307,9 @@ void render_search_row(PatchSelectorContext &context) {
                           style.ItemSpacing.x);
   // The clear button sits over the box's right end and has to win the hover.
   ImGui::SetNextItemAllowOverlap();
-  if (ImGui::InputTextWithHint("##SharedSearch", "Search...", search_buffer,
-                               sizeof(search_buffer),
-                               ImGuiInputTextFlags_CallbackAlways,
-                               place_cursor)) {
+  if (ImGui::InputTextWithHint(
+          "##SharedSearch", "Search...", search_buffer, sizeof(search_buffer),
+          ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
     prefs.metadata_search_query = std::string(search_buffer);
   }
   const bool typing = ImGui::IsItemActive();

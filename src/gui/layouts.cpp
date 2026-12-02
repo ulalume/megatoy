@@ -8,13 +8,22 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace ui::layouts {
 
 namespace {
 
 constexpr float kEditorMinWidth = 300.0f;
-constexpr float kBrowserMinWidth = 180.0f;
+constexpr float kBrowserMinWidth = 200.0f;
+// The library dragged narrower than this by its divider closes.
+constexpr float kBrowserCloseWidth = 120.0f;
+
+/// Set as the library is dragged shut, until take_library_dragged_shut.
+bool &library_dragged_shut() {
+  static bool shut = false;
+  return shut;
+}
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
@@ -262,6 +271,15 @@ void fit_sidebar_to_width() {
   // is what the two go back to as the window widens. Neither is taken
   // below its least width.
   const float browser_min = ui::scale::px(kBrowserMinWidth);
+  if (node->SizeRef.x != sidebar.set &&
+      node->SizeRef.x < ui::scale::px(kBrowserCloseWidth)) {
+    library_dragged_shut() = true;
+    sidebar.browser = browser_min;
+    sidebar.editor = top->Size.x - browser_min;
+    node->SizeRef.x = browser_min;
+    sidebar.set = browser_min;
+    return;
+  }
   if (node->SizeRef.x != sidebar.set) {
     sidebar.browser = ImClamp(
         node->SizeRef.x, browser_min,
@@ -275,5 +293,9 @@ void fit_sidebar_to_width() {
 }
 
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }
+
+bool take_library_dragged_shut() {
+  return std::exchange(library_dragged_shut(), false);
+}
 
 } // namespace ui::layouts

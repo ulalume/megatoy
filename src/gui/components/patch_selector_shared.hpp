@@ -8,12 +8,12 @@
 #include "patches/patch_filter.hpp"
 
 #include <array>
+#include <imgui.h>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace ui::selector_detail {
-
 
 /// Whether the entry offers Rename and Delete, in its menu and by key.
 bool entry_can_rename(const PatchSelectorContext &context,
@@ -30,8 +30,19 @@ void entry_context_menu(PatchSelectorContext &context,
 /// pending_icon_picker.
 void render_icon_picker(PatchSelectorContext &context);
 
-/// The search button, a frame high and square at the cursor, which opens
-/// the search row below the library's header; Ctrl/Cmd+F opens it too.
+/**
+ * A button of the library's header, a frame high and square at the cursor,
+ * drawn as a tab: rounded, filled as the shown tab while `shown`, lit under
+ * the pointer otherwise, with `icon` in its middle in `icon_color`. While
+ * `held` it is filled in the selected colour and takes no presses. Returns
+ * whether it was pressed.
+ */
+bool header_button(const char *id, const char *icon, bool shown, bool held,
+                   ImU32 icon_color);
+
+/// The search button, a header button that opens the search row below the
+/// library's header, held while the row holds a search; Ctrl/Cmd+F opens
+/// the row too.
 void render_search_button(PatchSelectorContext &context);
 
 /// Whether the search row shows: once opened, until it is left empty.

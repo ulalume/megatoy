@@ -45,6 +45,11 @@ void act_on_double_click(NSWindow *window) {
 /// empty header that moves the window, or on the app's rows there.
 enum class HeaderSpot { Outside, SystemButton, Movable, App };
 
+/// How far in from the window's edges, and from its top corners each way,
+/// the system's resizing reaches.
+constexpr float kResizeEdge = 5.0f;
+constexpr float kResizeCorner = 16.0f;
+
 HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
   const NSPoint point = [event locationInWindow];
   if (on_system_button(window, point)) {
@@ -56,6 +61,13 @@ HeaderSpot header_spot(NSWindow *window, NSEvent *event) {
                   static_cast<float>(size.height - point.y));
   if (at.x < 0.0f || at.y < 0.0f ||
       at.x >= static_cast<float>(size.width) || at.y >= header.header_bottom) {
+    return HeaderSpot::Outside;
+  }
+  // Along the window's edges and round its corners the system resizes it.
+  const float right = static_cast<float>(size.width) - at.x;
+  if (at.y < kResizeEdge || at.x < kResizeEdge || right < kResizeEdge ||
+      (at.y < kResizeCorner &&
+       (at.x < kResizeCorner || right < kResizeCorner))) {
     return HeaderSpot::Outside;
   }
   if (!header.popup_open) {
@@ -193,8 +205,13 @@ void apply(SDL_Window *window, bool custom) {
       [target setToolbar:toolbar];
       [target setToolbarStyle:NSWindowToolbarStyleUnifiedCompact];
       [target setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleNone];
+      // The system would move the window from anywhere along the title bar,
+      // the tabs too; it moves only from the header's empty parts, which
+      // watch_header_presses moves it from.
+      [target setMovable:NO];
       watch_header_presses(target);
     } else {
+      [target setMovable:YES];
       [target setToolbar:nil];
       [target setToolbarStyle:NSWindowToolbarStyleAutomatic];
       [target setTitlebarSeparatorStyle:NSTitlebarSeparatorStyleAutomatic];

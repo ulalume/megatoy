@@ -28,24 +28,27 @@ const char *add_folder_label() {
                                                    : "Add Folder...";
 }
 
-/// Add Folder as an icon at the right end of the filter row. Drawn
-/// before the row, which is kept clear of it; returns the width it takes.
+/// Add Folder as a header button at the right end of the header row, its
+/// right edge on the tree's below. Drawn before the row, which is kept clear
+/// of it; returns the width it takes.
 float render_add_folder_icon(PatchSelectorContext &context) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
   const float size = ImGui::GetFrameHeight();
-  const float right = ImGui::GetCurrentWindow()->WorkRect.Max.x;
+  ImGuiWindow *window = ImGui::GetCurrentWindow();
+  const float right =
+      window->InnerRect.Max.x - ui::scale::px(1.0f) -
+      window_chrome::clear_of_right_buttons(window->InnerRect.Max.x, row.y);
   ImGui::SetCursorScreenPos(ImVec2(right - size, row.y));
-  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-  if (ImGui::Button(ICON_MEGATOY_FOLDER_PLUS "##add_folder",
-                    ImVec2(size, size))) {
+  if (header_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS, false, false,
+                    ImGui::GetColorU32(ImGuiCol_Text))) {
     context.add_folder();
   }
-  ImGui::PopStyleColor();
   if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("%s", add_folder_label());
   }
   ImGui::SetCursorScreenPos(row);
-  return size + ImGui::GetStyle().ItemSpacing.x;
+  return window->WorkRect.Max.x - (right - size) +
+         ImGui::GetStyle().ItemSpacing.x;
 }
 
 /// The search row's band reaches this far below it, and the tree starts
@@ -283,6 +286,9 @@ void render_patch_selector(const char *title, PatchSelectorContext &context) {
   if (layouts::window_is_narrow()) {
     render_folded_patch_selector(context);
     return;
+  }
+  if (layouts::take_library_dragged_shut()) {
+    prefs.show_patch_selector = false;
   }
   if (!prefs.show_patch_selector) {
     render_closed_patch_selector(context);
