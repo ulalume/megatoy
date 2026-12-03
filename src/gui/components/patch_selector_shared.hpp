@@ -8,12 +8,12 @@
 #include "patches/patch_filter.hpp"
 
 #include <array>
+#include <imgui.h>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace ui::selector_detail {
-
 
 /// Whether the entry offers Rename and Delete, in its menu and by key.
 bool entry_can_rename(const PatchSelectorContext &context,
@@ -30,7 +30,16 @@ void entry_context_menu(PatchSelectorContext &context,
 /// pending_icon_picker.
 void render_icon_picker(PatchSelectorContext &context);
 
-/// The search box above the tree, and its star menu.
-void render_filter_bar(PatchSelectorContext &context);
+/// The search button, a header button that opens the search row below the
+/// library's header, held while the row holds a search; Ctrl/Cmd+F opens
+/// the row too.
+void render_search_button(PatchSelectorContext &context);
+
+/// Whether the search row shows: once opened, until it is left empty.
+bool search_row_open(const PatchSelectorContext &context);
+
+/// The search row: its box, taking the keyboard as it opens, and the stars
+/// that show the patches rated that many or more.
+void render_search_row(PatchSelectorContext &context);
 
 } // namespace ui::selector_detail

@@ -1,5 +1,6 @@
 #include "patch_editor.hpp"
 #include "audio/audio_manager.hpp"
+#include "gui/layouts.hpp"
 #include "gui/app_window.hpp"
 
 #include "common.hpp"
@@ -860,11 +861,8 @@ struct ListedTab {
   int order = 0;
 };
 
-/// The Preferences window while it is open.
-ImGuiWindow *preferences_window(const PatchEditorContext &context) {
-  if (!context.prefs.show_preferences) {
-    return nullptr;
-  }
+/// The Preferences window.
+ImGuiWindow *preferences_window() {
   static const std::string id = panel_window_id(PREFERENCES_TITLE);
   return ImGui::FindWindowByName(id.c_str());
 }
@@ -878,7 +876,7 @@ std::vector<ListedTab> tabs_in_order(PatchEditorContext &context) {
                     ImGui::FindWindowByName(
                         document_window_title(context, *document).c_str())});
   }
-  if (ImGuiWindow *window = preferences_window(context)) {
+  if (ImGuiWindow *window = preferences_window()) {
     tabs.push_back({std::nullopt, window});
   }
   for (ListedTab &tab : tabs) {
@@ -928,8 +926,7 @@ ListedRow listed_row(PatchEditorContext &context, const ListedTab &tab) {
   if (!tab.document) {
     return {.icon = PREFERENCES_ICON,
             .icon_scale = 1.0f,
-            .name = PREFERENCES_TITLE,
-            .closable = true};
+            .name = PREFERENCES_TITLE};
   }
   const auto *document = session.find_document(*tab.document);
   const char *icon = document_icon(session, *document);
@@ -1094,8 +1091,6 @@ void render_open_patches_button(PatchEditorContext &context,
         context.activate(*tab.document);
         context.reveal_document = *tab.document;
       }
-    } else if (close) {
-      context.prefs.show_preferences = false;
     } else if (chosen && tab.window != nullptr) {
       bring_window_forward(tab.window);
       ImGui::FocusWindow(tab.window);
@@ -1154,16 +1149,14 @@ void render_patch_editors(PatchEditorContext &context,
 }
 
 void render_patch_editor_tab_buttons(PatchEditorContext &context) {
-  ImGuiDockNode *node =
-      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
-  render_open_patches_button(context, node);
+  render_open_patches_button(context, layouts::top_left_editor_node());
 
-  // A new patch from the right of the editors' tabs, as the folder icon adds
-  // a folder at the right of the browser's search row.
+  // A new patch from the window's top right, as the folder icon adds a
+  // folder at the right of the browser's search row.
   static bool new_patch_pressed = false;
-  const auto new_patch =
-      tab_bar_button(node, "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
-                     ImGuiTabItemFlags_Trailing, unshown_tab_height());
+  const auto new_patch = tab_bar_button(
+      layouts::top_right_node(), "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
+      ImGuiTabItemFlags_Trailing, unshown_tab_height());
   if (folded_tab_button_clicked(new_patch, new_patch_pressed) &&
       context.new_patch) {
     context.new_patch();

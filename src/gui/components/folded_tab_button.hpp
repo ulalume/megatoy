@@ -101,6 +101,42 @@ tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
   return button;
 }
 
+/**
+ * Room `width` wide among `node`'s tabs, at their left with
+ * ImGuiTabItemFlags_Leading or at the bar's right end with
+ * ImGuiTabItemFlags_Trailing, after the tabs without either, with nothing
+ * drawn in it or taking the pointer. Returns its tab's ID, 0 when there is
+ * no tab bar to add to.
+ */
+inline ImGuiID tab_bar_spacer(ImGuiDockNode *node, const char *id,
+                              ImGuiTabItemFlags placement, float width) {
+  if (node == nullptr || width <= 0.0f ||
+      !ImGui::DockNodeBeginAmendTabBar(node)) {
+    return 0;
+  }
+  ImGuiTabBar *bar = node->TabBar;
+  const ImGuiID tab_id = ImGui::GetID(id);
+  if ((placement & ImGuiTabItemFlags_Trailing) != 0) {
+    if (ImGuiTabItem *tab = ImGui::TabBarFindTabByID(bar, tab_id)) {
+      tab->Offset = trailing_tab_offset(*bar, *tab);
+    }
+  }
+  leave_button_undrawn(tab_id);
+  push_window_tab_padding();
+  push_clear_tab_bar_colors();
+  ImGui::SetNextItemWidth(width);
+  ImGui::BeginDisabled();
+  ImGui::TabItemButton(id, placement | ImGuiTabItemFlags_NoTooltip);
+  ImGui::EndDisabled();
+  ImGui::PopStyleColor(kClearTabBarColorCount);
+  ImGui::PopStyleVar();
+  if ((placement & ImGuiTabItemFlags_Leading) != 0) {
+    keep_leading_order(*bar, tab_id);
+  }
+  ImGui::DockNodeEndAmendTabBar();
+  return tab_id;
+}
+
 /// A folded view's button at the left of `node`'s tabs, as wide as the tabs
 /// beside it are tall, its fill drawn with theirs unless not `filled`.
 inline std::optional<FoldedTabButton>

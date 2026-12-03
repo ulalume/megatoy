@@ -11,6 +11,7 @@
 #include "gui/os_file_drop.hpp"
 #include "gui/save_export_actions.hpp"
 #include "gui/web_storage_dialogs.hpp"
+#include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "patch_actions.hpp"
@@ -70,8 +71,6 @@ void render_all(AppContext &ctx) {
   follow_outside_changes(ctx, periodic_check);
 
   // Per-frame values; everything else in the contexts is stable references.
-  contexts.patch_selector.workspace_is_empty =
-      ctx.services.preference_manager.workspace().empty();
   {
     MidiInputManager::StatusInfo status =
         ctx.midi ? ctx.midi->status()
@@ -85,6 +84,7 @@ void render_all(AppContext &ctx) {
 
   os_file_drop::submit_source();
   render_main_menu(contexts.main_menu);
+  render_footer_bar(contexts.footer_bar);
   render_patch_drop_feedback(contexts.patch_drop);
   render_confirmation_dialog(contexts.confirmation);
   render_patch_duplicate_dialog(ctx);
@@ -115,12 +115,15 @@ void render_all(AppContext &ctx) {
                                         SOFT_KEYBOARD_TITLE);
   static const PanelTitle patch_lab(PATCH_LAB_ICON, PATCH_LAB_TITLE);
   static const PanelTitle waveform(WAVEFORM_ICON, WAVEFORM_TITLE);
+  window_chrome::keep_leading_room();
   render_patch_selector(library.get(), contexts.patch_selector);
-  render_preferences_window(preferences.get(), contexts.preferences);
+  // Preferences keeps its icon alone, at the window's top right.
+  render_preferences_window(preferences.icon.c_str(), contexts.preferences);
   render_midi_keyboard(soft_keyboard.get(), contexts.midi_keyboard);
   render_patch_lab(patch_lab.get(), contexts.patch_lab, patch_lab_state());
   render_waveform(waveform.get(), contexts.waveform);
   render_patch_editor_tab_buttons(contexts.patch_editor);
+  window_chrome::keep_trailing_room();
   if (const auto drop = take_view_patch_drop()) {
     if (const auto *entry =
             ctx.services.patch_session.find_entry(drop->entry_path)) {
@@ -138,6 +141,7 @@ void render_all(AppContext &ctx) {
   }
   library_undo::check(ctx.services.patch_session);
   render_status_toasts();
+  window_chrome::end_frame();
 
   handle_close_shortcut(ctx);
   handle_new_shortcut(ctx);

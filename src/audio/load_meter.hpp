@@ -26,17 +26,6 @@ constexpr float load_ratio(std::int64_t elapsed_ns, std::uint32_t frames,
   return static_cast<float>(static_cast<double>(elapsed_ns) / deadline_ns);
 }
 
-/// What the numbers beside the load graph name.
-enum class LoadReading : std::uint8_t { Peak, PeakAndAverage };
-
-/// A stored reading preference, with anything unrecognised read as Peak.
-constexpr LoadReading load_reading_from_int(int value) {
-  if (value == static_cast<int>(LoadReading::PeakAndAverage)) {
-    return LoadReading::PeakAndAverage;
-  }
-  return LoadReading::Peak;
-}
-
 /**
  * Whether a block that cost this share of its deadline missed it.
  *

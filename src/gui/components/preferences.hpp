@@ -20,6 +20,8 @@ struct PreferencesContext {
   bool &open_add_folder_dialog;
   /// Show the window with the Sound tab selected. Consumed when it is drawn.
   bool &open_sound_tab;
+  /// Bring the window to the front. Consumed when it is drawn.
+  bool &open_preferences;
   const std::vector<std::string> &connected_midi_devices;
   std::string midi_status_message;
   bool show_web_midi_button = false;
@@ -31,6 +33,9 @@ struct PreferencesContext {
   std::function<void(ui::styles::ThemeId theme_id)> apply_theme;
   /// Called with the new interface scale preference.
   std::function<void(float preference)> apply_ui_scale;
+  /// Called with the new title bar preference; absent where the system's
+  /// title bar is the only one.
+  std::function<void(bool system_title_bar)> apply_title_bar;
   /// Frames the audio device uses when the buffer preference is unset.
   int default_audio_buffer_frames = 0;
   /// Enlargement the display asks content for, for the automatic label.

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "audio/load_meter.hpp"
-#include "gui/components/bar_centre_fit.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/save_export_state.hpp"
@@ -9,6 +7,7 @@
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
 #include <functional>
+#include <imgui_internal.h>
 
 namespace ui {
 
@@ -31,26 +30,29 @@ struct MainMenuContext {
   /// Opens and closes one undo step around an operator command.
   std::function<void(const std::string &label)> begin_patch_history;
   std::function<void()> commit_patch_history;
-  /// What the audio load graph plots.
-  const audio::LoadMeter &audio_load;
-  /// Raised by the graph's menu to bring up the Sound preferences.
-  bool &open_sound_preferences;
-  /// Frames the audio device uses when the buffer preference is unset.
-  int default_audio_buffer_frames = 0;
   /// Open an untitled patch in an editor.
   std::function<void()> new_patch;
   /// Close the active document, asking first when it has unsaved changes.
   std::function<void()> close_patch;
   /// Ask before a folder being added merges in the ones inside it.
   PreferenceManager::ConfirmReplace confirm_replace_folders;
-  /// The size of what sits in the middle of the bar, at each fit.
-  std::function<BarCentreSize(BarCentreFit fit)> bar_centre_size;
-  /// Draws it at `fit`, between the menus ending at `left` and the load
-  /// reading starting at `right`, on the menus' row.
-  std::function<void(BarCentreFit fit, float left, float right, float row_y)>
-      bar_centre;
+  /// Raised to bring the preferences to the front.
+  bool &open_preferences;
 };
 
+/// Whether the app's menus are in the system's menu bar, leaving no menu
+/// button to draw.
+bool main_menu_is_native();
+
+/// The menu button, `size` square at the cursor, and the menus it opens.
+void render_main_menu_button(MainMenuContext &context, float size);
+
+/// The menu button at the left of `node`'s tabs.
+void render_main_menu_tab_button(MainMenuContext &context,
+                                 ImGuiDockNode *node);
+
+/// What the menus do each frame, wherever they are shown: their shortcuts,
+/// the system's menu bar's choices, and the dialogs they open.
 void render_main_menu(MainMenuContext &context);
 
 } // namespace ui

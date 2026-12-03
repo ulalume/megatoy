@@ -1,5 +1,7 @@
 #pragma once
 
+struct ImGuiDockNode;
+
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
@@ -46,9 +48,6 @@ struct PatchSelectorContext {
   std::function<void()> save_current_patch_as;
   /// Where Save As has no file dialog to open: the browser's own dialog.
   std::function<void()> save_current_patch_to_storage;
-  /// True when the workspace has no folders, so the browser can offer to add
-  /// one instead of showing an empty tree.
-  bool workspace_is_empty = false;
   std::function<void()> add_folder;
   std::function<bool(const std::filesystem::path &)> folder_is_protected;
   std::function<void(const std::filesystem::path &)> remove_folder;
@@ -81,6 +80,12 @@ struct PatchSelectorContext {
   std::optional<std::string> pending_duplicate;
   /// A drop in the tree, carried out once the tree is no longer being drawn.
   std::function<void()> pending_drop;
+  /// The app's menu button, `size` square at the cursor; absent where the
+  /// menus are in the system's menu bar.
+  std::function<void(float size)> menu_button;
+  /// The same at the left of a dock's tabs, while the library is folded or
+  /// closed.
+  std::function<void(ImGuiDockNode *node)> menu_tab_button;
 };
 
 void render_patch_selector(const char *title, PatchSelectorContext &context);

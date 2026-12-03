@@ -29,6 +29,12 @@ std::vector<ImGuiID> &unfilled_buttons() {
   return buttons;
 }
 
+/// The buttons among the tabs that only keep room.
+std::vector<ImGuiID> &undrawn_buttons() {
+  static std::vector<ImGuiID> buttons;
+  return buttons;
+}
+
 bool is_pointed_at(ImGuiID id) {
   const ImGuiContext &g = *GImGui;
   return id != 0 && (g.HoveredId == id || g.HoveredIdPreviousFrame == id ||
@@ -65,9 +71,7 @@ float tab_left(const ImGuiTabBar &bar, const ImGuiTabItem &tab) {
 void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
                   const ImGuiTabBar &bar) {
   const ImGuiStyle &style = ImGui::GetStyle();
-  const bool focused =
-      node.IsFocused || std::find(lit_before().begin(), lit_before().end(),
-                                  node.ID) != lit_before().end();
+  const bool focused = tab_bar_lit(node);
   const ImRect bar_rect(ImVec2(node.Pos.x, bar.BarRect.Min.y),
                         ImVec2(node.Pos.x + node.Size.x, bar.BarRect.Max.y));
   draw_list->PushClipRect(bar_rect.Min, bar_rect.Max, true);
@@ -80,7 +84,9 @@ void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
   const float shown_bottom = bar.BarRect.Max.y - line;
   draw_list->PushClipRect(bar.BarRect.Min, bar.BarRect.Max, true);
   for (const ImGuiTabItem &tab : bar.Tabs) {
-    if (tab.Width <= 0.0f) {
+    if (tab.Width <= 0.0f ||
+        std::find(undrawn_buttons().begin(), undrawn_buttons().end(),
+                  tab.ID) != undrawn_buttons().end()) {
       continue;
     }
     // The shown tab keeps its colour under the pointer; its close button
@@ -169,6 +175,18 @@ void leave_button_unfilled(ImGuiID tab_id) {
   }
 }
 
+void leave_button_undrawn(ImGuiID tab_id) {
+  auto &buttons = undrawn_buttons();
+  if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
+    buttons.push_back(tab_id);
+  }
+}
+
+bool tab_bar_lit(const ImGuiDockNode &node) {
+  return node.IsFocused || std::find(lit_before().begin(), lit_before().end(),
+                                     node.ID) != lit_before().end();
+}
+
 void keep_tab_bar_lit() {
   if (const ImGuiDockNode *node = ImGui::GetCurrentWindow()->DockNode) {
     lit_now().push_back(node->ID);
@@ -178,31 +196,46 @@ void keep_tab_bar_lit() {
 void finish_tab_bars() {
   // ImGui sets a label in the middle of the bar; the tabs not shown stand
   // between the room above them and the room and line below, which differ,
-  // and their labels, the shown one's too, are moved to their middle.
+  // and their labels, the shown one's too, are moved to their middle. A
+  // trailing tab ImGui laid out short of the bar's end, after tabs that
+  // narrowed this frame, has its label moved to the end, where it is drawn.
   const float shift = (scale::px(kTabRoomAbove - kTabRoomBelow) -
                        GImGui->Style.TabBarBorderSize) *
                       0.5f;
-  if (shift != 0.0f) {
-    for_each_tab_bar([&](const ImGuiDockNode &node, const ImGuiTabBar &bar) {
-      for (ImDrawVert &vert : node.HostWindow->DrawList->VtxBuffer) {
-        if (vert.pos.y < bar.BarRect.Min.y - 1.0f ||
-            vert.pos.y > bar.BarRect.Max.y) {
-          continue;
-        }
-        for (const ImGuiTabItem &tab : bar.Tabs) {
-          const float left = tab_left(bar, tab);
-          if (vert.pos.x >= left - 1.0f &&
-              vert.pos.x <= left + tab.Width + 1.0f) {
-            // A button's icon is set in the middle of its own fill.
-            if ((tab.Flags & ImGuiTabItemFlags_Button) == 0) {
-              vert.pos.y += shift;
-            }
-            break;
+  struct Span {
+    float laid;
+    float width;
+    float move;
+    bool button;
+  };
+  std::vector<Span> spans;
+  for_each_tab_bar([&](const ImGuiDockNode &node, const ImGuiTabBar &bar) {
+    spans.clear();
+    for (const ImGuiTabItem &tab : bar.Tabs) {
+      const bool trailing = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0;
+      const float left = tab_left(bar, tab);
+      const float laid = trailing ? bar.BarRect.Min.x + tab.Offset : left;
+      spans.push_back({laid, tab.Width, left - laid,
+                       (tab.Flags & ImGuiTabItemFlags_Button) != 0});
+    }
+    for (ImDrawVert &vert : node.HostWindow->DrawList->VtxBuffer) {
+      if (vert.pos.y < bar.BarRect.Min.y - 1.0f ||
+          vert.pos.y > bar.BarRect.Max.y) {
+        continue;
+      }
+      for (const Span &span : spans) {
+        if (vert.pos.x >= span.laid - 1.0f &&
+            vert.pos.x <= span.laid + span.width + 1.0f) {
+          vert.pos.x += span.move;
+          // A button's icon is set in the middle of its own fill.
+          if (!span.button) {
+            vert.pos.y += shift;
           }
+          break;
         }
       }
-    });
-  }
+    }
+  });
   lit_before().swap(lit_now());
   lit_now().clear();
 }

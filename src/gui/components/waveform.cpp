@@ -3,7 +3,6 @@
 
 #include "audio/scope_trigger.hpp"
 #include "gui/areas.hpp"
-#include "gui/components/folded_tab_button.hpp"
 #include "gui/components/panel.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
@@ -281,36 +280,11 @@ void draw_chord(const std::string &chord, float left, float right, float top) {
       ImGui::GetColorU32(ImGuiCol_Text), chord.c_str());
 }
 
-/// The tab group of the soft keyboard and Patch Lab while one is shown, else
-/// the patch editors'.
-ImGuiDockNode *folded_waveform_node() {
-  for (ImGuiWindow *window : GImGui->Windows) {
-    if (window->Active && window->DockNode != nullptr &&
-        areas::area_of(window->Name) == areas::Area::FooterRight) {
-      return window->DockNode;
-    }
-  }
-  return ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
-}
-
-/// The closed waveform as a button at the left of a tab group, which shows
-/// it again when pressed and released on it.
-void render_folded_waveform(bool &show_waveform) {
-  static bool pressed = false;
-  const auto button =
-      folded_tab_button(folded_waveform_node(), "##folded_waveform",
-                        WAVEFORM_ICON, WAVEFORM_TITLE);
-  if (folded_tab_button_clicked(button, pressed)) {
-    show_waveform = true;
-  }
-}
-
 } // namespace
 
 void render_waveform(const char *title, WaveformContext &context) {
   auto &ui_prefs = context.ui_prefs;
   if (!ui_prefs.show_waveform) {
-    render_folded_waveform(ui_prefs.show_waveform);
     return;
   }
 
@@ -324,7 +298,7 @@ void render_waveform(const char *title, WaveformContext &context) {
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::PushStyleColor(ImGuiCol_WindowBg,
                         styles::color(styles::MegatoyCol::AreaSplitter));
-  const bool visible = ui::begin_window(title, &ui_prefs.show_waveform);
+  const bool visible = ui::begin_window(title, nullptr);
   ImGui::PopStyleColor();
   ImGui::PopStyleVar();
   if (!visible) {
@@ -349,21 +323,7 @@ void render_waveform(const char *title, WaveformContext &context) {
   // Side by side in a wide area, one above the other in a tall one.
   const ImVec2 available = ImGui::GetContentRegionAvail();
 
-  // The close mark in the top right corner, over the graphs. Submitted before
-  // them so it, not they, takes the pointer there; drawn after them.
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  const float close_size = ImGui::GetFrameHeight();
-  ImGui::SetCursorScreenPos(
-      ImVec2(origin.x + available.x - close_size, origin.y));
-  const bool close = ImGui::InvisibleButton("##close_waveform",
-                                            ImVec2(close_size, close_size));
-  const bool close_hovered = ImGui::IsItemHovered();
-  const ImVec2 close_min = ImGui::GetItemRectMin();
-  const ImVec2 close_max = ImGui::GetItemRectMax();
-  if (close_hovered) {
-    ImGui::SetTooltip("Close");
-  }
-  ImGui::SetCursorScreenPos(origin);
   const bool stacked = available.y > available.x;
   const float gap = ui::scale::px(kPanelGap);
   const ImVec2 panel_size =
@@ -397,15 +357,7 @@ void render_waveform(const char *title, WaveformContext &context) {
              stacked ? scope_panel.max.x : spectrum_panel.max.x,
              scope_panel.min.y);
 
-  draw_centred_glyph(ICON_MEGATOY_XMARK, close_min, close_max,
-                     close_hovered
-                         ? ImGui::GetColorU32(ImGuiCol_Text)
-                         : styles::color_u32(styles::MegatoyCol::TextMuted));
-
   ImGui::End();
-  if (close) {
-    ui_prefs.show_waveform = false;
-  }
 }
 
 } // namespace ui

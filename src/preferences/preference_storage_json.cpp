@@ -1,4 +1,3 @@
-#include "audio/load_meter.hpp"
 #include "platform/host.hpp"
 #include "preference_storage.hpp"
 #include <algorithm>
@@ -113,9 +112,11 @@ public:
         read<bool>(ui, "show_patch_selector",
                    data.ui_preferences.show_patch_selector);
         read<bool>(ui, "show_wave_viewer", data.ui_preferences.show_waveform);
-        read<bool>(ui, "show_preferences",
-                   data.ui_preferences.show_preferences);
         read<bool>(ui, "show_patch_lab", data.ui_preferences.show_patch_lab);
+        // The two share one place: with both set, the keyboard shows.
+        if (data.ui_preferences.show_midi_keyboard) {
+          data.ui_preferences.show_patch_lab = false;
+        }
         read<bool>(ui, "show_quick_edit", data.ui_preferences.show_quick_edit);
         read<bool>(ui, "show_mml", data.ui_preferences.show_mml);
         if (ui.contains("ym2612_chip_type")) {
@@ -128,12 +129,9 @@ public:
         }
         read<int>(ui, "audio_buffer_frames",
                   data.ui_preferences.audio_buffer_frames);
-        if (ui.contains("audio_load_reading")) {
-          data.ui_preferences.audio_load_reading =
-              static_cast<int>(audio::load_reading_from_int(
-                  ui["audio_load_reading"].get<int>()));
-        }
         read<float>(ui, "ui_scale", data.ui_preferences.ui_scale);
+        read<bool>(ui, "use_system_title_bar",
+                   data.ui_preferences.use_system_title_bar);
         read<bool>(ui, "use_velocity", data.ui_preferences.use_velocity);
         read<bool>(ui, "use_pitch_bend", data.ui_preferences.use_pitch_bend);
         read<bool>(ui, "use_mod_wheel", data.ui_preferences.use_mod_wheel);
@@ -220,7 +218,6 @@ public:
       nlohmann::json ui;
       ui["show_midi_keyboard"] = data.ui_preferences.show_midi_keyboard;
       ui["show_patch_selector"] = data.ui_preferences.show_patch_selector;
-      ui["show_preferences"] = data.ui_preferences.show_preferences;
       ui["show_patch_lab"] = data.ui_preferences.show_patch_lab;
       ui["show_quick_edit"] = data.ui_preferences.show_quick_edit;
       ui["show_mml"] = data.ui_preferences.show_mml;
@@ -228,8 +225,8 @@ public:
       ui["ym2612_chip_type"] = data.ui_preferences.ym2612_chip_type;
       ui["ym2612_core"] = data.ui_preferences.ym2612_core;
       ui["audio_buffer_frames"] = data.ui_preferences.audio_buffer_frames;
-      ui["audio_load_reading"] = data.ui_preferences.audio_load_reading;
       ui["ui_scale"] = data.ui_preferences.ui_scale;
+      ui["use_system_title_bar"] = data.ui_preferences.use_system_title_bar;
       ui["use_velocity"] = data.ui_preferences.use_velocity;
       ui["use_pitch_bend"] = data.ui_preferences.use_pitch_bend;
       ui["use_mod_wheel"] = data.ui_preferences.use_mod_wheel;

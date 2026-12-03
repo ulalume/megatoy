@@ -108,8 +108,18 @@ std::optional<Area> area_of(std::string_view window_name) {
   return std::nullopt;
 }
 
+bool holds_side_view(const ImGuiDockNode &node) {
+  for (const ImGuiWindow *window : node.Windows) {
+    const auto area = area_of(window->Name);
+    if (area && *area != Area::Main) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void keep_in_area(Area area, const char *window_name, unsigned int node_flags,
-                  unsigned int main_dock_id) {
+                  unsigned int main_dock_id, unsigned int tab_flags) {
   // The groups have no close-all button: each tab closes on its own, and
   // hiding a view is the View menu's. Nor a tab list: the tabs are few, and
   // the folded library's and waveform's buttons take the place at the
@@ -118,6 +128,8 @@ void keep_in_area(Area area, const char *window_name, unsigned int node_flags,
   window_class.DockNodeFlagsOverrideSet =
       static_cast<ImGuiDockNodeFlags>(node_flags) |
       ImGuiDockNodeFlags_NoCloseButton | ImGuiDockNodeFlags_NoWindowMenuButton;
+  window_class.TabItemFlagsOverrideSet =
+      static_cast<ImGuiTabItemFlags>(tab_flags);
   if (area != Area::Main) {
     window_class.DockNodeFlagsOverrideSet |= ImGuiDockNodeFlags_NoUndocking |
                                              ImGuiDockNodeFlags_NoDockingSplit |

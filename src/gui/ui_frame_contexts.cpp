@@ -69,9 +69,6 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
         patch_actions::begin_change(ctx, label, {});
       },
       [&ctx]() { patch_actions::commit_change(ctx); },
-      ctx.services.audio_manager.load_meter(),
-      ui_state.open_sound_preferences,
-      ctx.services.audio_manager.default_buffer_frames(),
       [&ctx]() { patch_actions::new_patch(ctx); },
       [&ctx]() {
         request_close_document(ctx,
@@ -80,7 +77,16 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
       [&ctx](const std::string &message, std::function<void()> proceed) {
         ctx.ui_state().danger_confirmation_state.request_merge_folders(
             message, std::move(proceed));
-      }};
+      },
+      ui_state.open_preferences};
+}
+
+FooterBarContext make_footer_bar_context(AppContext &ctx) {
+  auto &ui_state = ctx.app_state().ui_state();
+  return {ui_state.prefs, ctx.services.patch_session,
+          ctx.services.audio_manager.load_meter(),
+          ui_state.open_sound_preferences,
+          ctx.services.audio_manager.default_buffer_frames()};
 }
 
 PatchDropContext make_patch_drop_context(AppContext &ctx) {
@@ -200,7 +206,6 @@ PatchSelectorContext make_patch_selector_context(AppContext &ctx) {
 #else
       {},
 #endif
-      ctx.services.preference_manager.workspace().empty(),
       [&ctx]() { ctx.app_state().ui_state().open_add_folder_dialog = true; },
       [&ctx](const std::filesystem::path &path) {
         return ctx.services.preference_manager.workspace_folder_is_protected(
@@ -271,6 +276,7 @@ PreferencesContext make_preferences_context(AppContext &ctx) {
       ui_state.prefs,
       ui_state.open_add_folder_dialog,
       ui_state.open_sound_preferences,
+      ui_state.open_preferences,
       state.connected_midi_inputs(),
       midi_status.message,
       midi_status.show_enable_button,
@@ -290,6 +296,11 @@ PreferencesContext make_preferences_context(AppContext &ctx) {
       [&ctx](float preference) {
         ctx.services.gui_manager.apply_ui_scale(preference);
       },
+      ctx.services.gui_manager.supports_custom_header()
+          ? std::function<void(bool)>([&ctx](bool system_title_bar) {
+              ctx.services.gui_manager.use_system_title_bar(system_title_bar);
+            })
+          : std::function<void(bool)>(),
       ctx.services.audio_manager.default_buffer_frames(),
       ctx.services.gui_manager.display_scale(),
   };
@@ -309,6 +320,7 @@ WaveformContext make_waveform_context(AppContext &ctx) {
 
 FrameContexts::FrameContexts(AppContext &ctx)
     : owner(&ctx), main_menu(make_main_menu_context(ctx)),
+      footer_bar(make_footer_bar_context(ctx)),
       patch_drop(make_patch_drop_context(ctx)),
       confirmation(make_confirmation_context(ctx)),
       patch_editor(make_patch_editor_context(ctx)),
@@ -317,13 +329,14 @@ FrameContexts::FrameContexts(AppContext &ctx)
       midi_keyboard(make_midi_keyboard_context(ctx)),
       patch_lab(make_patch_lab_context(ctx)),
       waveform(make_waveform_context(ctx)) {
-  main_menu.bar_centre_size = [this](BarCentreFit fit) {
-    return scale_play_size(midi_keyboard, fit);
-  };
-  main_menu.bar_centre = [this](BarCentreFit fit, float left, float right,
-                                float row_y) {
-    render_scale_play(midi_keyboard, fit, left, right, row_y);
-  };
+  if (!main_menu_is_native()) {
+    patch_selector.menu_button = [this](float size) {
+      render_main_menu_button(main_menu, size);
+    };
+    patch_selector.menu_tab_button = [this](ImGuiDockNode *node) {
+      render_main_menu_tab_button(main_menu, node);
+    };
+  }
   patch_editor.begin_history = [&ctx, this](const std::string &label,
                                             const std::string &merge_key) {
     patch_actions::activate_document(ctx, patch_editor.document);

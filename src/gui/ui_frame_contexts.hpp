@@ -2,6 +2,7 @@
 
 #include "drop_actions.hpp"
 #include "gui/components/confirmation_dialog.hpp"
+#include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_drop.hpp"
@@ -26,6 +27,7 @@ struct FrameContexts {
 
   AppContext *owner;
   MainMenuContext main_menu;
+  FooterBarContext footer_bar;
   PatchDropContext patch_drop;
   ConfirmationDialogContext confirmation;
   PatchEditorContext patch_editor;

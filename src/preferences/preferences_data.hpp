@@ -1,6 +1,5 @@
 #pragma once
 
-#include "audio/load_meter.hpp"
 #include "core/types.hpp"
 #include "preferences/theme.hpp"
 #include "preferences/typing_keyboard_layout.hpp"
@@ -13,9 +12,9 @@
 struct UIPreferences {
   bool show_midi_keyboard = true;
   bool show_patch_selector = true;
-  bool show_preferences = true;
   bool show_waveform = true;
-  bool show_patch_lab = true;
+  /// Shown in the soft keyboard's place: at most one of the two is.
+  bool show_patch_lab = false;
   /// The Patch Editor's Quick Edit and MML sections, open or closed.
   bool show_quick_edit = false;
   bool show_mml = false;
@@ -28,8 +27,8 @@ struct UIPreferences {
    * audio device.
    */
   int audio_buffer_frames = 0;
-  /// 0 = peak, 1 = peak and average, matching audio::LoadReading.
-  int audio_load_reading = static_cast<int>(audio::LoadReading::Peak);
+  /// The system's title bar over the window instead of the app's header.
+  bool use_system_title_bar = false;
   /**
    * Factor the interface is drawn at; 0 follows the display. Values outside
    * the supported range are clamped when the style is built.
@@ -79,7 +78,6 @@ struct UIPreferences {
     // typing in the library from dirtying the persistent store.
     return lhs.show_midi_keyboard == rhs.show_midi_keyboard &&
            lhs.show_patch_selector == rhs.show_patch_selector &&
-           lhs.show_preferences == rhs.show_preferences &&
            lhs.show_waveform == rhs.show_waveform &&
            lhs.show_patch_lab == rhs.show_patch_lab &&
            lhs.show_quick_edit == rhs.show_quick_edit &&
@@ -87,7 +85,7 @@ struct UIPreferences {
            lhs.ym2612_chip_type == rhs.ym2612_chip_type &&
            lhs.ym2612_core == rhs.ym2612_core &&
            lhs.audio_buffer_frames == rhs.audio_buffer_frames &&
-           lhs.audio_load_reading == rhs.audio_load_reading &&
+           lhs.use_system_title_bar == rhs.use_system_title_bar &&
            lhs.ui_scale == rhs.ui_scale &&
            lhs.use_velocity == rhs.use_velocity &&
            lhs.velocity_sensitivity_depth == rhs.velocity_sensitivity_depth &&

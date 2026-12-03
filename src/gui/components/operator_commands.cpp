@@ -197,43 +197,39 @@ void swap_operators_command(OperatorCommandContext &context) {
                            " and " + operator_slot_label(slots[1]) + ".");
 }
 
-void render_operator_command_items(OperatorCommandContext &context) {
+void operator_command_items(MenuBuilder &menu,
+                            OperatorCommandContext &context) {
   const auto &state = context.state;
   const bool mac_behavior = ImGui::GetIO().ConfigMacOSXBehaviors;
 
-  if (ImGui::MenuItem(copy_operator_label(state).c_str(),
-                      mac_behavior ? "Cmd+C" : "Ctrl+C", false,
-                      can_copy_operator(state))) {
+  if (menu.item(copy_operator_label(state).c_str(),
+                mac_behavior ? "Cmd+C" : "Ctrl+C", false,
+                can_copy_operator(state))) {
     copy_operator_command(context);
   }
-  if (!can_copy_operator(state) &&
-      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::SetTooltip("Click an operator to select it.");
-  }
+  menu.disabled_hint("Click an operator to select it.");
 
   const TextPaste paste = read_text_paste(state, context.clipboard);
   const bool paste_enabled = can_paste(state, context.clipboard, paste);
-  if (ImGui::MenuItem(paste_label(state, paste).c_str(),
-                      mac_behavior ? "Cmd+V" : "Ctrl+V", false,
-                      paste_enabled)) {
+  if (menu.item(paste_label(state, paste).c_str(),
+                mac_behavior ? "Cmd+V" : "Ctrl+V", false, paste_enabled)) {
     paste_operator_command(context);
   }
-  if (!paste_enabled &&
-      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::SetTooltip(context.clipboard.has_value || !paste.rows.empty()
-                          ? "Select the operators to paste into."
-                          : "Copy an operator first.");
-  }
+  menu.disabled_hint(context.clipboard.has_value || !paste.rows.empty()
+                         ? "Select the operators to paste into."
+                         : "Copy an operator first.");
 
-  if (ImGui::MenuItem(swap_operators_label(state).c_str(),
-                      mac_behavior ? "Cmd+Shift+X" : "Ctrl+Shift+X", false,
-                      can_swap_operators(state))) {
+  if (menu.item(swap_operators_label(state).c_str(),
+                mac_behavior ? "Cmd+Shift+X" : "Ctrl+Shift+X", false,
+                can_swap_operators(state))) {
     swap_operators_command(context);
   }
-  if (!can_swap_operators(state) &&
-      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::SetTooltip("Shift-click to select exactly two operators.");
-  }
+  menu.disabled_hint("Shift-click to select exactly two operators.");
+}
+
+void render_operator_command_items(OperatorCommandContext &context) {
+  ImGuiMenuBuilder menu;
+  operator_command_items(menu, context);
 }
 
 } // namespace ui

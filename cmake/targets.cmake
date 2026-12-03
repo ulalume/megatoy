@@ -135,6 +135,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
   src/gui/components/envelope_image.cpp
+  src/gui/components/footer_bar.cpp
   src/gui/envelope/envelope_curve.cpp
   src/gui/input/history_shortcuts.cpp
   src/gui/input/keyboard_typing.cpp
@@ -165,6 +166,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/preview/algorithm_preview.cpp
   src/gui/components/preview/ssg_preview.cpp
   src/gui/components/waveform.cpp
+  src/gui/window_chrome.cpp
   src/gui/gui_manager.cpp
   src/gui/layouts.cpp
   src/gui/tab_bar_lines.cpp
@@ -231,8 +233,19 @@ if(APPLE)
   set_source_files_properties(src/platform/file_dialog_mac.mm
                               src/platform/trash_mac.mm
     PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-  list(APPEND MEGATOY_CORE_SOURCES src/gui/mac_window_menu.mm)
+  list(APPEND MEGATOY_CORE_SOURCES src/gui/mac_window_menu.mm
+                                   src/gui/native_menu_mac.mm
+                                   src/gui/window_chrome_mac.mm)
+  set_source_files_properties(src/gui/native_menu_mac.mm
+                              src/gui/window_chrome_mac.mm
+    PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 else()
+  list(APPEND MEGATOY_CORE_SOURCES src/gui/native_menu.cpp)
+  if(WIN32)
+    list(APPEND MEGATOY_CORE_SOURCES src/gui/window_chrome_windows.cpp)
+  else()
+    list(APPEND MEGATOY_CORE_SOURCES src/gui/window_chrome_sdl.cpp)
+  endif()
   list(APPEND MEGATOY_LOGIC_SOURCES src/system/open_default_browser.cpp)
   if(WIN32)
     list(APPEND MEGATOY_LOGIC_SOURCES src/platform/trash_windows.cpp)
@@ -303,6 +316,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   )
   if(WIN32)
     target_link_libraries(megatoy_logic PUBLIC shell32 ole32 uuid)
+    target_link_libraries(megatoy_core PUBLIC comctl32)
   endif()
 endif()
 

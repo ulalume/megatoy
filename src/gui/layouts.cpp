@@ -5,15 +5,26 @@
 #include "gui/window_title.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace ui::layouts {
 
 namespace {
 
 constexpr float kEditorMinWidth = 300.0f;
-constexpr float kBrowserMinWidth = 180.0f;
+constexpr float kBrowserMinWidth = 210.0f;
+// The library let go narrower than this by its divider closes.
+constexpr float kBrowserCloseWidth = 120.0f;
+
+/// Set as the library's divider is let go narrow enough to close it, until
+/// take_library_dragged_shut.
+bool &library_dragged_shut() {
+  static bool shut = false;
+  return shut;
+}
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
@@ -31,9 +42,63 @@ struct SidebarWidths {
   float browser = 0.0f;
   float editor = 0.0f;
   float set = -1.0f;
+  /// Whether the divider is held with the browser below its least width.
+  bool narrowing = false;
 } sidebar;
 
 } // namespace
+
+namespace {
+
+void collect_top_nodes(ImGuiDockNode *node, float top,
+                       std::vector<ImGuiDockNode *> &nodes) {
+  if (node == nullptr || !node->IsVisible) {
+    return;
+  }
+  if (node->IsSplitNode()) {
+    collect_top_nodes(node->ChildNodes[0], top, nodes);
+    collect_top_nodes(node->ChildNodes[1], top, nodes);
+    return;
+  }
+  if (node->Pos.y <= top + 0.5f) {
+    nodes.push_back(node);
+  }
+}
+
+} // namespace
+
+std::vector<ImGuiDockNode *> top_nodes() {
+  std::vector<ImGuiDockNode *> nodes;
+  ImGuiDockNode *root =
+      ImGui::DockBuilderGetNode(ImGui::GetMainViewport()->ID);
+  if (root != nullptr) {
+    collect_top_nodes(root, root->Pos.y, nodes);
+  }
+  std::sort(nodes.begin(), nodes.end(),
+            [](const ImGuiDockNode *a, const ImGuiDockNode *b) {
+              return a->Pos.x < b->Pos.x;
+            });
+  return nodes;
+}
+
+ImGuiDockNode *top_left_node() {
+  const auto nodes = top_nodes();
+  return nodes.empty() ? nullptr : nodes.front();
+}
+
+ImGuiDockNode *top_left_editor_node() {
+  for (ImGuiDockNode *node : top_nodes()) {
+    if (!areas::holds_side_view(*node)) {
+      return node;
+    }
+  }
+  return ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID);
+}
+
+ImGuiDockNode *top_right_node() {
+  const auto nodes = top_nodes();
+  return nodes.empty() ? nullptr : nodes.back();
+}
 
 bool window_is_narrow() {
   return ImGui::GetMainViewport()->WorkSize.x <
@@ -216,9 +281,32 @@ void fit_sidebar_to_width() {
 
   // A width this code did not set came from the divider or a layout, and
   // is what the two go back to as the window widens. Neither is taken
-  // below its least width.
+  // below its least width, but while the divider is held the browser
+  // follows it narrower; let go narrower than kBrowserCloseWidth, it
+  // closes.
   const float browser_min = ui::scale::px(kBrowserMinWidth);
-  if (node->SizeRef.x != sidebar.set) {
+  const bool held = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+  bool dragged = node->SizeRef.x != sidebar.set;
+  if (dragged && held && node->SizeRef.x < browser_min) {
+    sidebar.narrowing = true;
+  }
+  if (sidebar.narrowing) {
+    if (held && node->SizeRef.x < browser_min) {
+      sidebar.set = node->SizeRef.x;
+      return;
+    }
+    sidebar.narrowing = false;
+    dragged = true;
+    if (!held && node->SizeRef.x < ui::scale::px(kBrowserCloseWidth)) {
+      library_dragged_shut() = true;
+      sidebar.browser = browser_min;
+      sidebar.editor = top->Size.x - browser_min;
+      node->SizeRef.x = browser_min;
+      sidebar.set = browser_min;
+      return;
+    }
+  }
+  if (dragged) {
     sidebar.browser = ImClamp(
         node->SizeRef.x, browser_min,
         ImMax(browser_min, top->Size.x - ui::scale::px(kEditorMinWidth)));
@@ -231,5 +319,9 @@ void fit_sidebar_to_width() {
 }
 
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }
+
+bool take_library_dragged_shut() {
+  return std::exchange(library_dragged_shut(), false);
+}
 
 } // namespace ui::layouts
