@@ -26,7 +26,7 @@ struct Palette {
   ImVec4 accent = hex(0xEB2E4AFF);
   ImVec4 text = hex(0xF2FAFFFF);
   /// Window backgrounds.
-  ImVec4 base = hex(0x101215FF);
+  ImVec4 base = hex(0x000000FF);
   /// Darker than base: borders, title bars, scrollbar tracks.
   ImVec4 shade = hex(0x1C1E23FF);
   /// Lighter than base: input boxes, tabs.
