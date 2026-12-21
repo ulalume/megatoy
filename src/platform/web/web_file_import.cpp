@@ -48,6 +48,9 @@ EMSCRIPTEN_KEEPALIVE void megatoy_file_import_finished(void *request,
 // clang-format off
 EM_JS(void, megatoy_open_file_import, (void *request, const char *scratch), {
   var root = UTF8ToString(scratch);
+  var extensions =
+      UTF8ToString(Module["_megatoy_folder_import_supported_extensions"]())
+          .split(",");
   var input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
@@ -71,7 +74,13 @@ EM_JS(void, megatoy_open_file_import, (void *request, const char *scratch), {
     try { FS.mkdir(root); } catch (error) {}
     for (var index = 0; index < files.length; index++) {
       try {
-        var data = new Uint8Array(await files[index].arrayBuffer());
+        // A file no format reads is staged empty, to be counted, not read.
+        var name = files[index].name;
+        var dot = name.lastIndexOf(".");
+        var readable = dot >= 0 &&
+            extensions.indexOf(name.substring(dot).toLowerCase()) >= 0;
+        var data = readable ? new Uint8Array(await files[index].arrayBuffer())
+                            : new Uint8Array(0);
         // A folder per file: two chosen files may share a name.
         var folder = root + "/" + index;
         FS.mkdir(folder);
