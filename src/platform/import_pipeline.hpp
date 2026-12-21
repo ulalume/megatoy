@@ -50,6 +50,14 @@ std::string import_summary(const std::string &folder_name, std::size_t imported,
 /// keeps these without validating them.
 bool is_patch_metadata(const std::filesystem::path &relative);
 
+/// Whether an import reads `relative`: a file in a supported format, or,
+/// with `with_metadata`, patch metadata.
+bool is_importable(const std::filesystem::path &relative, bool with_metadata);
+
+/// `relative`, UTF-8 with '/' or '\' between its parts, without its empty
+/// and "." parts; empty if any part is "..".
+std::filesystem::path safe_relative_path(std::string_view relative);
+
 /// Perform a real, format-specific validation of a staged file.
 ValidationResult validate_file(const std::filesystem::path &path);
 

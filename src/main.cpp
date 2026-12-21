@@ -16,6 +16,8 @@
 #include "update/release_provider.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "gui/input/touch.hpp"
+#include "gui/os_file_drop.hpp"
+#include "platform/web/web_files.hpp"
 #include "platform/web/web_folder_import.hpp"
 #include "platform/web/web_platform_services.hpp"
 #include "system/path_service.hpp"
@@ -215,8 +217,7 @@ int main(int argc, char *argv[]) {
   AppServices &services_ref = services;
 
 #if defined(MEGATOY_PLATFORM_WEB)
-  // Folders dragged onto the page are imported into persistent storage; SDL's
-  // own drop handler cannot read directories.
+  // Folders dragged onto the page are imported into persistent storage.
   platform::web::set_drop_import_handler(
       [&services_ref](platform::web::FolderImportResult result) {
         auto &services = services_ref;
@@ -237,6 +238,16 @@ int main(int argc, char *argv[]) {
                                    "\" is already in the workspace.");
         }
       });
+  // Files dropped onto the page reach the places under the pointer as the
+  // window's own drop events do.
+  platform::web::set_file_drop_handler(
+      {[] { ui::os_file_drop::moved(); },
+       [](const std::vector<std::filesystem::path> &files) {
+         for (const auto &file : files) {
+           ui::os_file_drop::add(file);
+         }
+         ui::os_file_drop::complete();
+       }});
   platform::web::install_drop_import(
       megatoy::system::PathService::web_storage_root());
   emscripten_set_visibilitychange_callback(nullptr, true, on_visibility_change);

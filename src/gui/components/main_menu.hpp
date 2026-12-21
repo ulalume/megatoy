@@ -18,6 +18,9 @@ struct MainMenuContext {
   PreferenceManager &preferences;
   PreferenceManager::UIPreferences &ui_prefs;
   bool &open_add_folder_dialog;
+  /// Copy files chosen in the browser's file picker into My Patches. Absent
+  /// outside the browser.
+  std::function<void()> import_files;
   std::function<void()> sync_workspace;
   std::function<void(const std::filesystem::path &)> remove_workspace_folder;
   patches::PatchSession &patch_session;

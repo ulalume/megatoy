@@ -4,13 +4,14 @@
 
 #include "core/status.hpp"
 #include "platform/import_pipeline.hpp"
+#include "platform/web/web_files.hpp"
 #include "platform/web/web_storage_persistence.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <emscripten.h>
 #include <filesystem>
 #include <memory>
@@ -34,6 +35,8 @@ struct ImportRequest {
   std::string folder_name;
   std::filesystem::path staging_path;
   std::filesystem::path final_path;
+  /// What is read, relative, in the order JavaScript writes it.
+  std::vector<std::filesystem::path> kept_paths;
   std::size_t kept_count = 0;
   std::uint64_t kept_bytes = 0;
   std::size_t filtered_count = 0;
@@ -187,6 +190,73 @@ void dispatch_result(FolderImportResult result) {
   }
 }
 
+void report_early_result(void *picker_handle, bool is_drop, bool cancelled,
+                         std::string error) {
+  FolderImportResult result;
+  result.cancelled = cancelled;
+  result.error = std::move(error);
+  if (is_drop) {
+    if (g_drop_handler) {
+      g_drop_handler(std::move(result));
+    }
+    return;
+  }
+  std::unique_ptr<PendingImport> pending(
+      static_cast<PendingImport *>(picker_handle));
+  if (pending && pending->on_complete) {
+    pending->on_complete(std::move(result));
+  }
+}
+
+/// Browser storage left, or -1 where the browser gives no figures. Sets
+/// `error` when `bytes` would reach into the safety reserve.
+std::int64_t storage_remaining(double quota, double usage, std::uint64_t bytes,
+                               std::string &error) {
+  if (quota < 0 || usage < 0) {
+    return -1;
+  }
+  const double remaining = std::max(0.0, quota - usage);
+  const double margin =
+      std::max(static_cast<double>(import_pipeline::kQuotaSafetyMinimum),
+               quota * import_pipeline::kQuotaSafetyFraction);
+  if (static_cast<double>(bytes) > std::max(0.0, remaining - margin)) {
+    char message[160];
+    std::snprintf(message, sizeof message,
+                  "Not enough browser storage: this import needs %.1f MB, but "
+                  "only %.1f MB remains before the safety reserve.",
+                  static_cast<double>(bytes) / 1048576.0,
+                  remaining / 1048576.0);
+    error = message;
+  }
+  return static_cast<std::int64_t>(remaining);
+}
+
+/// The folder's own name, or a stand-in where it has none.
+std::string import_folder_name(const std::string &name) {
+  return name.empty() ? "Imported" : name;
+}
+
+std::filesystem::path unused_import_path(const std::filesystem::path &target) {
+  std::filesystem::path candidate = target;
+  std::error_code ec;
+  for (int suffix = 2; std::filesystem::exists(candidate, ec); ++suffix) {
+    candidate = target.parent_path() / (target.filename().string() + " (" +
+                                        std::to_string(suffix) + ")");
+  }
+  return candidate;
+}
+
+std::filesystem::path
+staging_path_in(const std::filesystem::path &destination) {
+  static unsigned next = 1;
+  const auto milliseconds =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count();
+  return destination / (".import-tmp-" + std::to_string(milliseconds) + "-" +
+                        std::to_string(next++));
+}
+
 void finish_active(bool ok, bool cancelled, std::string error) {
   if (!g_active_import) {
     return;
@@ -295,29 +365,6 @@ void run_validation_slice() {
 
 extern "C" {
 
-/**
- * The whole supported-extension set as one comma-joined lowercase string, so
- * JavaScript can build a Set once and filter a million-entry selection with
- * pure JS lookups. A wasm roundtrip per file (a string allocation plus a call
- * each) freezes the tab for minutes on a large folder.
- */
-EMSCRIPTEN_KEEPALIVE const char *megatoy_folder_import_supported_extensions() {
-  static const std::string joined = [] {
-    std::string result;
-    for (const auto &extension : import_pipeline::supported_extensions()) {
-      if (!result.empty()) {
-        result.push_back(',');
-      }
-      for (const char character : extension) {
-        result.push_back(static_cast<char>(
-            std::tolower(static_cast<unsigned char>(character))));
-      }
-    }
-    return result;
-  }();
-  return joined.c_str();
-}
-
 EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_busy_notice() {
   notify_import_busy();
 }
@@ -377,27 +424,45 @@ megatoy_folder_import_needs_confirmation(int file_count, double byte_count) {
   return import_pipeline::needs_confirmation(count, bytes);
 }
 
-EMSCRIPTEN_KEEPALIVE void *megatoy_folder_import_begin(
-    void *picker_handle, int is_drop, const char *folder_name,
-    const char *staging_path, const char *final_path, int kept_count,
-    double kept_bytes, int filtered_count, double quota_remaining) {
-  if (g_active_import) {
+/// Takes `scan`. Null, with the reason reported as the import's result, when
+/// the import cannot start.
+EMSCRIPTEN_KEEPALIVE void *
+megatoy_folder_import_begin(void *picker_handle, int is_drop,
+                            const char *destination, void *scan,
+                            double kept_bytes, double quota, double usage) {
+  std::unique_ptr<FileScan> selection(static_cast<FileScan *>(scan));
+  const auto bytes =
+      kept_bytes > 0 ? static_cast<std::uint64_t>(kept_bytes) : 0;
+  if (selection->paths().empty()) {
+    report_early_result(picker_handle, is_drop != 0, false,
+                        "No supported instrument files were found (" +
+                            std::to_string(selection->left()) +
+                            " unrelated files skipped).");
     return nullptr;
   }
+  std::string error;
+  const auto quota_remaining = storage_remaining(quota, usage, bytes, error);
+  if (!error.empty()) {
+    report_early_result(picker_handle, is_drop != 0, false, std::move(error));
+    return nullptr;
+  }
+  if (g_active_import) {
+    report_early_result(picker_handle, is_drop != 0, false,
+                        "Another folder import is already in progress.");
+    return nullptr;
+  }
+  const std::filesystem::path root = destination != nullptr ? destination : "";
   auto request = std::make_unique<ImportRequest>();
   request->picker_handle = picker_handle;
   request->is_drop = is_drop != 0;
-  request->folder_name = folder_name != nullptr ? folder_name : "Imported";
-  request->staging_path = staging_path != nullptr ? staging_path : "";
-  request->final_path = final_path != nullptr ? final_path : "";
-  request->kept_count =
-      kept_count > 0 ? static_cast<std::size_t>(kept_count) : 0;
-  request->kept_bytes =
-      kept_bytes > 0 ? static_cast<std::uint64_t>(kept_bytes) : 0;
-  request->filtered_count =
-      filtered_count > 0 ? static_cast<std::size_t>(filtered_count) : 0;
-  request->quota_remaining =
-      quota_remaining >= 0 ? static_cast<std::int64_t>(quota_remaining) : -1;
+  request->folder_name = import_folder_name(selection->folder_name());
+  request->staging_path = staging_path_in(root);
+  request->final_path = unused_import_path(root / request->folder_name);
+  request->kept_paths = std::move(selection->paths());
+  request->kept_count = request->kept_paths.size();
+  request->kept_bytes = bytes;
+  request->filtered_count = selection->left();
+  request->quota_remaining = quota_remaining;
   request->total_files.store(request->kept_count, std::memory_order_relaxed);
   request->total_bytes.store(request->kept_bytes, std::memory_order_relaxed);
   request->stager = std::make_unique<import_pipeline::ImportStager>(
@@ -440,14 +505,30 @@ megatoy_folder_import_cancel_requested(void *request_pointer) {
          g_active_import->cancel_requested.load(std::memory_order_relaxed);
 }
 
+/// Where the `index`th file read is written; empty if there is none.
+EMSCRIPTEN_KEEPALIVE const char *
+megatoy_folder_import_file_path(void *request_pointer, int index) {
+  static std::string path;
+  path.clear();
+  if (g_active_import && g_active_import.get() == request_pointer &&
+      index >= 0 &&
+      static_cast<std::size_t>(index) < g_active_import->kept_paths.size()) {
+    path = (g_active_import->staging_path /
+            g_active_import->kept_paths[static_cast<std::size_t>(index)])
+               .string();
+  }
+  return path.c_str();
+}
+
 EMSCRIPTEN_KEEPALIVE void
-megatoy_folder_import_stage_file(void *request_pointer,
-                                 const char *relative_path) {
+megatoy_folder_import_stage_file(void *request_pointer, int index) {
   if (!g_active_import || g_active_import.get() != request_pointer ||
-      relative_path == nullptr) {
+      index < 0 ||
+      static_cast<std::size_t>(index) >= g_active_import->kept_paths.size()) {
     return;
   }
-  g_active_import->staged_files.emplace_back(relative_path);
+  g_active_import->staged_files.push_back(
+      g_active_import->kept_paths[static_cast<std::size_t>(index)]);
 }
 
 EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_copy_done(void *request_pointer,
@@ -496,23 +577,9 @@ EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_sync_done(void *request_pointer,
 
 EMSCRIPTEN_KEEPALIVE void
 megatoy_folder_import_early_result(void *picker_handle, int is_drop,
-                                   int cancelled, const char *folder_name,
-                                   const char *error) {
-  FolderImportResult result;
-  result.cancelled = cancelled != 0;
-  result.folder_name = folder_name != nullptr ? folder_name : "";
-  result.error = error != nullptr ? error : "";
-  if (is_drop) {
-    if (g_drop_handler) {
-      g_drop_handler(std::move(result));
-    }
-    return;
-  }
-  std::unique_ptr<PendingImport> pending(
-      static_cast<PendingImport *>(picker_handle));
-  if (pending && pending->on_complete) {
-    pending->on_complete(std::move(result));
-  }
+                                   int cancelled, const char *error) {
+  report_early_result(picker_handle, is_drop != 0, cancelled != 0,
+                      error != nullptr ? error : "");
 }
 
 } // extern "C"
@@ -521,74 +588,10 @@ megatoy_folder_import_early_result(void *picker_handle, int is_drop,
 EM_JS(void, megatoy_install_folder_import_common_js, (), {
   if (Module.__megatoyFolderImportCommon) return;
 
+  var webFiles = Module.__megatoyWebFiles;
   var decisions = new Map();
   var settlements = new Map();
-  var uniqueCounter = 1;
-  var YIELD_BYTES = 256 * 1024;
-  var QUOTA_SAFETY_FRACTION = 0.10;
-  var QUOTA_SAFETY_MINIMUM = 16 * 1024 * 1024;
-  // Filtering a million entries must never hold the main thread: work in
-  // chunks and yield, so the progress modal keeps painting and Cancel works.
-  var FILTER_CHUNK = 20000;
   var ENUMERATE_PROGRESS_INTERVAL = 500;
-
-  // Fetched once; asking per file would be two wasm calls each.
-  var extensionSet = new Set();
-  (function() {
-    var pointer = Module["_megatoy_folder_import_supported_extensions"]();
-    var joined = pointer ? UTF8ToString(pointer) : "";
-    var parts = joined.split(",");
-    for (var i = 0; i < parts.length; i++) {
-      if (parts[i]) extensionSet.add(parts[i]);
-    }
-  })();
-
-  function mkdirp(dir) {
-    var parts = dir.split("/").filter(function(part) { return part.length > 0; });
-    var built = "";
-    for (var i = 0; i < parts.length; i++) {
-      built += "/" + parts[i];
-      if (!FS.analyzePath(built).exists) {
-        try { FS.mkdir(built); } catch (error) {
-          if (!FS.analyzePath(built).exists) throw error;
-        }
-      }
-    }
-  }
-
-  function safeRelative(path) {
-    var normalized = "";
-    path = path || "";
-    for (var character = 0; character < path.length; character++) {
-      normalized += path.charCodeAt(character) === 92 ? "/" : path[character];
-    }
-    var parts = normalized.split("/");
-    var safe = [];
-    for (var i = 0; i < parts.length; i++) {
-      if (!parts[i] || parts[i] === ".") continue;
-      if (parts[i] === "..") throw new Error("Unsafe relative path");
-      safe.push(parts[i]);
-    }
-    return safe.join("/");
-  }
-
-  function supported(file) {
-    var name = (file && file.name) || "";
-    var dot = name.lastIndexOf(".");
-    if (dot < 0) return false;
-    return extensionSet.has(name.substring(dot).toLowerCase());
-  }
-
-  // The instruments' metadata, in a .ym2612 folder (or the older .megatoy),
-  // comes along with them.
-  function metadata(relative) {
-    if (!relative.toLowerCase().endsWith(".json")) return false;
-    var parts = relative.split("/");
-    for (var i = 0; i < parts.length - 1; i++) {
-      if (parts[i] === ".ym2612" || parts[i] === ".megatoy") return true;
-    }
-    return false;
-  }
 
   function selectionStarted(selection, total) {
     if (selection) {
@@ -611,39 +614,30 @@ EM_JS(void, megatoy_install_folder_import_common_js, (), {
     }
   }
 
-  function earlyResult(handle, isDrop, cancelled, folderName, error) {
-    var namePtr = stringToNewUTF8(folderName || "");
+  function earlyResult(handle, isDrop, cancelled, error) {
     var errorPtr = stringToNewUTF8(error || "");
     Module["_megatoy_folder_import_early_result"](
-        handle || 0, isDrop ? 1 : 0, cancelled ? 1 : 0, namePtr, errorPtr);
-    _free(namePtr); _free(errorPtr);
+        handle || 0, isDrop ? 1 : 0, cancelled ? 1 : 0, errorPtr);
+    _free(errorPtr);
   }
 
-  async function estimateStorage(bytes) {
+  // The browser's storage figures, -1 where it gives none.
+  async function estimateStorage() {
     if (!Module.__megatoyImportPersistRequested) {
       Module.__megatoyImportPersistRequested = true;
       if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().catch(function() {});
       }
     }
-    if (!navigator.storage || !navigator.storage.estimate) return -1;
+    var unknown = {quota: -1, usage: -1};
+    if (!navigator.storage || !navigator.storage.estimate) return unknown;
     try {
       var estimate = await navigator.storage.estimate();
       if (typeof estimate.quota !== "number" ||
-          typeof estimate.usage !== "number") return -1;
-      var remaining = Math.max(0, estimate.quota - estimate.usage);
-      var margin = Math.max(QUOTA_SAFETY_MINIMUM,
-                            estimate.quota * QUOTA_SAFETY_FRACTION);
-      if (bytes > Math.max(0, remaining - margin)) {
-        throw new Error("Not enough browser storage: this import needs " +
-                        (bytes / 1048576).toFixed(1) + " MB, but only " +
-                        (remaining / 1048576).toFixed(1) +
-                        " MB remains before the safety reserve.");
-      }
-      return remaining;
+          typeof estimate.usage !== "number") return unknown;
+      return {quota: estimate.quota, usage: estimate.usage};
     } catch (error) {
-      if (("" + error).indexOf("Not enough browser storage") >= 0) throw error;
-      return -1;
+      return unknown;
     }
   }
 
@@ -654,137 +648,80 @@ EM_JS(void, megatoy_install_folder_import_common_js, (), {
     return new Promise(function(resolve) { settlements.set(request, resolve); });
   }
 
-  async function writeFileChunked(file, destination, request, progress) {
-    var stream = FS.open(destination, "w");
-    try {
-      var offset = 0;
-      while (offset < file.size) {
-        if (Module["_megatoy_folder_import_cancel_requested"](request)) {
-          throw new Error("Import cancelled");
-        }
-        var end = Math.min(offset + YIELD_BYTES, file.size);
-        var bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
-        FS.write(stream, bytes, 0, bytes.length, offset);
-        offset = end;
-        progress.bytes += bytes.length;
-        Module["_megatoy_folder_import_progress"](
-            request, progress.files, progress.totalFiles,
-            progress.bytes, progress.totalBytes);
-        await new Promise(function(resolve) { setTimeout(resolve, 0); });
-      }
-    } finally {
-      FS.close(stream);
-    }
-  }
-
   // Filters -- and, for the picker, *builds* -- the item list in chunks with a
-  // yield between them. `candidate.files` is either an array of
-  // {file, relative} (drop) or the picker's raw FileList; mapping a FileList
-  // of 1.7M entries into an array up front is itself a multi-second freeze,
-  // so that mapping happens here, inside the chunked pass.
+  // yield between them, so the progress modal keeps painting and Cancel
+  // works. `candidate.files` is either an array of {file, relative} (drop) or
+  // the picker's raw FileList; mapping a FileList of 1.7M entries into an
+  // array up front is itself a multi-second freeze, so that mapping happens
+  // here, inside the chunked pass.
   // Returns null when the user abandoned the selection.
-  async function scanCandidate(candidate, selection) {
+  async function scanCandidate(candidate, scan, selection) {
     var source = candidate.files;
     var count = source.length;
     var fromFileList = !!candidate.fromFileList;
     var kept = [];
-    var filtered = 0;
     var totalBytes = 0;
-    for (var i = 0; i < count; i++) {
-      if (i > 0 && (i % FILTER_CHUNK) === 0) {
-        selectionProgress(selection, i);
+    for (var start = 0; start < count; start += webFiles.ENTRY_CHUNK) {
+      if (start > 0) {
+        selectionProgress(selection, start);
         if (selectionAbandoned(selection)) return null;
-        await new Promise(function(resolve) { setTimeout(resolve, 0); });
+        await webFiles.yieldToPage();
       }
-      var file;
-      var relative;
-      if (fromFileList) {
-        file = source[i];
-        var path = file.webkitRelativePath || file.name;
-        var slash = path.indexOf("/");
-        relative = slash >= 0 ? path.substring(slash + 1) : path;
-      } else {
-        file = source[i].file;
-        relative = source[i].relative;
+      var end = Math.min(count, start + webFiles.ENTRY_CHUNK);
+      var chunk = [];
+      var names = [];
+      for (var i = start; i < end; i++) {
+        var file = fromFileList ? source[i] : source[i].file;
+        chunk.push(file);
+        names.push(fromFileList ? (file.webkitRelativePath || file.name)
+                                : source[i].relative);
       }
-      relative = safeRelative(relative);
-      if (!relative) continue;
-      if (!supported(file) && !metadata(relative)) { filtered++; continue; }
-      kept.push({file: file, relative: relative});
-      totalBytes += file.size || 0;
+      var decided = webFiles.decide(scan, names);
+      for (var j = 0; j < chunk.length; j++) {
+        if (!decided[j]) continue;
+        kept.push(chunk[j]);
+        totalBytes += chunk[j].size || 0;
+      }
     }
     selectionProgress(selection, count);
     if (selectionAbandoned(selection)) return null;
-    return {kept: kept, filtered: filtered, totalBytes: totalBytes};
+    return {kept: kept, totalBytes: totalBytes};
   }
 
   async function run(candidate, destination, handle, isDrop, selection) {
-    var scan;
+    var scan = Module["_megatoy_web_files_scan_begin"](1);
+    var scanned;
     try {
-      scan = await scanCandidate(candidate, selection);
+      scanned = await scanCandidate(candidate, scan, selection);
     } catch (error) {
+      Module["_megatoy_web_files_scan_end"](scan);
       selectionEnd(selection);
-      earlyResult(handle, isDrop, false, candidate.name, "" + error);
+      earlyResult(handle, isDrop, false, "" + error);
       return;
     }
-    if (!scan) {
+    if (!scanned) {
       // Cancelled from the modal: unwind quietly, freeing the C++ handle.
       // The flag lets a multi-directory drop abandon the whole batch.
+      Module["_megatoy_web_files_scan_end"](scan);
       candidate.abandoned = true;
       selectionEnd(selection);
-      earlyResult(handle, isDrop, true, "", "");
+      earlyResult(handle, isDrop, true, "");
       return;
     }
-    var kept = scan.kept;
-    var filtered = scan.filtered;
-    var totalBytes = scan.totalBytes;
-    if (!kept.length) {
-      selectionEnd(selection);
-      earlyResult(handle, isDrop, false, candidate.name,
-                  "No supported instrument files were found (" +
-                  filtered + " unrelated files skipped).");
-      return;
-    }
-
-    var quotaRemaining;
-    try {
-      quotaRemaining = await estimateStorage(totalBytes);
-    } catch (error) {
-      selectionEnd(selection);
-      earlyResult(handle, isDrop, false, candidate.name, "" + error);
-      return;
-    }
-
-    var originalName = candidate.name || "Imported";
-    var safeName = "";
-    for (var nameIndex = 0; nameIndex < originalName.length; nameIndex++) {
-      var code = originalName.charCodeAt(nameIndex);
-      safeName += code === 47 || code === 92 ? "_" : originalName[nameIndex];
-    }
-    if (!safeName || safeName === "." || safeName === "..") safeName = "Imported";
-    var target = destination + "/" + safeName;
-    var finalPath = target;
-    for (var suffix = 2; FS.analyzePath(finalPath).exists; suffix++) {
-      finalPath = target + " (" + suffix + ")";
-    }
-    var stagingPath = destination + "/.import-tmp-" + Date.now() + "-" +
-                      (uniqueCounter++);
+    var kept = scanned.kept;
+    var totalBytes = scanned.totalBytes;
+    var storage = kept.length ? await estimateStorage()
+                              : {quota: -1, usage: -1};
 
     // The active-import machinery owns the progress UI from here on.
     selectionEnd(selection);
 
-    var namePtr = stringToNewUTF8(safeName);
-    var stagePtr = stringToNewUTF8(stagingPath);
-    var finalPtr = stringToNewUTF8(finalPath);
+    var destinationPtr = stringToNewUTF8(destination);
     var request = Module["_megatoy_folder_import_begin"](
-        handle || 0, isDrop ? 1 : 0, namePtr, stagePtr, finalPtr,
-        kept.length, totalBytes, filtered, quotaRemaining);
-    _free(namePtr); _free(stagePtr); _free(finalPtr);
-    if (!request) {
-      earlyResult(handle, isDrop, false, safeName,
-                  "Another folder import is already in progress.");
-      return;
-    }
+        handle || 0, isDrop ? 1 : 0, destinationPtr, scan, totalBytes,
+        storage.quota, storage.usage);
+    _free(destinationPtr);
+    if (!request) return;
 
     var settled = waitForSettlement(request);
     var needsConfirmation = Module["_megatoy_folder_import_needs_confirmation"](
@@ -796,23 +733,29 @@ EM_JS(void, megatoy_install_folder_import_common_js, (), {
 
     var progress = {files: 0, totalFiles: kept.length,
                     bytes: 0, totalBytes: totalBytes};
+    function reportProgress() {
+      Module["_megatoy_folder_import_progress"](
+          request, progress.files, progress.totalFiles,
+          progress.bytes, progress.totalBytes);
+    }
+    var hooks = {
+      cancelled: function() {
+        return !!Module["_megatoy_folder_import_cancel_requested"](request);
+      },
+      progress: function(bytes) {
+        progress.bytes += bytes;
+        reportProgress();
+      }
+    };
     try {
-      mkdirp(stagingPath);
       for (var index = 0; index < kept.length; index++) {
-        if (Module["_megatoy_folder_import_cancel_requested"](request)) {
-          throw new Error("Import cancelled");
-        }
-        var item = kept[index];
-        var fullPath = stagingPath + "/" + item.relative;
-        mkdirp(fullPath.substring(0, fullPath.lastIndexOf("/")));
-        await writeFileChunked(item.file, fullPath, request, progress);
+        if (hooks.cancelled()) throw new Error("Import cancelled");
+        var path = UTF8ToString(
+            Module["_megatoy_folder_import_file_path"](request, index));
+        await webFiles.write(kept[index], path, hooks);
         progress.files++;
-        var relativePtr = stringToNewUTF8(item.relative);
-        Module["_megatoy_folder_import_stage_file"](request, relativePtr);
-        _free(relativePtr);
-        Module["_megatoy_folder_import_progress"](
-            request, progress.files, progress.totalFiles,
-            progress.bytes, progress.totalBytes);
+        Module["_megatoy_folder_import_stage_file"](request, index);
+        reportProgress();
       }
     } catch (error) {
       var cancelled = Module["_megatoy_folder_import_cancel_requested"](request);
@@ -839,16 +782,16 @@ EM_JS(void, megatoy_install_folder_import_common_js, (), {
     });
   }
 
-  // `counter` (optional) carries the pending-selection token so a dropped
-  // tree reports progress while it is walked -- the count is unknown until
-  // the walk ends -- and stops early when the user cancels.
+  // `counter` carries the pending-selection token so a dropped tree reports
+  // progress while it is walked -- the count is unknown until the walk ends
+  // -- and stops early when the user cancels.
   async function enumerateEntry(entry, prefix, output, counter) {
-    if (counter && counter.abandoned) return;
+    if (counter.abandoned) return;
     var relative = prefix ? prefix + "/" + entry.name : entry.name;
     if (entry.isDirectory) {
       var children = await readAll(entry.createReader());
       for (var i = 0; i < children.length; i++) {
-        if (counter && counter.abandoned) return;
+        if (counter.abandoned) return;
         await enumerateEntry(children[i], relative, output, counter);
       }
       return;
@@ -857,21 +800,50 @@ EM_JS(void, megatoy_install_folder_import_common_js, (), {
       entry.file(resolve, reject);
     });
     output.push({file: file, relative: relative});
-    if (counter) {
-      counter.scanned++;
-      if ((counter.scanned % ENUMERATE_PROGRESS_INTERVAL) === 0) {
-        selectionProgress(counter.selection, counter.scanned);
-        if (selectionAbandoned(counter.selection)) counter.abandoned = true;
+    counter.scanned++;
+    if ((counter.scanned % ENUMERATE_PROGRESS_INTERVAL) === 0) {
+      selectionProgress(counter.selection, counter.scanned);
+      if (selectionAbandoned(counter.selection)) counter.abandoned = true;
+    }
+  }
+
+  async function dropDirectories(directories, destination) {
+    for (var index = 0; index < directories.length; index++) {
+      var directory = directories[index];
+      // One slot per directory: run() hands its slot to the active import,
+      // and the loop only advances once that import has settled.
+      var selection = Module["_megatoy_folder_import_selection_begin"](1);
+      if (!selection) {
+        Module["_megatoy_folder_import_busy_notice"]();
+        return;
+      }
+      // No count to show until the walk finishes: report as we go.
+      selectionStarted(selection, 0);
+      var counter = {selection: selection, scanned: 0, abandoned: false};
+      var files = [];
+      try {
+        // Each path starts with the folder's name, as the picker's do.
+        await enumerateEntry(directory, "", files, counter);
+        if (counter.abandoned || selectionAbandoned(selection)) {
+          selectionEnd(selection);
+          earlyResult(0, true, true, "");
+          return;
+        }
+        selectionStarted(selection, files.length);
+        var candidate = {files: files};
+        await run(candidate, destination, 0, true, selection);
+        if (candidate.abandoned) return;
+      } catch (error) {
+        selectionEnd(selection);
+        earlyResult(0, true, false, "" + error);
       }
     }
   }
 
   Module.__megatoyFolderImportCommon = {
     run: run,
-    enumerateEntry: enumerateEntry,
-    readAll: readAll,
+    dropDirectories: dropDirectories,
     selectionStarted: selectionStarted,
-    selectionProgress: selectionProgress,
     selectionAbandoned: selectionAbandoned,
     selectionEnd: selectionEnd,
     decide: function(request, proceed) {
@@ -905,7 +877,7 @@ EM_JS(void, megatoy_open_folder_import, (const char *destination,
     settled = true;
     input.remove();
     common.selectionEnd(selection);
-    common.earlyResult(handle, false, true, "", "");
+    common.earlyResult(handle, false, true, "");
   }
   input.addEventListener("cancel", cancel);
   input.addEventListener("change", async function() {
@@ -916,7 +888,7 @@ EM_JS(void, megatoy_open_folder_import, (const char *destination,
       settled = true;
       input.remove();
       common.selectionEnd(selection);
-      common.earlyResult(handle, false, true, "", "");
+      common.earlyResult(handle, false, true, "");
       return;
     }
     // Not Array.from(): copying a million-entry FileList is itself a freeze.
@@ -924,9 +896,7 @@ EM_JS(void, megatoy_open_folder_import, (const char *destination,
     if (!files.length) { cancel(); return; }
     settled = true;
     common.selectionStarted(selection, files.length);
-    var first = files[0].webkitRelativePath || files[0].name;
-    var folderName = first.split("/")[0] || "Imported";
-    await common.run({name: folderName, files: files, fromFileList: true},
+    await common.run({files: files, fromFileList: true},
                      destinationRoot, handle, false, selection);
     input.remove();
   });
@@ -937,55 +907,41 @@ EM_JS(void, megatoy_install_drop_import_js, (const char *destination), {
   if (Module.__megatoyDropImport) return;
   Module.__megatoyDropImport = true;
   var destinationRoot = UTF8ToString(destination);
-  var common = Module.__megatoyFolderImportCommon;
 
   document.addEventListener("drop", function(event) {
-    var items = event.dataTransfer && event.dataTransfer.items;
+    var transfer = event.dataTransfer;
+    var items = transfer && transfer.items;
     if (!items) return;
     var directories = [];
+    var files = [];
     for (var i = 0; i < items.length; i++) {
+      if (items[i].kind !== "file") continue;
       var entry = items[i].webkitGetAsEntry && items[i].webkitGetAsEntry();
-      if (entry && entry.isDirectory) directories.push(entry);
+      if (entry && entry.isDirectory) {
+        directories.push(entry);
+        continue;
+      }
+      var file = items[i].getAsFile();
+      if (file) files.push(file);
     }
-    if (!directories.length) return;
+    // Text, and a drop with neither files nor folders, goes on to SDL.
+    var text = Array.prototype.indexOf.call(transfer.types, "text/plain") >= 0;
+    if (!directories.length && (text || !files.length)) return;
     event.preventDefault();
     event.stopPropagation();
 
-    (async function() {
-      for (var index = 0; index < directories.length; index++) {
-        var directory = directories[index];
-        // One slot per directory: run() hands its slot to the active import,
-        // and the loop only advances once that import has settled.
-        var selection = Module["_megatoy_folder_import_selection_begin"](1);
-        if (!selection) {
-          Module["_megatoy_folder_import_busy_notice"]();
-          return;
-        }
-        // No count to show until the walk finishes: report as we go.
-        common.selectionStarted(selection, 0);
-        var counter = {selection: selection, scanned: 0, abandoned: false};
-        var files = [];
-        try {
-          var children = await common.readAll(directory.createReader());
-          for (var child = 0; child < children.length; child++) {
-            if (counter.abandoned) break;
-            await common.enumerateEntry(children[child], "", files, counter);
-          }
-          if (counter.abandoned || common.selectionAbandoned(selection)) {
-            common.selectionEnd(selection);
-            common.earlyResult(0, true, true, "", "");
-            return;
-          }
-          common.selectionStarted(selection, files.length);
-          var candidate = {name: directory.name, files: files};
-          await common.run(candidate, destinationRoot, 0, true, selection);
-          if (candidate.abandoned) return;
-        } catch (error) {
-          common.selectionEnd(selection);
-          common.earlyResult(0, true, false, directory.name, "" + error);
-        }
-      }
-    })();
+    // SDL's drop handler does not run, so its drag is ended here: else the
+    // next drag raises no begin. Dropped files are read first, under it.
+    var target = event.target;
+    var read = files.length
+        ? Module.__megatoyWebFiles.stage(Module["_megatoy_file_drop_begin"](),
+                                         files)
+        : Promise.resolve();
+    read.then(function() { target.dispatchEvent(new Event("dragleave")); });
+    if (directories.length) {
+      Module.__megatoyFolderImportCommon.dropDirectories(directories,
+                                                         destinationRoot);
+    }
   }, true);
 });
 // clang-format on
@@ -1068,8 +1024,17 @@ void set_drop_import_handler(std::function<void(FolderImportResult)> handler) {
   g_drop_handler = std::move(handler);
 }
 
-void install_drop_import(const std::filesystem::path &destination_root) {
+namespace {
+
+void install_folder_import_js() {
+  install_web_files();
   megatoy_install_folder_import_common_js();
+}
+
+} // namespace
+
+void install_drop_import(const std::filesystem::path &destination_root) {
+  install_folder_import_js();
   megatoy_install_drop_import_js(destination_root.string().c_str());
 }
 
@@ -1082,7 +1047,7 @@ void import_folder(const std::filesystem::path &destination_root,
     notify_import_busy();
     return;
   }
-  megatoy_install_folder_import_common_js();
+  install_folder_import_js();
   auto *pending = new PendingImport{std::move(on_complete)};
   megatoy_open_folder_import(destination_root.string().c_str(), pending,
                              selection);

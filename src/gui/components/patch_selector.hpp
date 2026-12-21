@@ -49,6 +49,9 @@ struct PatchSelectorContext {
   /// Where Save As has no file dialog to open: the browser's own dialog.
   std::function<void()> save_current_patch_to_storage;
   std::function<void()> add_folder;
+  /// Copy files chosen in the browser's file picker into My Patches. Absent
+  /// outside the browser.
+  std::function<void()> import_files;
   std::function<bool(const std::filesystem::path &)> folder_is_protected;
   std::function<void(const std::filesystem::path &)> remove_folder;
   std::function<void(const patches::PatchEntry &)> rename_patch;

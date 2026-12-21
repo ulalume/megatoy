@@ -18,6 +18,9 @@
 #include "ui_document_flows.hpp"
 #include "ui_file_requests.hpp"
 #include "ui_frame_contexts.hpp"
+#if defined(MEGATOY_PLATFORM_WEB)
+#include "platform/web/web_files.hpp"
+#endif
 #include <cassert>
 #include <chrono>
 #include <imgui.h>
@@ -82,6 +85,9 @@ void render_all(AppContext &ctx) {
         status.enable_button_disabled;
   }
 
+#if defined(MEGATOY_PLATFORM_WEB)
+  platform::web::deliver_staged_files();
+#endif
   os_file_drop::submit_source();
   render_main_menu(contexts.main_menu);
   render_footer_bar(contexts.footer_bar);

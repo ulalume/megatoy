@@ -328,6 +328,14 @@ int main() {
   CHECK(pipeline::is_patch_metadata(".megatoy/patches.json"));
   CHECK(!pipeline::is_patch_metadata("bass/notes.json"));
   CHECK(!pipeline::is_patch_metadata(".ym2612/readme.txt"));
+  CHECK(pipeline::is_importable("bass/lead.DMP", false));
+  CHECK(!pipeline::is_importable(".ym2612/lead.dmp.json", false));
+  CHECK(pipeline::is_importable(".ym2612/lead.dmp.json", true));
+  CHECK(!pipeline::is_importable("movie.mov", true));
+  CHECK(pipeline::safe_relative_path("a\\b//./c.dmp") ==
+        fs::path("a") / "b" / "c.dmp");
+  CHECK(pipeline::safe_relative_path("a/../b").empty());
+  CHECK(pipeline::safe_relative_path("/./").empty());
   const auto metadata_stage = root / ".import-tmp-metadata";
   const auto metadata_destination = root / "With Metadata";
   write_text(metadata_stage / "lead.mml", "@ lead\n");
