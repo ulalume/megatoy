@@ -287,7 +287,8 @@ void render_search_row(PatchSelectorContext &context) {
   // The clear button sits over the box's right end and has to win the hover.
   ImGui::SetNextItemAllowOverlap();
   if (ImGui::InputTextWithHint(
-          "##SharedSearch", "Search...", search_buffer, sizeof(search_buffer),
+          "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
+          search_buffer, sizeof(search_buffer),
           ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
     prefs.metadata_search_query = std::string(search_buffer);
   }

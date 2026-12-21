@@ -79,10 +79,9 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
   return std::max(0.0f, right - left + ImGui::GetStyle().ItemSpacing.x);
 }
 
-/// The search row's band reaches this far below it, and the tree starts
-/// this far below the band, before the interface's scale.
+/// The search row's band reaches this far below it, before the interface's
+/// scale.
 constexpr float kHeaderPadding = 2.0f;
-constexpr float kHeaderGap = 2.0f;
 
 void render_tree(PatchSelectorContext &context) {
   // Scrolls on its own, so the filter row above stays in place. It reaches
@@ -138,7 +137,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
                        (tab_height() - ImGui::GetFontSize()) * 0.5f);
   // The row stands on a band of its own, across the whole window and from
   // a pixel above it, under the menu bar's edge, to kHeaderPadding below the
-  // row; the tree starts kHeaderGap below that.
+  // row; the tree starts kHeadingGap below that.
   const float header_top = ImGui::GetCursorScreenPos().y;
   const float header_bottom =
       header_top + ImGui::GetFrameHeight() + ui::scale::px(kHeaderPadding);
@@ -187,7 +186,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
   ImGui::PopStyleVar();
 
   // The search row below the header, on a band of the same colour.
-  float tree_top = header_bottom + ui::scale::px(kHeaderGap);
+  float tree_top = header_bottom + ui::scale::px(kHeadingGap);
   if (!folded && search_row_open(context)) {
     const float row_top = header_bottom;
     const float row_bottom = row_top + ImGui::GetFrameHeight() +
@@ -199,7 +198,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
     ImGui::SetCursorScreenPos(
         ImVec2(row_left, row_top + ui::scale::px(kHeaderPadding)));
     render_search_row(context);
-    tree_top = row_bottom + ui::scale::px(kHeaderGap);
+    tree_top = row_bottom + ui::scale::px(kHeadingGap);
   }
   ImGui::SetCursorScreenPos(ImVec2(row_left, tree_top));
   render_tree(context);
