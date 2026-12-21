@@ -23,6 +23,8 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent);
 void request_patch_duplicate(AppContext &ctx, const patches::PatchEntry &entry);
 void render_patch_duplicate_dialog(AppContext &ctx);
 #if defined(MEGATOY_PLATFORM_WEB)
+/// Asks for files and copies them into My Patches as request_files_copy does.
+void request_files_import(AppContext &ctx);
 void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
                           const std::string &extension);
 #endif

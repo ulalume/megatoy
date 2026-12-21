@@ -131,6 +131,10 @@
     {
       "name": "sidebar",
       "from": "custom"
+    },
+    {
+      "name": "file-plus",
+      "from": "custom"
     }
   ]
 }

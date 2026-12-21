@@ -91,6 +91,9 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
     if (menu.item(label)) {
       context.open_add_folder_dialog = true;
     }
+    if (context.import_files && menu.item("Import Files...")) {
+      context.import_files();
+    }
 
     const auto &folders = context.preferences.workspace().folders();
     const bool has_removable_folder =

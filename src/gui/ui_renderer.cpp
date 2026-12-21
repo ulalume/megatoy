@@ -18,6 +18,9 @@
 #include "ui_document_flows.hpp"
 #include "ui_file_requests.hpp"
 #include "ui_frame_contexts.hpp"
+#if defined(MEGATOY_PLATFORM_WEB)
+#include "platform/web/web_file_import.hpp"
+#endif
 #include <cassert>
 #include <chrono>
 #include <imgui.h>
@@ -89,6 +92,7 @@ void render_all(AppContext &ctx) {
   render_confirmation_dialog(contexts.confirmation);
   render_patch_duplicate_dialog(ctx);
 #if defined(MEGATOY_PLATFORM_WEB)
+  platform::web::deliver_imported_files();
   render_folder_import_ui();
   render_folder_delete_ui();
   render_awaited_flush_ui();

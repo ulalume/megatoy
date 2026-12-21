@@ -41,6 +41,16 @@ void render_add_folder_button(PatchSelectorContext &context) {
   }
 }
 
+/// Import Files, a header button at the cursor.
+void render_import_files_button(PatchSelectorContext &context) {
+  if (tab_style_button("##import_files", ICON_MEGATOY_FILE_PLUS)) {
+    context.import_files();
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("Import Files...");
+  }
+}
+
 /**
  * The buttons at the right end of the header row, its right edge on the
  * tree's below: the search button and the sidebar's, which hides the
@@ -122,9 +132,10 @@ void render_tree(PatchSelectorContext &context) {
 
 /**
  * Everything inside the library, whether a window or folded away. Its
- * header row leads with the menu button and Add Folder and ends with search
- * and the sidebar's button, the search row opening below it; folded, the
- * search row itself stands in the header row beside Add Folder.
+ * header row leads with the menu button, Add Folder and, in the browser,
+ * Import Files, and ends with search and the sidebar's button, the search
+ * row opening below it; folded, the search row itself stands in the header
+ * row beside Add Folder.
  */
 void render_patch_selector_contents(PatchSelectorContext &context,
                                     bool folded = false) {
@@ -176,6 +187,11 @@ void render_patch_selector_contents(PatchSelectorContext &context,
     }
     if (context.add_folder) {
       render_add_folder_button(context);
+      start = ImGui::GetItemRectMax().x;
+    }
+    if (context.import_files) {
+      ImGui::SameLine();
+      render_import_files_button(context);
       start = ImGui::GetItemRectMax().x;
     }
     // Between the buttons, the header moves the window.

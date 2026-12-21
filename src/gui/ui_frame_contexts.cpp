@@ -51,6 +51,11 @@ MainMenuContext make_main_menu_context(AppContext &ctx) {
       ctx.services.preference_manager,
       ui_state.prefs,
       ui_state.open_add_folder_dialog,
+#if defined(MEGATOY_PLATFORM_WEB)
+      [&ctx]() { request_files_import(ctx); },
+#else
+      {},
+#endif
       [&ctx]() { ctx.services.patch_session.sync_workspace(); },
       [&ctx](const std::filesystem::path &path) {
         request_workspace_folder_removal(ctx, path);
@@ -207,6 +212,11 @@ PatchSelectorContext make_patch_selector_context(AppContext &ctx) {
       {},
 #endif
       [&ctx]() { ctx.app_state().ui_state().open_add_folder_dialog = true; },
+#if defined(MEGATOY_PLATFORM_WEB)
+      [&ctx]() { request_files_import(ctx); },
+#else
+      {},
+#endif
       [&ctx](const std::filesystem::path &path) {
         return ctx.services.preference_manager.workspace_folder_is_protected(
             path);

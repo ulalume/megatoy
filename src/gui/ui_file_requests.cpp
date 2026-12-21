@@ -17,6 +17,7 @@
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
+#include "platform/web/web_file_import.hpp"
 #include "platform/web/web_folder_delete.hpp"
 #include "platform/web/web_storage_bootstrap.hpp"
 #include "platform/web/web_storage_flush.hpp"
@@ -497,7 +498,7 @@ void request_files_copy(AppContext &ctx,
   if (copies.empty()) {
     const std::string what =
         files.size() == 1 ? "\"" + files.front().filename().string() + "\""
-                          : "what was dropped";
+                          : "these items";
     megatoy::status::warning("Nothing in " + what +
                                  " is a patch megatoy reads, so nothing was "
                                  "copied.",
@@ -516,6 +517,23 @@ void request_files_copy(AppContext &ctx,
                     " to \"" + destination.name + "\"." + unread,
                 copies, destination.name);
 }
+
+#if defined(MEGATOY_PLATFORM_WEB)
+void request_files_import(AppContext &ctx) {
+  platform::web::import_files(
+      [&ctx](const std::vector<std::filesystem::path> &files) {
+        const auto *home =
+            ctx.services.patch_session.repository().find_by_full_path(
+                platform::web::default_workspace_folder());
+        if (home == nullptr) {
+          return;
+        }
+        // Copying rebuilds the tree the entry lives in.
+        const patches::PatchEntry destination = *home;
+        request_files_copy(ctx, files, destination);
+      });
+}
+#endif
 
 void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
   auto &session = ctx.services.patch_session;
