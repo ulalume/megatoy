@@ -667,12 +667,12 @@ void scroll_to_row(float row_top, float height) {
 
 /**
  * Where each row starts below the list's top, and last where the list ends.
- * A top folder's heading after other rows stands a gap below them, as an
- * editor section does below the one before.
+ * A top folder's heading after other rows stands kHeadingGap below them, as
+ * the first does below the header.
  */
 void row_tops(const std::vector<patches::TreeRow> &rows,
               std::vector<float> &tops) {
-  const float gap = ImGui::GetStyle().ItemSpacing.y;
+  const float gap = ui::scale::px(kHeadingGap);
   const float folder_height = row_height();
   const float patch_height = ui::patch_row_height();
   tops.clear();
@@ -712,7 +712,7 @@ bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
   }
 
   const float line = ImGui::GetTextLineHeight();
-  const float gap = ImGui::GetStyle().ItemSpacing.y;
+  const float gap = ui::scale::px(kHeadingGap);
   if (cache.tops_build != cache.rows_build || cache.tops_line != line ||
       cache.tops_gap != gap) {
     row_tops(rows, cache.tops);

@@ -10,6 +10,10 @@
 
 namespace ui::selector_detail {
 
+/// How far each top folder's heading stands below the header or the rows
+/// above it, before the interface's scale.
+inline constexpr float kHeadingGap = 2.0f;
+
 /**
  * Render the workspace tree, filtered by search text and ratings.
  * Returns true if anything was drawn, so the caller can show an empty-result
