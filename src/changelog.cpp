@@ -24,7 +24,7 @@ constexpr std::string_view kPlaybackDetails[] = {
     "Web: no more crackling while the page is busy",
 };
 
-constexpr ChangelogItem kItems_0_11_0[] = {
+constexpr ChangelogItem kItems_0_10_2[] = {
     {"A new window layout, with its own header and footer", {}},
 };
 
@@ -110,7 +110,7 @@ constexpr ChangelogItem kItems_0_6_0[] = {
 };
 
 constexpr ChangelogEntry kEntries[] = {
-    {"v0.11.0", kItems_0_11_0}, {"v0.10.1", kItems_0_10_1},
+    {"v0.10.2", kItems_0_10_2}, {"v0.10.1", kItems_0_10_1},
     {"v0.10.0", kItems_0_10_0}, {"v0.9.3", kItems_0_9_3},
     {"v0.9.2", kItems_0_9_2},   {"v0.9.1", kItems_0_9_1},
     {"v0.9.0", kItems_0_9_0},   {"v0.8.4", kItems_0_8_4},
