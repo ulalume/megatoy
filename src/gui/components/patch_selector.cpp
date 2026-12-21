@@ -54,8 +54,8 @@ void render_import_files_button(PatchSelectorContext &context) {
 /**
  * The buttons at the right end of the header row, its right edge on the
  * tree's below: the search button and the sidebar's, which hides the
- * library; folded, Add Folder alone. Drawn before the row, which is kept
- * clear of them; returns the width they take.
+ * library; folded, Add Folder and Import Files. Drawn before the row,
+ * which is kept clear of them; returns the width they take.
  */
 float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
@@ -70,6 +70,10 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
     ImGui::SetCursorScreenPos(ImVec2(left, row.y));
   };
   if (folded) {
+    if (context.import_files) {
+      next();
+      render_import_files_button(context);
+    }
     if (context.add_folder) {
       next();
       render_add_folder_button(context);
@@ -135,7 +139,7 @@ void render_tree(PatchSelectorContext &context) {
  * header row leads with the menu button, Add Folder and, in the browser,
  * Import Files, and ends with search and the sidebar's button, the search
  * row opening below it; folded, the search row itself stands in the header
- * row beside Add Folder.
+ * row beside them.
  */
 void render_patch_selector_contents(PatchSelectorContext &context,
                                     bool folded = false) {
