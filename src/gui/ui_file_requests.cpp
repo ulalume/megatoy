@@ -17,7 +17,7 @@
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_file_import.hpp"
+#include "platform/web/web_files.hpp"
 #include "platform/web/web_folder_delete.hpp"
 #include "platform/web/web_storage_bootstrap.hpp"
 #include "platform/web/web_storage_flush.hpp"

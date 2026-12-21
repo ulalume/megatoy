@@ -1,6 +1,7 @@
 #include "platform/import_pipeline.hpp"
 
 #include "core/ascii.hpp"
+#include "core/utf8_utils.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/patch_metadata.hpp"
@@ -258,6 +259,31 @@ bool is_patch_metadata(const std::filesystem::path &relative) {
     return part == patches::sidecar::kDirectory ||
            part == patches::sidecar::kLegacyDirectory;
   });
+}
+
+bool is_importable(const std::filesystem::path &relative, bool with_metadata) {
+  return supports_extension(relative.extension().string()) ||
+         (with_metadata && is_patch_metadata(relative));
+}
+
+std::filesystem::path safe_relative_path(std::string_view relative) {
+  std::filesystem::path safe;
+  std::size_t start = 0;
+  while (start <= relative.size()) {
+    auto end = relative.find_first_of("/\\", start);
+    if (end == std::string_view::npos) {
+      end = relative.size();
+    }
+    const auto part = relative.substr(start, end - start);
+    if (part == "..") {
+      return {};
+    }
+    if (!part.empty() && part != ".") {
+      safe /= megatoy::utf8::to_path(part);
+    }
+    start = end + 1;
+  }
+  return safe;
 }
 
 bool ImportStager::commit(
