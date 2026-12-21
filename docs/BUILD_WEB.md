@@ -28,7 +28,7 @@ cmake --build build-web --target megatoy --parallel
 The build copies the web bundle into `build-web/web_dist`. Serve it, e.g.:
 
 ```bash
-python3 -m http.server 8080 --directory ./build-web/web_dist
+python3 -m http.server 8080 --bind 127.0.0.1 --directory ./build-web/web_dist
 ```
 
 Navigate to `http://localhost:8080/index.html` in a WebGL2-capable browser.
