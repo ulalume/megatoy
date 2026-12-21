@@ -7,6 +7,7 @@
 #include "gui/components/menu_builder.hpp"
 #include "gui/file_prompts.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
+#include "gui/image/app_icon.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/save_export_actions.hpp"
 #include "gui/ui_scale.hpp"
@@ -14,6 +15,7 @@
 #include "patches/save_controls.hpp"
 #include "platform/platform_config.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <imgui.h>
@@ -295,6 +297,25 @@ void draw_menu_glyph(ImDrawList *draw_list, ImVec2 min, ImVec2 max,
   }
 }
 
+/// The app's own menu in the menu button's popup, the app's icon before its
+/// name: the row keeps the icon's room in spaces, and the icon is drawn over
+/// them. Closed by ui::end_menu when it returns true.
+bool begin_app_menu() {
+  ImGuiWindow *window = ImGui::GetCurrentWindow();
+  const ImVec2 at(window->DC.CursorPos.x,
+                  window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset);
+  const float size = ImGui::GetFontSize();
+  const std::string room(
+      static_cast<std::size_t>(std::ceil(size / ImGui::CalcTextSize(" ").x)),
+      ' ');
+  const bool open = ui::begin_menu("megatoy", true, room.c_str());
+  if (const ImTextureID icon = ui::app_icon(); icon != ImTextureID{}) {
+    const ImVec2 min(at.x + window->DC.MenuColumns.OffsetIcon, at.y);
+    window->DrawList->AddImage(icon, min, ImVec2(min.x + size, min.y + size));
+  }
+  return open;
+}
+
 /// The menu button's popup, one wherever the button stands.
 ImGuiID menu_popup_id() {
   static const ImGuiID id = ImHashStr("##main_menu");
@@ -307,7 +328,7 @@ void render_menu_popup(MainMenuContext &context, bool &open_about) {
   ImGuiMenuBuilder imgui;
   MenuBuilder &builder = imgui;
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ui::list_row_spacing());
-  if (ui::begin_menu("megatoy")) {
+  if (begin_app_menu()) {
     if (builder.item("About megatoy")) {
       open_about = true;
     }
