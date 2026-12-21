@@ -25,7 +25,8 @@ void use_system_title_bar(bool system_title_bar);
 bool is_custom();
 
 /// The room above the dock space's tab bars that makes the header as tall
-/// as the system's buttons want; 0 while the header is not the app's.
+/// as the system's buttons want; 0 while the header is not the app's,
+/// except on the web.
 float strip_height();
 
 /// The header's bottom, in the window's coordinates.

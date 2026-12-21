@@ -8,6 +8,7 @@
 #include "gui/tab_bar_lines.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_chrome_platform.hpp"
+#include "platform/platform_config.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -384,8 +385,16 @@ bool is_custom() {
          !platform::is_fullscreen(state().window);
 }
 
+namespace {
+
+/// Whether the room above the top tab bars is kept: with the app's header,
+/// and always on the web.
+bool keeps_strip() { return is_custom() || megatoy::platform::is_web(); }
+
+} // namespace
+
 float strip_height() {
-  if (!is_custom()) {
+  if (!keeps_strip()) {
     return 0.0f;
   }
   return std::max(0.0f, std::round(scale::px(kHeaderHeight)) -
@@ -394,7 +403,7 @@ float strip_height() {
 
 float header_bottom() {
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
-  if (!is_custom()) {
+  if (!keeps_strip()) {
     return viewport->Pos.y;
   }
   return viewport->Pos.y + strip_height() + tab_bar_height();
