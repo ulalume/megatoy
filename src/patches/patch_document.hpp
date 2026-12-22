@@ -40,8 +40,16 @@ public:
   const ym2612::Patch &patch() const { return patch_; }
   const ym2612::Patch &original_patch() const { return original_patch_; }
 
-  bool is_modified() const { return original_patch_ != patch_; }
-  void mark_as_clean() { original_patch_ = patch_; }
+  bool is_modified() const {
+    return file_missing_ || original_patch_ != patch_;
+  }
+  void mark_as_clean() {
+    original_patch_ = patch_;
+    file_missing_ = false;
+  }
+  /// Its file was there and has been removed outside megatoy.
+  bool file_missing() const { return file_missing_; }
+  void set_file_missing(bool missing) { file_missing_ = missing; }
   /// Take `patch` as what the file holds, leaving the contents as they are.
   void set_original_patch(const ym2612::Patch &patch) {
     original_patch_ = patch;
@@ -77,6 +85,7 @@ private:
   std::string path_;
   std::string selection_path_;
   bool pinned_ = true;
+  bool file_missing_ = false;
 };
 
 inline std::string patch_identity(std::string_view current_patch_path) {

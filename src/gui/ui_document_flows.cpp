@@ -87,7 +87,7 @@ void save_and_exit(AppContext &ctx, patches::DocumentId id) {
 
 /**
  * Pick up what changed outside megatoy: the browser's tree, and the open
- * documents whose file was written, in the workspace or, when
+ * documents whose file was written or removed, in the workspace or, when
  * `check_outside_files`, beyond it. One without unsaved changes shows the
  * file's new contents; one with them keeps its own and asks.
  */
