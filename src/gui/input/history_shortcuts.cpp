@@ -1,5 +1,5 @@
 #include "history_shortcuts.hpp"
-#include "patch_actions.hpp"
+#include "app/document_actions.hpp"
 #include <imgui.h>
 
 namespace ui {
@@ -20,12 +20,12 @@ void handle_history_shortcuts(AppContext &app_context) {
 
   if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
     if (shift) {
-      patch_actions::redo(app_context);
+      app::redo(app_context);
     } else {
-      patch_actions::undo(app_context);
+      app::undo(app_context);
     }
   } else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
-    patch_actions::redo(app_context);
+    app::redo(app_context);
   }
 }
 

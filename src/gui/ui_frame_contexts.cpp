@@ -1,5 +1,6 @@
 #include "ui_frame_contexts.hpp"
 
+#include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
 #include "app/save_actions.hpp"
@@ -7,10 +8,8 @@
 #include "core/status.hpp"
 #include "gui/ui_context.hpp"
 #include "midi/midi_input_manager.hpp"
-#include "patch_actions.hpp"
 #include "platform/platform_config.hpp"
 #include "system/file_manager.hpp"
-#include "ui_document_flows.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_workspace_download.hpp"
 #endif
@@ -26,7 +25,7 @@ drop_actions::Environment make_drop_environment(AppContext &ctx) {
   return {
       ctx.services, ctx.state,
       [&ctx](const ym2612::Patch &patch, const std::filesystem::path &path) {
-        patch_actions::open_dropped_patch(ctx, patch, path);
+        app::open_dropped_patch(ctx, patch, path);
       }};
 }
 
@@ -38,47 +37,46 @@ DocumentUi &active_document_ui(UiContext &ctx) {
 
 MainMenuContext make_main_menu_context(UiContext &ctx) {
   auto &state = ctx.state;
-  return {
-      [&ctx]() -> app::History & { return ctx.services.history(); },
-      ctx.gui,
-      ctx.services.preference_manager,
-      state.prefs,
-      state.open_add_folder_dialog,
+  return {[&ctx]() -> app::History & { return ctx.services.history(); },
+          ctx.gui,
+          ctx.services.preference_manager,
+          state.prefs,
+          state.open_add_folder_dialog,
 #if defined(MEGATOY_PLATFORM_WEB)
-      [&ctx]() { request_files_import(ctx); },
+          [&ctx]() { request_files_import(ctx); },
 #else
-      {},
+          {},
 #endif
-      [&ctx]() { ctx.services.patch_session.sync_workspace(); },
-      [&ctx](const std::filesystem::path &path) {
-        request_workspace_folder_removal(ctx, path);
-      },
-      ctx.services.patch_session,
-      state.save_as_state,
-      [&ctx]() { patch_actions::undo(ctx); },
-      [&ctx]() { patch_actions::redo(ctx); },
-      [&ctx]() -> OperatorEditState & {
-        return active_document_ui(ctx).operator_edit;
-      },
-      state.operator_clipboard,
-      [&ctx](const std::string &label) {
-        // Empty merge key: two operator commands in a row stay two
-        // separate undo steps.
-        patch_actions::begin_change(ctx, label, {});
-      },
-      [&ctx]() { patch_actions::commit_change(ctx); },
-      [&ctx]() { patch_actions::new_patch(ctx); },
-      [&ctx]() {
-        request_close_document(ctx,
-                               ctx.services.patch_session.active_document_id());
-      },
-      [&ctx](const std::string &message, std::function<void()> proceed) {
-        ctx.state.danger_confirmation_state.request_merge_folders(
-            message, std::move(proceed));
-      },
-      state.open_preferences,
-      state.open_change_log,
-      state.exit_requested};
+          [&ctx]() { ctx.services.patch_session.sync_workspace(); },
+          [&ctx](const std::filesystem::path &path) {
+            request_workspace_folder_removal(ctx, path);
+          },
+          ctx.services.patch_session,
+          state.save_as_state,
+          [&ctx]() { app::undo(ctx); },
+          [&ctx]() { app::redo(ctx); },
+          [&ctx]() -> OperatorEditState & {
+            return active_document_ui(ctx).operator_edit;
+          },
+          state.operator_clipboard,
+          [&ctx](const std::string &label) {
+            // Empty merge key: two operator commands in a row stay two
+            // separate undo steps.
+            app::begin_change(ctx, label, {});
+          },
+          [&ctx]() { app::commit_change(ctx); },
+          [&ctx]() { app::new_patch(ctx); },
+          [&ctx]() {
+            app::request_close_document(
+                ctx, ctx.services.patch_session.active_document_id());
+          },
+          [&ctx](const std::string &message, std::function<void()> proceed) {
+            ctx.state.danger_confirmation_state.request_merge_folders(
+                message, std::move(proceed));
+          },
+          state.open_preferences,
+          state.open_change_log,
+          state.exit_requested};
 }
 
 FooterBarContext make_footer_bar_context(UiContext &ctx) {
@@ -100,52 +98,50 @@ PatchDropContext make_patch_drop_context(UiContext &ctx) {
 
 ConfirmationDialogContext make_confirmation_context(UiContext &ctx) {
   auto &state = ctx.state;
-  return {state.confirmation_state,
-          state.danger_confirmation_state,
-          state.text_prompt_state,
-          state.new_patch_prompt_state,
-          [&ctx](patches::DocumentId id) { close_document_now(ctx, id); },
-          [&ctx](patches::DocumentId id) { save_and_close_document(ctx, id); },
-          [&ctx](patches::DocumentId id) {
-            patch_actions::reveal_document(ctx, id);
-          },
-          [&ctx]() {
-            ctx.state.exit_requested = true;
-            ctx.services.patch_session.mark_all_clean();
-          },
-          [&ctx](patches::DocumentId id) { save_and_exit(ctx, id); }};
+  return {
+      state.confirmation_state,
+      state.danger_confirmation_state,
+      state.text_prompt_state,
+      state.new_patch_prompt_state,
+      [&ctx](patches::DocumentId id) { app::close_document(ctx, id); },
+      [&ctx](patches::DocumentId id) { app::save_and_close_document(ctx, id); },
+      [&ctx](patches::DocumentId id) { app::reveal_document(ctx, id); },
+      [&ctx]() {
+        ctx.state.exit_requested = true;
+        ctx.services.patch_session.mark_all_clean();
+      },
+      [&ctx](patches::DocumentId id) { app::save_and_exit(ctx, id); }};
 }
 
 /// The undo step opens on the document whose window is being drawn, which
 /// the context names only once it exists; FrameContexts sets begin_history.
 PatchEditorContext make_patch_editor_context(UiContext &ctx) {
   auto &state = ctx.state;
-  return {ctx.services.patch_session,
-          ctx.services.audio_manager,
-          state.prefs,
-          [&ctx](patches::DocumentId id) -> DocumentUi & {
-            return ctx.view.document_ui(id);
-          },
-          state.disk_versions,
-          state.operator_clipboard,
-          {},
-          [&ctx]() { patch_actions::commit_change(ctx); },
-          [&ctx](patches::DocumentId id) {
-            patch_actions::activate_document(ctx, id);
-          },
-          [&ctx](patches::DocumentId id) { request_close_document(ctx, id); },
-          state.reveal_document,
-          ctx.view.editor_dock_id,
-          ctx.view.save_as_menu};
+  return {
+      ctx.services.patch_session,
+      ctx.services.audio_manager,
+      state.prefs,
+      [&ctx](patches::DocumentId id) -> DocumentUi & {
+        return ctx.view.document_ui(id);
+      },
+      state.disk_versions,
+      state.operator_clipboard,
+      {},
+      [&ctx]() { app::commit_change(ctx); },
+      [&ctx](patches::DocumentId id) { app::activate_document(ctx, id); },
+      [&ctx](patches::DocumentId id) { app::request_close_document(ctx, id); },
+      state.reveal_document,
+      ctx.view.editor_dock_id,
+      ctx.view.save_as_menu};
 }
 
 PatchLabContext make_patch_lab_context(UiContext &ctx) {
   auto &state = ctx.state;
   return {ctx.services.patch_session, state.prefs,
           [&ctx](const std::string &label, const std::string &merge_key) {
-            patch_actions::begin_change(ctx, label, merge_key);
+            app::begin_change(ctx, label, merge_key);
           },
-          [&ctx]() { patch_actions::commit_change(ctx); },
+          [&ctx]() { app::commit_change(ctx); },
           [&ctx](const std::filesystem::path &path,
                  drop_actions::ApplyPatchFn apply) {
             auto env = make_drop_environment(ctx);
@@ -159,7 +155,7 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
       ctx.services.patch_session.repository(), ctx.services.patch_session,
       state.prefs,
       [&ctx](const patches::PatchEntry &entry, bool pinned) {
-        patch_actions::open_entry(ctx, entry, pinned);
+        app::open_entry(ctx, entry, pinned);
       },
       // No file manager exists in a browser; the context menu keys off
       // the callback's absence.
@@ -325,25 +321,25 @@ FrameContexts::FrameContexts(UiContext &ctx)
   }
   patch_editor.begin_history = [&ctx, this](const std::string &label,
                                             const std::string &merge_key) {
-    patch_actions::activate_document(ctx, patch_editor.document);
-    patch_actions::begin_change(ctx, label, merge_key);
+    app::activate_document(ctx, patch_editor.document);
+    app::begin_change(ctx, label, merge_key);
   };
   patch_editor.reload_from_disk = [&ctx](patches::DocumentId document,
                                          const ym2612::Patch &patch) {
-    patch_actions::reload_from_disk(ctx, document, patch);
+    app::reload_from_disk(ctx, document, patch);
   };
-  patch_editor.new_patch = [&ctx]() { patch_actions::new_patch(ctx); };
+  patch_editor.new_patch = [&ctx]() { app::new_patch(ctx); };
   patch_editor.history =
       [&ctx](patches::DocumentId document) -> app::History & {
     return ctx.services.histories[document];
   };
   patch_editor.undo = [&ctx](patches::DocumentId document) {
-    patch_actions::activate_document(ctx, document);
-    patch_actions::undo(ctx);
+    app::activate_document(ctx, document);
+    app::undo(ctx);
   };
   patch_editor.redo = [&ctx](patches::DocumentId document) {
-    patch_actions::activate_document(ctx, document);
-    patch_actions::redo(ctx);
+    app::activate_document(ctx, document);
+    app::redo(ctx);
   };
 }
 

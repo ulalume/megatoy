@@ -2,11 +2,11 @@
 // step. Without a scene to play it lists them. See docs/TEST.md.
 
 #define DOCTEST_CONFIG_IMPLEMENT
+#include "app/document_actions.hpp"
 #include "core/status.hpp"
 #include "gui/image/texture_utils.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/os_file_drop.hpp"
-#include "patch_actions.hpp"
 #include "support/drawn_app.hpp"
 #include "support/files.hpp"
 #include "support/patches.hpp"
@@ -261,7 +261,7 @@ public:
   /// own.
   void open(const std::string &path) {
     if (const auto document = session.open_path(app.root / path, true)) {
-      patch_actions::reveal_document(app.context, *document);
+      app::reveal_document(app.context, *document);
     }
     frames(3);
   }
@@ -273,7 +273,7 @@ public:
   void finish() {
     int steps = 0;
     for (; app.services.history().can_undo(); ++steps) {
-      patch_actions::undo(app.context);
+      app::undo(app.context);
     }
     write_patch(scene_ + "/undone " + std::to_string(steps));
   }

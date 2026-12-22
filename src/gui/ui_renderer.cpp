@@ -1,6 +1,7 @@
 #include "ui_renderer.hpp"
 #include "platform/platform_config.hpp"
 
+#include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
 #include "app/library_undo.hpp"
@@ -9,6 +10,7 @@
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
 #include "gui/gui_manager.hpp"
+#include "gui/input/document_shortcuts.hpp"
 #include "gui/layouts.hpp"
 #include "gui/os_file_drop.hpp"
 #include "gui/save_export_popups.hpp"
@@ -17,8 +19,6 @@
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "midi/midi_input_manager.hpp"
-#include "patch_actions.hpp"
-#include "ui_document_flows.hpp"
 #include "ui_frame_contexts.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
@@ -79,7 +79,7 @@ void render_all(UiContext &ctx) {
     }
   }
 
-  follow_outside_changes(ctx, periodic_check);
+  app::follow_outside_changes(ctx, periodic_check);
 
   // Per-frame values; everything else in the contexts is stable references.
   {
@@ -140,8 +140,8 @@ void render_all(UiContext &ctx) {
   if (const auto drop = take_view_patch_drop()) {
     if (const auto *entry =
             ctx.services.patch_session.find_entry(drop->entry_path)) {
-      if (const auto document = patch_actions::open_entry(
-              ctx, *entry, /*pinned=*/true, /*reuse_preview=*/false)) {
+      if (const auto document = app::open_entry(ctx, *entry, /*pinned=*/true,
+                                                /*reuse_preview=*/false)) {
         ctx.view.document_ui(*document).dock_target = drop->dock_id;
       }
     }

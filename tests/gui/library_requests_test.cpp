@@ -451,7 +451,7 @@ TEST_CASE("undo is withdrawn once what it would undo is edited") {
   ui::library_undo::check(app.session);
   app.open("patches/keys/bass.dmp");
   CHECK(offered_later());
-  patch_actions::activate_document(app.context, lead);
+  app::activate_document(app.context, lead);
   app.edit(6);
   CHECK(!offered_later());
 }

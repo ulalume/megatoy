@@ -1,5 +1,6 @@
 #include "app/library_actions.hpp"
 
+#include "app/document_actions.hpp"
 #include "app/file_prompts.hpp"
 #include "app/library_undo.hpp"
 #include "app/save_actions.hpp"
@@ -7,7 +8,6 @@
 #include "core/status.hpp"
 #include "gui/components/common.hpp"
 #include "gui/patch_save_dialog.hpp"
-#include "patch_actions.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
@@ -585,8 +585,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
         const auto result =
             patch_session.create_patch_in(folder, name, extension);
         if (result.is_success()) {
-          patch_actions::reveal_document(ctx,
-                                         patch_session.active_document_id());
+          app::reveal_document(ctx, patch_session.active_document_id());
           megatoy::status::success("Created \"" +
                                    result.path.filename().string() + "\".");
         } else {
@@ -653,7 +652,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
   if (!document) {
     document = session.open_or_activate_patch(patch, path, /*pinned=*/true);
   }
-  patch_actions::reveal_document(ctx, *document);
+  app::reveal_document(ctx, *document);
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)

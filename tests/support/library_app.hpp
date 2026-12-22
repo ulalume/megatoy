@@ -1,9 +1,9 @@
 #pragma once
 
+#include "app/document_actions.hpp"
 #include "core/status.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/patch_loader.hpp"
-#include "patch_actions.hpp"
 #include "support/app.hpp"
 #include "support/fake_desktop.hpp"
 #include "support/files.hpp"
@@ -101,16 +101,16 @@ struct LibraryApp : App {
   }
 
   patches::DocumentId open(const std::string &path) {
-    CHECK(patch_actions::open_entry(context, entry(path), /*pinned=*/true));
+    CHECK(app::open_entry(context, entry(path), /*pinned=*/true));
     return session.active_document_id();
   }
 
   /// Changes the active document, as one undo step.
   void edit(int algorithm) {
-    patch_actions::begin_change(context, "Algorithm", {});
+    app::begin_change(context, "Algorithm", {});
     session.current_patch().instrument.algorithm =
         static_cast<std::uint8_t>(algorithm);
-    patch_actions::commit_change(context);
+    app::commit_change(context);
   }
 
   /// The dialog waiting for an answer: its words and its confirming button.

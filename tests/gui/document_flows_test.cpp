@@ -1,6 +1,6 @@
 #include "app/library_actions.hpp"
+#include "gui/input/document_shortcuts.hpp"
 #include "gui/save_export_popups.hpp"
-#include "gui/ui_document_flows.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "gui/window_title.hpp"
 #include "support/app_ui.hpp"
@@ -12,6 +12,7 @@
 namespace {
 
 namespace fs = std::filesystem;
+using namespace app;
 using namespace ui::renderer_detail;
 using Answers = ui::ConfirmationDialogContext;
 
@@ -225,8 +226,8 @@ TEST_CASE("shortcuts close what has the keyboard and open a patch") {
       ImGui::SetNextWindowFocus();
       ImGui::Begin(window.c_str());
       ImGui::End();
-      handle_close_shortcut(app.context);
-      handle_new_shortcut(app.context);
+      ui::handle_close_shortcut(app.context);
+      ui::handle_new_shortcut(app.context);
       ImGui::EndFrame();
     }
   };
@@ -291,8 +292,8 @@ open "out" 4 /disk/out.dmp
 open "a" 6 patches/a.dmp
 active "b" 5 modified patches/b.dmp
 )");
-  patch_actions::activate_document(app.context, a);
-  patch_actions::undo(app.context);
+  app::activate_document(app.context, a);
+  app::undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
 }
 
@@ -310,21 +311,21 @@ patches/solo.dmp 5
 active "solo" 5 patches/solo.dmp
 )";
   app.expect(saved);
-  patch_actions::undo(app.context);
+  app::undo(app.context);
   app.expect(R"(
 patches/solo.dmp 5
 active "solo" 4 modified patches/solo.dmp
 )");
-  patch_actions::redo(app.context);
+  app::redo(app.context);
   app.expect(saved);
 
   // A step that parted the two brings them together again.
-  patch_actions::begin_change(app.context, "Random", {});
+  app::begin_change(app.context, "Random", {});
   app.session.current_patch().name.clear();
   app.session.set_current_patch_path({});
-  patch_actions::commit_change(app.context);
+  app::commit_change(app.context);
   app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
-  patch_actions::undo(app.context);
+  app::undo(app.context);
   app.expect(saved);
 }
 

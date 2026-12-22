@@ -70,6 +70,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/formats/patch_loader.cpp
   src/formats/ym2612_format_adapter.cpp
   src/formats/patch_registry.cpp
+  src/app/document_actions.cpp
   src/app/history.cpp
   src/app/save_actions.cpp
   src/midi/midi_input_manager.cpp
@@ -133,6 +134,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/envelope_image.cpp
   src/gui/components/footer_bar.cpp
   src/gui/envelope/envelope_curve.cpp
+  src/gui/input/document_shortcuts.cpp
   src/gui/input/history_shortcuts.cpp
   src/gui/input/keyboard_typing.cpp
   src/gui/input/touch.cpp
@@ -167,7 +169,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/tab_bar_lines.cpp
   src/gui/ui_scale.cpp
   src/gui/ui_renderer.cpp
-  src/gui/ui_document_flows.cpp
   src/app/library_actions.cpp
   src/app/library_undo.cpp
   src/gui/os_file_drop.cpp

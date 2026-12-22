@@ -1,7 +1,7 @@
+#include "app/document_actions.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
-#include "patch_actions.hpp"
 #include "support/app.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/test.hpp"
@@ -13,9 +13,9 @@ namespace {
 
 void edit(AppContext &context, const std::string &label,
           void (*apply)(ym2612::Patch &)) {
-  patch_actions::begin_change(context, label, label);
+  app::begin_change(context, label, label);
   apply(context.services.patch_session.current_patch());
-  patch_actions::commit_change(context);
+  app::commit_change(context);
 }
 
 /// Undo pressed while a control is held leaves the change it is making, which
@@ -45,11 +45,11 @@ TEST_CASE("shortcuts wait for a held control") {
   feedback = 1;
   edit(context, "First",
        [](ym2612::Patch &patch) { patch.instrument.feedback = 2; });
-  patch_actions::begin_change(context, "Second", "Second");
+  app::begin_change(context, "Second", "Second");
   feedback = 3;
   press_undo(/*holding=*/true);
   CHECK(feedback == 3);
-  patch_actions::commit_change(context);
+  app::commit_change(context);
   CHECK(context.services.history().undo_label() == "Second");
   press_undo(/*holding=*/false);
   CHECK(feedback == 2);
@@ -79,9 +79,9 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   ui::OperatorCommandContext command{
       session.current_patch().instrument, state, clipboard,
       [&context](const std::string &label) {
-        patch_actions::begin_change(context, label, "");
+        app::begin_change(context, label, "");
       },
-      [&context] { patch_actions::commit_change(context); }};
+      [&context] { app::commit_change(context); }};
   ui::paste_operator_command(command);
   const auto pasted = session.capture_snapshot();
   CHECK(pasted != original);
@@ -89,13 +89,13 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   text = "1 2 malformed";
   ui::paste_operator_command(command);
   CHECK(session.capture_snapshot() == pasted);
-  patch_actions::undo(context);
+  app::undo(context);
   CHECK(session.capture_snapshot() == original);
   CHECK(!session.is_modified());
   CHECK(!manager.can_undo());
   ui::paste_operator_command(command);
   CHECK(manager.redo_label() == "Paste to OP1");
-  patch_actions::redo(context);
+  app::redo(context);
   CHECK(session.capture_snapshot() == pasted);
 }
 
@@ -123,7 +123,7 @@ TEST_CASE("each document has its own history") {
        [](ym2612::Patch &patch) { patch.instrument.algorithm = 6; });
   CHECK(services.history().undo_label() == "Algorithm");
 
-  patch_actions::undo(context);
+  app::undo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
   CHECK(session.find_document(first)->patch().instrument.feedback == 4);
   CHECK(services.history().can_redo());
@@ -131,13 +131,13 @@ TEST_CASE("each document has its own history") {
   CHECK(session.activate(first));
   CHECK(services.history().undo_label() == "Feedback");
   CHECK(!services.history().can_redo());
-  patch_actions::undo(context);
+  app::undo(context);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
   CHECK(!session.find_document(first)->is_modified());
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
 
   CHECK(session.activate(second));
-  patch_actions::redo(context);
+  app::redo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 6);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
 
