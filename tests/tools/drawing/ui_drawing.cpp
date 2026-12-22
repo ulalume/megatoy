@@ -47,11 +47,9 @@ std::random_device::result_type std::random_device::_M_getval() {
 }
 #endif
 
-bool gfx::create_texture_from_rgba(const std::uint8_t *, int, int,
-                                   GLuint &texture_id, bool) {
-  static GLuint last = 0;
-  texture_id = ++last;
-  return true;
+ImTextureID gfx::create_texture_from_rgba(const void *, int, int, bool) {
+  static ImTextureID last = 0;
+  return ++last;
 }
 
 /// The menus are the ones ImGui draws on every system.

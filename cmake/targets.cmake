@@ -171,7 +171,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/library_undo.cpp
   src/gui/os_file_drop.cpp
   src/gui/ui_frame_contexts.cpp
-  src/gui/image/resource_manager.cpp
+  src/gui/image/picture.cpp
   src/gui/image/texture_utils.cpp
   src/gui/imgui_ini_bridge.cpp
   src/gui/clipboard.cpp

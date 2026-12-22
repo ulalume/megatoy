@@ -7,7 +7,7 @@
 #include "gui/components/menu_builder.hpp"
 #include "gui/file_prompts.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
-#include "gui/image/app_icon.hpp"
+#include "gui/image/picture.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/save_export_actions.hpp"
 #include "gui/ui_scale.hpp"

@@ -5,8 +5,9 @@
 #include "menu_rows.hpp"
 #include "modal.hpp"
 
-#include "gui/image/app_icon.hpp"
-#include "gui/image/resource_manager.hpp"
+#include "embedded_assets_registry.hpp"
+#include "gui/fonts/megatoy_icons.hpp"
+#include "gui/image/picture.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
 #include "platform/open_url.hpp"
@@ -14,7 +15,6 @@
 #include "project_info.hpp"
 #include "update/release_provider.hpp"
 #include "update/update_checker.hpp"
-#include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -117,12 +117,14 @@ const std::string &license_text(int index) {
   if (!loaded[index]) {
     loaded[index] = true;
     const License &license = kLicenses[index];
+    const auto &files = embedded_assets::resource_registry;
     if (license.file == nullptr) {
       text = license.note;
-    } else if (const auto *resource = ResourceManager::instance().get_resource(
-                   std::string("licenses/") + license.file)) {
-      text = unwrap(std::string_view(
-          reinterpret_cast<const char *>(resource->data), resource->size));
+    } else if (const auto found =
+                   files.find(std::string("licenses/") + license.file);
+               found != files.end()) {
+      const auto &file = found->second;
+      text = unwrap({reinterpret_cast<const char *>(file.data), file.size});
     } else {
       text = "This license text is missing from the build.";
     }
