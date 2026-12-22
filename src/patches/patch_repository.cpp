@@ -498,8 +498,9 @@ PatchRepository::copy_patch(const PatchEntry &entry,
     if (target.empty()) {
       return std::nullopt;
     }
-    // As the tree shows it, a read-only folder's own metadata laid over.
-    if (std::error_code ec; !std::filesystem::is_directory(target, ec)) {
+    // As the tree shows it, a read-only folder's own metadata laid over. A
+    // folder's, bank's or package's is that of what is in it, copied with it.
+    if (!entry.is_directory) {
       copy_patch_metadata(entry.metadata, target);
     }
   }

@@ -332,6 +332,20 @@ void test_copy_takes_metadata_without_bookkeeping(const fs::path &root) {
   // A copy of a patch with nothing recorded has nothing either.
   repository.copy_patch_metadata(std::nullopt, canonical / "b.dmp");
   CHECK(!fs::exists(canonical / ".ym2612" / "b.dmp.json"));
+
+  // In a bank or package the metadata is that of the patch it lists.
+  for (const std::string name : {"c.mml", "d.ginpkg"}) {
+    ym2612::Patch patch;
+    patch.name = "lead/pad";
+    CHECK(patches::write_patch(patch, canonical / name));
+    repository.copy_patch_metadata(metadata, canonical / name);
+    repository.refresh();
+    const auto *container = repository.find_by_full_path(canonical / name);
+    CHECK(container != nullptr && container->children.size() == 1);
+    const auto &listed = container->children.front();
+    CHECK(listed.metadata.has_value() && listed.metadata->icon == "bell");
+    CHECK(!fs::exists(canonical / ".ym2612" / (name + ".json")));
+  }
 }
 
 } // namespace

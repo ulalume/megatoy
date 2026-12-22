@@ -159,6 +159,32 @@ void test_package_version_copy(const fs::path &root) {
   CHECK(loaded.instrument.algorithm == 5);
 }
 
+/// A package copied whole takes along what its patches have recorded.
+void test_whole_package_copy(const fs::path &root) {
+  platform::StdFileSystem file_system;
+  const auto folder = root / "whole";
+  fs::create_directories(folder / "keep");
+  CHECK(patches::write_patch(make_patch(5), folder / "pack.ginpkg"));
+
+  megatoy::workspace::Workspace workspace;
+  CHECK(workspace.add(folder));
+  patches::PatchRepository repository(file_system, workspace);
+  patches::PatchMetadata metadata;
+  metadata.star_rating = 2;
+  const auto package = entry_at(repository, folder / "pack.ginpkg");
+  CHECK(repository.update_patch_metadata(package.children.front().relative_path,
+                                         metadata));
+  repository.refresh();
+
+  const auto copied =
+      repository.copy_patch(entry_at(repository, folder / "pack.ginpkg"),
+                            entry_at(repository, folder / "keep"), "");
+  CHECK(copied == folder / "keep" / "pack.ginpkg");
+  const auto copy = entry_at(repository, *copied);
+  CHECK(copy.children.front().metadata.has_value());
+  CHECK(copy.children.front().metadata->star_rating == 2);
+}
+
 void test_undo(const fs::path &root) {
   platform::StdFileSystem file_system;
   const auto folder = root / "undo";
@@ -301,6 +327,7 @@ int main() {
   test_directory_copy(root);
   test_across_folders(root);
   test_package_version_copy(root);
+  test_whole_package_copy(root);
   test_undo(root);
   test_files_from_outside(root);
 
