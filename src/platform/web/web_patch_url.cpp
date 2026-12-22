@@ -5,9 +5,12 @@
 #include "ym2612/playback.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
+#include <charconv>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -18,497 +21,239 @@
 namespace platform::web::patch_url {
 namespace {
 
-constexpr uint8_t kBinaryVersion = 1;
+constexpr uint32_t kBinaryVersion = 1;
 constexpr int kBinaryVersionBits = 4;
 constexpr int kNameLengthBits = 6;
+constexpr std::string_view kAlphabet =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-int hex_value(char c) {
-  if (c >= '0' && c <= '9') {
-    return c - '0';
-  }
-  if (c >= 'A' && c <= 'F') {
-    return 10 + (c - 'A');
-  }
-  if (c >= 'a' && c <= 'f') {
-    return 10 + (c - 'a');
-  }
-  return -1;
-}
-
-std::string decode_component(std::string_view text, bool plus_as_space) {
+std::string percent_decode(std::string_view text) {
   std::string result;
-  result.reserve(text.size());
   for (size_t i = 0; i < text.size(); ++i) {
-    char c = text[i];
-    if (c == '+') {
-      result.push_back(plus_as_space ? ' ' : '+');
-      continue;
-    }
-    if (c == '%' && i + 2 < text.size()) {
-      int hi = hex_value(text[i + 1]);
-      int lo = hex_value(text[i + 2]);
-      if (hi >= 0 && lo >= 0) {
-        result.push_back(static_cast<char>((hi << 4) | lo));
+    if (text[i] == '%' && i + 2 < text.size()) {
+      const char *digits = text.data() + i + 1;
+      uint8_t byte = 0;
+      if (std::from_chars(digits, digits + 2, byte, 16).ptr == digits + 2) {
+        result.push_back(static_cast<char>(byte));
         i += 2;
         continue;
       }
     }
-    result.push_back(c);
+    result.push_back(text[i]);
   }
   return result;
 }
 
-int decode_base64url_char(unsigned char c) {
-  if (c >= 'A' && c <= 'Z') {
-    return static_cast<int>(c - 'A');
-  }
-  if (c >= 'a' && c <= 'z') {
-    return static_cast<int>(c - 'a' + 26);
-  }
-  if (c >= '0' && c <= '9') {
-    return static_cast<int>(c - '0' + 52);
-  }
-  if (c == '-') {
-    return 62;
-  }
-  if (c == '_') {
-    return 63;
-  }
-  return -1;
-}
-
 std::string base64url_encode(const std::vector<uint8_t> &data) {
-  static constexpr char kAlphabet[] =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   std::string out;
-  out.reserve(((data.size() + 2) / 3) * 4);
-  size_t i = 0;
-  for (; i + 2 < data.size(); i += 3) {
-    uint32_t value = (static_cast<uint32_t>(data[i]) << 16) |
-                     (static_cast<uint32_t>(data[i + 1]) << 8) |
-                     static_cast<uint32_t>(data[i + 2]);
-    out.push_back(kAlphabet[(value >> 18) & 0x3F]);
-    out.push_back(kAlphabet[(value >> 12) & 0x3F]);
-    out.push_back(kAlphabet[(value >> 6) & 0x3F]);
-    out.push_back(kAlphabet[value & 0x3F]);
+  uint32_t bits = 0;
+  int count = 0;
+  for (const uint8_t byte : data) {
+    bits = (bits << 8) | byte;
+    for (count += 8; count >= 6;) {
+      count -= 6;
+      out.push_back(kAlphabet[(bits >> count) & 0x3F]);
+    }
   }
-  size_t remaining = data.size() - i;
-  if (remaining == 1) {
-    uint32_t value = static_cast<uint32_t>(data[i]) << 16;
-    out.push_back(kAlphabet[(value >> 18) & 0x3F]);
-    out.push_back(kAlphabet[(value >> 12) & 0x3F]);
-  } else if (remaining == 2) {
-    uint32_t value = (static_cast<uint32_t>(data[i]) << 16) |
-                     (static_cast<uint32_t>(data[i + 1]) << 8);
-    out.push_back(kAlphabet[(value >> 18) & 0x3F]);
-    out.push_back(kAlphabet[(value >> 12) & 0x3F]);
-    out.push_back(kAlphabet[(value >> 6) & 0x3F]);
+  if (count > 0) {
+    out.push_back(kAlphabet[(bits << (6 - count)) & 0x3F]);
   }
   return out;
 }
 
 std::optional<std::vector<uint8_t>> base64url_decode(std::string_view text) {
-  while (!text.empty() && text.back() == '=') {
-    text.remove_suffix(1);
-  }
-  if (text.empty()) {
-    return std::vector<uint8_t>{};
-  }
-  size_t remainder = text.size() % 4;
-  if (remainder == 1) {
+  text = text.substr(0, text.find_last_not_of('=') + 1);
+  if (text.size() % 4 == 1) {
     return std::nullopt;
   }
-  size_t output_size = (text.size() / 4) * 3;
-  if (remainder == 2) {
-    output_size += 1;
-  } else if (remainder == 3) {
-    output_size += 2;
-  }
   std::vector<uint8_t> out;
-  out.reserve(output_size);
-
-  size_t i = 0;
-  for (; i + 4 <= text.size(); i += 4) {
-    int a = decode_base64url_char(static_cast<unsigned char>(text[i]));
-    int b = decode_base64url_char(static_cast<unsigned char>(text[i + 1]));
-    int c = decode_base64url_char(static_cast<unsigned char>(text[i + 2]));
-    int d = decode_base64url_char(static_cast<unsigned char>(text[i + 3]));
-    if (a < 0 || b < 0 || c < 0 || d < 0) {
+  uint32_t bits = 0;
+  int count = 0;
+  for (const char c : text) {
+    const auto value = kAlphabet.find(c);
+    if (value == std::string_view::npos) {
       return std::nullopt;
     }
-    uint32_t value = (static_cast<uint32_t>(a) << 18) |
-                     (static_cast<uint32_t>(b) << 12) |
-                     (static_cast<uint32_t>(c) << 6) | static_cast<uint32_t>(d);
-    out.push_back(static_cast<uint8_t>((value >> 16) & 0xFF));
-    out.push_back(static_cast<uint8_t>((value >> 8) & 0xFF));
-    out.push_back(static_cast<uint8_t>(value & 0xFF));
-  }
-
-  if (remainder != 0) {
-    int a = decode_base64url_char(static_cast<unsigned char>(text[i]));
-    int b = decode_base64url_char(static_cast<unsigned char>(text[i + 1]));
-    if (a < 0 || b < 0) {
-      return std::nullopt;
-    }
-    uint32_t value =
-        (static_cast<uint32_t>(a) << 18) | (static_cast<uint32_t>(b) << 12);
-    if (remainder == 2) {
-      out.push_back(static_cast<uint8_t>((value >> 16) & 0xFF));
-    } else {
-      int c = decode_base64url_char(static_cast<unsigned char>(text[i + 2]));
-      if (c < 0) {
-        return std::nullopt;
-      }
-      value |= static_cast<uint32_t>(c) << 6;
-      out.push_back(static_cast<uint8_t>((value >> 16) & 0xFF));
-      out.push_back(static_cast<uint8_t>((value >> 8) & 0xFF));
+    bits = (bits << 6) | static_cast<uint32_t>(value);
+    count += 6;
+    if (count >= 8) {
+      count -= 8;
+      out.push_back(static_cast<uint8_t>(bits >> count));
     }
   }
-
   return out;
 }
 
-class BitWriter {
-public:
-  void write_bits(uint32_t value, int count) {
-    for (int i = 0; i < count; ++i) {
-      if (value & (1u << i)) {
-        current_ |= static_cast<uint8_t>(1u << bit_pos_);
+/// Values of a few bits each, the lowest bit first.
+struct BitStream {
+  std::vector<uint8_t> bytes;
+  size_t at = 0;
+
+  void write(uint32_t value, int count) {
+    for (int i = 0; i < count; ++i, ++at) {
+      if (at % 8 == 0) {
+        bytes.push_back(0);
       }
-      ++bit_pos_;
-      if (bit_pos_ == 8) {
-        data_.push_back(current_);
-        current_ = 0;
-        bit_pos_ = 0;
-      }
+      bytes.back() |= static_cast<uint8_t>(((value >> i) & 1u) << (at % 8));
     }
   }
 
-  std::vector<uint8_t> finish() {
-    if (bit_pos_ != 0) {
-      data_.push_back(current_);
-      current_ = 0;
-      bit_pos_ = 0;
-    }
-    return data_;
-  }
-
-private:
-  std::vector<uint8_t> data_;
-  uint8_t current_ = 0;
-  int bit_pos_ = 0;
-};
-
-class BitReader {
-public:
-  explicit BitReader(const std::vector<uint8_t> &data) : data_(data) {}
-
-  template <typename T> bool read(int count, T &out) {
+  template <typename T> bool read(T &out, int count) {
     uint32_t value = 0;
-    if (!read_bits(count, value)) {
-      return false;
+    for (int i = 0; i < count; ++i, ++at) {
+      if (at / 8 >= bytes.size()) {
+        return false;
+      }
+      value |= ((bytes[at / 8] >> (at % 8)) & 1u) << i;
     }
     out = static_cast<T>(value);
     return true;
   }
-
-private:
-  bool read_bits(int count, uint32_t &out) {
-    out = 0;
-    for (int i = 0; i < count; ++i) {
-      if (byte_index_ >= data_.size()) {
-        return false;
-      }
-      uint8_t bit = (data_[byte_index_] >> bit_pos_) & 0x01;
-      out |= static_cast<uint32_t>(bit) << i;
-      ++bit_pos_;
-      if (bit_pos_ == 8) {
-        bit_pos_ = 0;
-        ++byte_index_;
-      }
-    }
-    return true;
-  }
-
-  const std::vector<uint8_t> &data_;
-  size_t byte_index_ = 0;
-  int bit_pos_ = 0;
 };
 
-std::vector<std::string_view> split(std::string_view text, char delimiter) {
-  std::vector<std::string_view> parts;
-  size_t start = 0;
-  while (start <= text.size()) {
-    size_t end = text.find(delimiter, start);
-    if (end == std::string_view::npos) {
-      end = text.size();
-    }
-    parts.emplace_back(text.substr(start, end - start));
-    if (end == text.size()) {
-      break;
-    }
-    start = end + 1;
+/// Calls `field(value, bits)` on what follows the name, in the order it is
+/// packed, until one returns false.
+template <typename Patch, typename Field>
+bool each_field(Patch &patch, Field field) {
+  if (!(field(patch.global.dac_enable, 1) &&
+        field(patch.global.lfo_enable, 1) &&
+        field(patch.global.lfo_frequency, 3) &&
+        field(patch.channel.left_speaker, 1) &&
+        field(patch.channel.right_speaker, 1) &&
+        field(patch.channel.amplitude_modulation_sensitivity, 2) &&
+        field(patch.channel.frequency_modulation_sensitivity, 3) &&
+        field(patch.instrument.feedback, 3) &&
+        field(patch.instrument.algorithm, 3))) {
+    return false;
   }
-  return parts;
+  return std::all_of(
+      ym2612::all_operator_indices.begin(), ym2612::all_operator_indices.end(),
+      [&](ym2612::OperatorIndex index) {
+        auto &op = patch.instrument.operators[static_cast<size_t>(index)];
+        return field(op.attack_rate, 5) && field(op.decay_rate, 5) &&
+               field(op.sustain_rate, 5) && field(op.release_rate, 4) &&
+               field(op.sustain_level, 4) && field(op.total_level, 7) &&
+               field(op.key_scale, 2) && field(op.multiple, 4) &&
+               field(op.detune, 3) && field(op.ssg_type_envelope_control, 3) &&
+               field(op.ssg_enable, 1) &&
+               field(op.amplitude_modulation_enable, 1) && field(op.enable, 1);
+      });
 }
 
-int clamp_int(int value, int min, int max) {
-  return std::clamp(value, min, max);
-}
-
-const ym2612::OperatorSettings &
-operator_for_ui_index(const ym2612::Patch &patch, size_t ui_index) {
-  // UI operator order uses all_operator_indices (Op1, Op2, Op3, Op4).
-  auto op_index = static_cast<size_t>(ym2612::all_operator_indices[ui_index]);
-  return patch.instrument.operators[op_index];
-}
-
-ym2612::OperatorSettings &operator_for_ui_index(ym2612::Patch &patch,
-                                                size_t ui_index) {
-  // UI operator order uses all_operator_indices (Op1, Op2, Op3, Op4).
-  auto op_index = static_cast<size_t>(ym2612::all_operator_indices[ui_index]);
-  return patch.instrument.operators[op_index];
-}
-
-std::string strip_query_prefix(std::string_view query) {
-  if (!query.empty() && query.front() == '?') {
-    query.remove_prefix(1);
-  }
-  return std::string(query);
-}
-
-std::vector<uint8_t> pack_patch_binary(const ym2612::Patch &patch) {
-  const size_t name_limit = (1u << kNameLengthBits) - 1;
+std::vector<uint8_t> pack(const ym2612::Patch &patch) {
   const std::string name = megatoy::utf8::truncate(
-      patch.name.empty() ? std::string("patch") : patch.name, name_limit);
-  const size_t name_len = name.size();
-
-  BitWriter writer;
-  writer.write_bits(kBinaryVersion, kBinaryVersionBits);
-  writer.write_bits(static_cast<uint32_t>(name_len), kNameLengthBits);
-  for (size_t i = 0; i < name_len; ++i) {
-    writer.write_bits(static_cast<uint8_t>(name[i]), 8);
+      patch.name.empty() ? "patch" : patch.name, (1u << kNameLengthBits) - 1);
+  BitStream stream;
+  stream.write(kBinaryVersion, kBinaryVersionBits);
+  stream.write(static_cast<uint32_t>(name.size()), kNameLengthBits);
+  for (const char c : name) {
+    stream.write(static_cast<uint8_t>(c), 8);
   }
-
-  writer.write_bits(patch.global.dac_enable ? 1 : 0, 1);
-  writer.write_bits(patch.global.lfo_enable ? 1 : 0, 1);
-  writer.write_bits(clamp_int(patch.global.lfo_frequency, 0, 7), 3);
-
-  writer.write_bits(patch.channel.left_speaker ? 1 : 0, 1);
-  writer.write_bits(patch.channel.right_speaker ? 1 : 0, 1);
-  writer.write_bits(
-      clamp_int(patch.channel.amplitude_modulation_sensitivity, 0, 3), 2);
-  writer.write_bits(
-      clamp_int(patch.channel.frequency_modulation_sensitivity, 0, 7), 3);
-
-  writer.write_bits(clamp_int(patch.instrument.feedback, 0, 7), 3);
-  writer.write_bits(clamp_int(patch.instrument.algorithm, 0, 7), 3);
-
-  for (size_t ui_index = 0; ui_index < 4; ++ui_index) {
-    const auto &op = operator_for_ui_index(patch, ui_index);
-    writer.write_bits(clamp_int(op.attack_rate, 0, 31), 5);
-    writer.write_bits(clamp_int(op.decay_rate, 0, 31), 5);
-    writer.write_bits(clamp_int(op.sustain_rate, 0, 31), 5);
-    writer.write_bits(clamp_int(op.release_rate, 0, 15), 4);
-    writer.write_bits(clamp_int(op.sustain_level, 0, 15), 4);
-    writer.write_bits(clamp_int(op.total_level, 0, 127), 7);
-    writer.write_bits(clamp_int(op.key_scale, 0, 3), 2);
-    writer.write_bits(clamp_int(op.multiple, 0, 15), 4);
-    writer.write_bits(clamp_int(op.detune, 0, 7), 3);
-    writer.write_bits(clamp_int(op.ssg_type_envelope_control, 0, 7), 3);
-    writer.write_bits(op.ssg_enable ? 1 : 0, 1);
-    writer.write_bits(op.amplitude_modulation_enable ? 1 : 0, 1);
-    writer.write_bits(op.enable ? 1 : 0, 1);
-  }
-
-  return writer.finish();
+  each_field(patch, [&](uint32_t value, int bits) {
+    stream.write(std::min(value, (1u << bits) - 1), bits);
+    return true;
+  });
+  return std::move(stream.bytes);
 }
 
-std::optional<ym2612::Patch>
-unpack_patch_binary(const std::vector<uint8_t> &data,
-                    const ym2612::Patch &defaults, std::string *error) {
-  BitReader reader(data);
-  auto fail = [&](const char *message) -> std::optional<ym2612::Patch> {
-    if (error) {
-      *error = message;
-    }
-    return std::nullopt;
-  };
-
+/// Null, with the reason in `error`, when `data` does not hold a patch.
+std::optional<ym2612::Patch> unpack(std::vector<uint8_t> data,
+                                    ym2612::Patch patch, std::string &error) {
+  BitStream stream{std::move(data)};
   uint32_t version = 0;
-  if (!reader.read(kBinaryVersionBits, version)) {
-    return fail("Patch binary data is too short.");
+  if (!stream.read(version, kBinaryVersionBits)) {
+    error = "Patch binary data is too short.";
+    return std::nullopt;
   }
   if (version != kBinaryVersion) {
-    return fail("Unsupported patch binary version.");
+    error = "Unsupported patch binary version.";
+    return std::nullopt;
   }
-
-  uint32_t name_len = 0;
-  if (!reader.read(kNameLengthBits, name_len)) {
-    return fail("Patch binary data is incomplete.");
+  uint32_t length = 0;
+  bool complete = stream.read(length, kNameLengthBits);
+  patch.name.assign(length, '\0');
+  for (char &c : patch.name) {
+    complete = complete && stream.read(c, 8);
   }
-
-  ym2612::Patch patch = defaults;
-  patch.name.clear();
-  patch.name.reserve(name_len);
-  for (uint32_t i = 0; i < name_len; ++i) {
-    uint32_t ch = 0;
-    if (!reader.read(8, ch)) {
-      return fail("Patch binary data is incomplete.");
-    }
-    patch.name.push_back(static_cast<char>(ch));
+  if (!complete || !each_field(patch, [&](auto &value, int bits) {
+        return stream.read(value, bits);
+      })) {
+    error = "Patch binary data is incomplete.";
+    return std::nullopt;
   }
   patch.name = megatoy::utf8::trim_incomplete_suffix(patch.name);
-
-  if (!reader.read(1, patch.global.dac_enable) ||
-      !reader.read(1, patch.global.lfo_enable) ||
-      !reader.read(3, patch.global.lfo_frequency) ||
-      !reader.read(1, patch.channel.left_speaker) ||
-      !reader.read(1, patch.channel.right_speaker) ||
-      !reader.read(2, patch.channel.amplitude_modulation_sensitivity) ||
-      !reader.read(3, patch.channel.frequency_modulation_sensitivity) ||
-      !reader.read(3, patch.instrument.feedback) ||
-      !reader.read(3, patch.instrument.algorithm)) {
-    return fail("Patch binary data is incomplete.");
-  }
-
-  for (size_t ui_index = 0; ui_index < 4; ++ui_index) {
-    auto &op = operator_for_ui_index(patch, ui_index);
-    if (!reader.read(5, op.attack_rate) || !reader.read(5, op.decay_rate) ||
-        !reader.read(5, op.sustain_rate) || !reader.read(4, op.release_rate) ||
-        !reader.read(4, op.sustain_level) || !reader.read(7, op.total_level) ||
-        !reader.read(2, op.key_scale) || !reader.read(4, op.multiple) ||
-        !reader.read(3, op.detune) ||
-        !reader.read(3, op.ssg_type_envelope_control) ||
-        !reader.read(1, op.ssg_enable) ||
-        !reader.read(1, op.amplitude_modulation_enable) ||
-        !reader.read(1, op.enable)) {
-      return fail("Patch binary data is incomplete.");
-    }
-  }
-
   // Their bits stay in the layout, but how a patch is played is not taken
   // from a link (ym2612/playback.hpp).
   ym2612::clear_playback_fields(patch);
   return patch;
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
-std::string &cached_query() {
-  static std::string value;
-  return value;
-}
-
-bool &cached_query_ready() {
-  static bool ready = false;
-  return ready;
-}
-
-void ensure_cached_query() {
-  if (cached_query_ready()) {
-    return;
-  }
-  using emscripten::val;
-  auto search = val::global("window")["location"]["search"];
-  if (!search.isNull() && !search.isUndefined()) {
-    cached_query() = search.as<std::string>();
-  }
-  cached_query_ready() = true;
-}
-#endif
-
 } // namespace
 
 std::string build_query(const ym2612::Patch &patch) {
-  std::string query = "?v=" + std::to_string(kQueryVersion) + "&p=";
-  query += base64url_encode(pack_patch_binary(patch));
-  return query;
+  return "?v=" + std::to_string(kQueryVersion) +
+         "&p=" + base64url_encode(pack(patch));
 }
 
 std::optional<ym2612::Patch> parse_query(std::string_view query,
                                          const ym2612::Patch &defaults,
                                          std::string *error) {
-  std::string normalized = strip_query_prefix(query);
-  if (normalized.empty()) {
+  if (query.starts_with('?')) {
+    query.remove_prefix(1);
+  }
+  std::optional<std::string> payload;
+  while (!query.empty()) {
+    const auto pair = query.substr(0, query.find('&'));
+    query.remove_prefix(std::min(pair.size() + 1, query.size()));
+    const auto equals = pair.find('=');
+    if (equals != std::string_view::npos &&
+        percent_decode(pair.substr(0, equals)) == "p") {
+      payload = percent_decode(pair.substr(equals + 1));
+    }
+  }
+  if (!payload) {
     return std::nullopt;
   }
 
-  std::optional<std::string> binary_payload;
-  auto pairs = split(normalized, '&');
-  for (auto pair : pairs) {
-    if (pair.empty()) {
-      continue;
-    }
-    size_t eq = pair.find('=');
-    if (eq == std::string_view::npos) {
-      continue;
-    }
-    auto raw_key = pair.substr(0, eq);
-    auto raw_value = pair.substr(eq + 1);
-    auto key = decode_component(raw_key, true);
-    auto value = decode_component(raw_value, key != "p");
-
-    if (key == "p") {
-      binary_payload = std::move(value);
-      continue;
-    }
+  std::string reason = "Invalid base64url patch payload.";
+  std::optional<ym2612::Patch> patch;
+  if (auto data = base64url_decode(*payload)) {
+    patch = unpack(std::move(*data), defaults, reason);
   }
-
-  if (binary_payload.has_value()) {
-    auto decoded = base64url_decode(*binary_payload);
-    if (!decoded.has_value()) {
-      if (error) {
-        *error = "Invalid base64url patch payload.";
-      }
-      return std::nullopt;
-    }
-    return unpack_patch_binary(*decoded, defaults, error);
+  if (!patch && error != nullptr) {
+    *error = std::move(reason);
   }
-
-  return std::nullopt;
+  return patch;
 }
+
+#if defined(MEGATOY_PLATFORM_WEB)
+namespace {
+/// The query of the page's address.
+std::string &current_query() {
+  static std::string query =
+      emscripten::val::global("location")["search"].as<std::string>();
+  return query;
+}
+} // namespace
 
 std::optional<ym2612::Patch>
 load_patch_from_current_url(const ym2612::Patch &defaults, std::string *error) {
-#if defined(MEGATOY_PLATFORM_WEB)
-  ensure_cached_query();
-  if (cached_query().empty()) {
-    return std::nullopt;
-  }
-  return parse_query(cached_query(), defaults, error);
-#else
-  (void)defaults;
-  (void)error;
-  return std::nullopt;
-#endif
+  return parse_query(current_query(), defaults, error);
 }
 
 void sync_patch_to_url_if_needed(const ym2612::Patch &patch) {
-#if defined(MEGATOY_PLATFORM_WEB)
-  ensure_cached_query();
   std::string query = build_query(patch);
-  if (query == cached_query()) {
+  if (query == current_query()) {
     return;
   }
-  std::string query_copy = query;
   // clang-format off
-  EM_ASM(
-      {
-        const query = UTF8ToString($0);
-        if (typeof window === 'undefined') return;
-        const path = window.location.pathname || '';
-        const hash = window.location.hash || '';
-        const next = query.length ? (path + query + hash) : (path + hash);
-        if (window.history && window.history.replaceState) {
-          window.history.replaceState(null, '', next);
-        }
-      },
-      query_copy.c_str());
+  EM_ASM({
+    history.replaceState(null, "",
+                         location.pathname + UTF8ToString($0) + location.hash);
+  }, query.c_str());
   // clang-format on
-  cached_query() = std::move(query);
-#else
-  (void)patch;
-#endif
+  current_query() = std::move(query);
 }
+#endif
 
 } // namespace platform::web::patch_url
