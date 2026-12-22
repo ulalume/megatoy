@@ -119,8 +119,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/system/path_service.cpp
   src/update/changelog.cpp
   src/update/changelog_gate.cpp
-  src/update/update_checker.cpp
-  src/update/release_provider.cpp
   src/update/version.cpp
   src/ym2612/channel.cpp
   src/ym2612/device.cpp
@@ -218,6 +216,7 @@ else()
     src/patches/chosen_workspace_folder.cpp
     src/platform/native/desktop_platform_services.cpp
     src/platform/native/host.cpp
+    src/update/update_checker.cpp
   )
 endif()
 # Add platform-specific source files

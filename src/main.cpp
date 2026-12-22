@@ -12,7 +12,6 @@
 #include "midi/midi_input_manager.hpp"
 #include "platform/frame_scheduler.hpp"
 #include "platform/run_loop.hpp"
-#include "update/release_provider.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
@@ -174,8 +173,6 @@ int main(int argc, char *argv[]) {
 #else
   DesktopPlatformServices platform_services;
 #endif
-
-  update::set_release_info_provider(platform_services.release_info_provider());
 
   MEGATOY_APP_STORAGE AppServices services(platform_services);
   MEGATOY_APP_STORAGE AppState state;

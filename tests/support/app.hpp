@@ -64,10 +64,6 @@ public:
   std::unique_ptr<MidiBackend> create_midi_backend() override {
     return nullptr;
   }
-  std::shared_ptr<update::ReleaseInfoProvider>
-  release_info_provider() override {
-    return nullptr;
-  }
 
   /// The one the app plays through.
   SilentTransport *transport = nullptr;

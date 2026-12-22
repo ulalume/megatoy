@@ -3,7 +3,6 @@
 #include "audio/audio_transport.hpp"
 #include "midi/midi_backend.hpp"
 #include "platform/std_file_system.hpp"
-#include "update/release_provider.hpp"
 #include <memory>
 
 namespace platform {
@@ -19,8 +18,6 @@ public:
     return nullptr;
   }
   virtual std::unique_ptr<MidiBackend> create_midi_backend() = 0;
-  virtual std::shared_ptr<update::ReleaseInfoProvider>
-  release_info_provider() = 0;
 };
 
 } // namespace platform
