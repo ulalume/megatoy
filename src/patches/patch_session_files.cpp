@@ -180,6 +180,10 @@ SaveResult PatchSession::save_current_patch_as_impl(
     mark_as_clean();
     remember_disk_time(active_document());
   }
+  // In a bank or package the browser lists the patch below the file.
+  if (const auto *entry = find_entry(current_patch_path())) {
+    set_current_patch_selection_path(entry->relative_path);
+  }
   return SaveResult::success(written);
 }
 

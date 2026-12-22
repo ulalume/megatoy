@@ -151,11 +151,14 @@ struct AboutModalState {
   void reset() {
     selected_license = 0;
     license_open = false;
+    // A check still running is kept, as dropping it would wait for its end.
+    if (status == UpdateStatus::Checking) {
+      return;
+    }
     status = UpdateStatus::Idle;
     latest_version.clear();
     release_url.clear();
     error_message.clear();
-    pending_request.reset();
   }
 };
 

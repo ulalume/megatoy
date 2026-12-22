@@ -136,7 +136,7 @@ private:
   uint32_t sustaining_ = 0;
   std::array<uint64_t, 6> channel_order_{};
   uint64_t allocation_counter_ = 0;
-  /// Never reset, unlike allocation_counter_: the UI orders voices by it and
+  /// Never reset: the UI orders voices by it and
   /// compares it against what it saw last frame, so it has to be monotone for
   /// the life of the process.
   uint64_t voice_counter_ = 0;

@@ -38,13 +38,6 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Compiler-specific optimization settings
-set(MEGATOY_LINUX_X86_64 FALSE)
-set(MEGATOY_RELEASE_CPU_FLAGS "")
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
-  set(MEGATOY_LINUX_X86_64 TRUE)
-  option(MEGATOY_GENERAL_X86_64_LINUX "Build with generic x86-64 flags on Linux" OFF)
-endif()
-
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   message(STATUS "Setting up Release build optimizations")
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -52,22 +45,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         "-O3"
         "-DNDEBUG"
         "-funroll-loops"
-    )
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-      if(MEGATOY_LINUX_X86_64)
-        if(MEGATOY_GENERAL_X86_64_LINUX)
-          message(STATUS "Using generic x86-64 tuning for Linux Release build")
-          set(MEGATOY_RELEASE_CPU_FLAGS "-march=x86-64" "-mtune=generic")
-        else()
-          message(STATUS "Using native CPU optimizations for Linux Release build")
-          set(MEGATOY_RELEASE_CPU_FLAGS "-march=native")
-        endif()
-      endif()
-    endif()
-    if(MEGATOY_RELEASE_CPU_FLAGS)
-      list(APPEND OPTIMIZATION_FLAGS ${MEGATOY_RELEASE_CPU_FLAGS})
-    endif()
-    list(APPEND OPTIMIZATION_FLAGS
         "-flto"
         "-fomit-frame-pointer"
     )
@@ -178,6 +155,11 @@ add_executable(utf8_utils_test tests/core/utf8_utils_test.cpp)
 target_include_directories(utf8_utils_test PRIVATE src)
 target_link_libraries(utf8_utils_test PRIVATE megatoy_core)
 add_test(NAME utf8_utils_test COMMAND utf8_utils_test)
+if(NOT WIN32)
+  add_executable(file_manager_test tests/platform/file_manager_test.cpp)
+  target_link_libraries(file_manager_test PRIVATE megatoy_logic)
+  add_test(NAME file_manager_test COMMAND file_manager_test)
+endif()
 add_executable(patch_repository_delete_test
   tests/patches/patch_repository_delete_test.cpp)
 target_include_directories(patch_repository_delete_test PRIVATE src)
@@ -188,6 +170,10 @@ add_executable(patch_repository_rename_test
 target_include_directories(patch_repository_rename_test PRIVATE src)
 target_link_libraries(patch_repository_rename_test PRIVATE megatoy_core)
 add_test(NAME patch_repository_rename_test COMMAND patch_repository_rename_test)
+add_executable(patch_repository_links_test
+  tests/patches/patch_repository_links_test.cpp)
+target_link_libraries(patch_repository_links_test PRIVATE megatoy_logic)
+add_test(NAME patch_repository_links_test COMMAND patch_repository_links_test)
 add_executable(patch_repository_move_test
   tests/patches/patch_repository_move_test.cpp)
 target_include_directories(patch_repository_move_test PRIVATE src)
@@ -230,6 +216,9 @@ add_executable(operator_commands_test tests/gui/operator_commands_test.cpp)
 target_include_directories(operator_commands_test PRIVATE src)
 target_link_libraries(operator_commands_test PRIVATE megatoy_core)
 add_test(NAME operator_commands_test COMMAND operator_commands_test)
+add_executable(touch_test tests/gui/touch_test.cpp)
+target_link_libraries(touch_test PRIVATE megatoy_core)
+add_test(NAME touch_test COMMAND touch_test)
 add_executable(keyboard_typing_test tests/gui/keyboard_typing_test.cpp)
 target_include_directories(keyboard_typing_test PRIVATE src)
 target_link_libraries(keyboard_typing_test PRIVATE megatoy_core)
@@ -306,6 +295,9 @@ add_executable(web_patch_url_test tests/platform/web_patch_url_test.cpp
   src/platform/web/web_patch_url.cpp)
 target_link_libraries(web_patch_url_test PRIVATE megatoy_logic)
 add_test(NAME web_patch_url_test COMMAND web_patch_url_test)
+add_executable(flush_queue_test tests/platform/flush_queue_test.cpp)
+target_include_directories(flush_queue_test PRIVATE src)
+add_test(NAME flush_queue_test COMMAND flush_queue_test)
 add_executable(persistent_parse_cache_test
   tests/patches/persistent_parse_cache_test.cpp)
 target_include_directories(persistent_parse_cache_test PRIVATE src)
@@ -388,33 +380,10 @@ foreach(target IN LISTS MEGATOY_TARGETS)
 endforeach()
 
 # Convenience target to build and run tests
+set(MEGATOY_TEST_TARGETS ${MEGATOY_TARGETS})
+list(FILTER MEGATOY_TEST_TARGETS INCLUDE REGEX "_test$")
 add_custom_target(check
-  DEPENDS patch_registry_test patch_io_roundtrip_test random_utils_test scale_test
-          session_audio_test patch_save_test current_patch_path_test
-          ym2612_render_test analyzer_test command_queue_test
-          performance_test load_meter_test midi_input_test
-          ginpkg_history_test patch_write_test patch_lab_test status_test
-          filename_utils_test utf8_utils_test
-          patch_repository_delete_test patch_repository_rename_test
-          patch_repository_move_test patch_repository_copy_test
-          patch_document_test folder_watcher_test
-          patch_metadata_test patch_tree_flatten_test
-          document_decisions_test patch_entry_actions_test
-          patch_tree_navigation_test patch_lab_sources_test patch_tweak_test
-          workspace_test vgm_multi_instrument_test frame_scheduler_test
-          preference_storage_compatibility_test
-          version_test import_pipeline_test web_patch_url_test
-          persistent_parse_cache_test
-          background_folder_scan_test
-          operator_layout_test operator_edit_test operator_text_test
-          operator_selection_test
-          operator_commands_test keyboard_typing_test
-          note_test
-          envelope_curve_test
-          ui_scale_test layouts_test save_as_dialog_test
-          areas_test patch_selector_menu_test dialog_height_test
-          snapshot_entry_test document_history_test changelog_gate_test
-          preference_manager_test
+  DEPENDS ${MEGATOY_TEST_TARGETS}
   COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
   WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 

@@ -339,10 +339,13 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   update_playback(context, ImGui::GetIO().DeltaTime);
 
   // A key pressed with Command, Control or Option is a shortcut's, such as
-  // Command+S, and plays nothing.
+  // Command+S, and one pressed in a text field is text: neither plays. The
+  // notes already held still end with their keys.
   const ImGuiIO &io = ImGui::GetIO();
-  const bool shortcut = io.KeyCtrl || io.KeySuper || io.KeyAlt;
-  if (!shortcut && !io.WantTextInput && !key_mappings.empty()) {
+  if (io.KeyCtrl || io.KeySuper || io.KeyAlt || io.WantTextInput) {
+    keep_typing_quiet();
+  }
+  if (!key_mappings.empty()) {
     KeyboardTypingContext typing_context{
         context.input_state, keyboards[0].octave.first,
         keyboards[0].octave.second,

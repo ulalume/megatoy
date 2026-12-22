@@ -79,11 +79,3 @@ DISPLAY=:0 ./build-release/megatoy                  # X11 instead of Wayland
   or `SDL_AUDIO_DEVICE_APPNAME=megatoy` to force a fresh device selection.
 - **Doesn't start on Wayland** — try XWayland with `DISPLAY=:0`.
 - **Missing display libraries** — install the packages from step 1.
-
-## Performance Notes
-
-For distribution builds with generic x86-64 compatibility:
-```bash
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release \
-    -DMEGATOY_GENERAL_X86_64_LINUX=ON
-```

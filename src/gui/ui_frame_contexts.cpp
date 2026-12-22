@@ -4,11 +4,11 @@
 #include "app_services.hpp"
 #include "core/status.hpp"
 #include "drop_actions.hpp"
-#include "gui/components/file_manager.hpp"
 #include "gui/save_export_actions.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_config.hpp"
+#include "system/file_manager.hpp"
 #include "ui_document_flows.hpp"
 #include "ui_file_requests.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -174,8 +174,7 @@ PatchSelectorContext make_patch_selector_context(AppContext &ctx) {
       // No file manager exists in a browser; the context menu keys off
       // the callback's absence.
       megatoy::platform::is_desktop()
-          ? [](const std::filesystem::path
-                   &path) { reveal_in_file_manager(path.string()); }
+          ? megatoy::system::reveal_in_file_manager
           : std::function<void(const std::filesystem::path &)>{},
 #if defined(MEGATOY_PLATFORM_WEB)
       [&ctx](const patches::PatchEntry &entry) {

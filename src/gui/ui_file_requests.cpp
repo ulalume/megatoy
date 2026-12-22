@@ -2,9 +2,7 @@
 
 #include "app_services.hpp"
 #include "core/status.hpp"
-#include "core/utf8_utils.hpp"
 #include "gui/components/common.hpp"
-#include "gui/components/file_manager.hpp"
 #include "gui/file_prompts.hpp"
 #include "gui/library_undo.hpp"
 #include "gui/patch_save_dialog.hpp"
@@ -16,6 +14,7 @@
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
+#include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
 #include "platform/web/web_folder_delete.hpp"
@@ -122,7 +121,7 @@ static void confirm_large_folder_change(AppContext &ctx,
 #if defined(MEGATOY_PLATFORM_WEB)
   constexpr std::size_t kWarnThreshold = 200;
   const std::size_t patches = count_patches(entry);
-  if (entry.is_directory && patches >= kWarnThreshold) {
+  if (patches::is_folder(entry) && patches >= kWarnThreshold) {
     ctx.ui_state().danger_confirmation_state.request(
         title,
         "\"" + entry.name + "\" holds " + std::to_string(patches) +
@@ -262,13 +261,14 @@ static void perform_patch_deletion(AppContext &ctx,
     const std::string trash = platform::trash::name();
     kept = session.trash_patch(entry, &detached);
     if (!kept) {
-      megatoy::status::post(
-          megatoy::status::Severity::Error,
-          "Could not move \"" + entry.name + "\" to the " + trash + ".",
-          megatoy::status::lasts::kUntilClosed,
-          {ui::reveal_in_file_manager_label(), [path = entry.full_path]() {
-             ui::reveal_in_file_manager(megatoy::utf8::from_path(path));
-           }});
+      megatoy::status::post(megatoy::status::Severity::Error,
+                            "Could not move \"" + entry.name + "\" to the " +
+                                trash + ".",
+                            megatoy::status::lasts::kUntilClosed,
+                            {megatoy::system::reveal_in_file_manager_label(),
+                             [path = entry.full_path]() {
+                               megatoy::system::reveal_in_file_manager(path);
+                             }});
       return;
     }
     message = "Moved \"" + entry.name + "\" to the " + trash + ".";
@@ -287,10 +287,9 @@ static void perform_patch_deletion(AppContext &ctx,
   auto undo =
       kept ? restoring(ctx, std::move(*kept), std::move(detached), entry.name)
            : std::function<void()>();
-  report_done_once_stored(entry.is_directory && entry.format.empty(),
-                          "Deleting \"" + entry.name + "\"...", message,
-                          {entry.full_path}, std::move(undo),
-                          "Could not save the deletion");
+  report_done_once_stored(
+      patches::is_folder(entry), "Deleting \"" + entry.name + "\"...", message,
+      {entry.full_path}, std::move(undo), "Could not save the deletion");
 }
 
 void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
@@ -299,7 +298,7 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
     return;
   }
 
-  const bool folder = entry.is_directory && entry.format.empty();
+  const bool folder = patches::is_folder(entry);
   const std::size_t patches = folder ? count_patches(entry) : 0;
   const std::string what =
       !folder        ? "it"
@@ -350,13 +349,8 @@ static void perform_patch_rename(AppContext &ctx,
     megatoy::status::error("Could not rename \"" + entry.name + "\".");
     return;
   }
-  const std::string old_stem = entry.is_directory
-                                   ? entry.full_path.filename().string()
-                                   : entry.full_path.stem().string();
-  const auto renamed =
-      entry.full_path.parent_path() /
-      (entry.is_directory ? new_stem
-                          : new_stem + entry.full_path.extension().string());
+  const std::string old_stem = patches::renamable_name(entry);
+  const auto renamed = patches::renamed_path(entry, new_stem);
   std::function<void()> undo;
   if (undoable) {
     undo = [&ctx, renamed, old_stem]() {
@@ -369,7 +363,7 @@ static void perform_patch_rename(AppContext &ctx,
   }
   const std::string message = "Renamed to \"" + new_stem + "\".";
   report_done_once_stored(
-      entry.is_directory, "Renaming \"" + entry.name + "\"...", message,
+      patches::is_folder(entry), "Renaming \"" + entry.name + "\"...", message,
       {renamed}, std::move(undo), "Could not save the rename",
       "the old name comes back after a reload.",
       workspace_rollback(ctx, entry.full_path, renamed));
@@ -404,11 +398,11 @@ static void perform_patch_move(AppContext &ctx,
   }
   const std::string message =
       "Moved \"" + entry.name + "\" to \"" + destination.name + "\".";
-  report_done_once_stored(
-      entry.is_directory, "Moving \"" + entry.name + "\"...", message, {target},
-      std::move(undo), "Could not save the move",
-      "it moves back after a reload.",
-      workspace_rollback(ctx, entry.full_path, target));
+  report_done_once_stored(patches::is_folder(entry),
+                          "Moving \"" + entry.name + "\"...", message, {target},
+                          std::move(undo), "Could not save the move",
+                          "it moves back after a reload.",
+                          workspace_rollback(ctx, entry.full_path, target));
 }
 
 void request_patch_move(AppContext &ctx, const patches::PatchEntry &entry,
@@ -541,12 +535,10 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
     return;
   }
 
-  // A folder's name is its whole name; only a file keeps an extension.
-  const bool is_directory = entry.is_directory;
-  const std::string title = is_directory ? "Rename Folder" : "Rename Patch";
-  const std::string label = is_directory ? "Folder name" : "Filename";
-  const std::string initial = is_directory ? entry.full_path.filename().string()
-                                           : entry.full_path.stem().string();
+  const bool folder = patches::is_folder(entry);
+  const std::string title = folder ? "Rename Folder" : "Rename Patch";
+  const std::string label = folder ? "Folder name" : "Filename";
+  const std::string initial = patches::renamable_name(entry);
 
   ctx.ui_state().text_prompt_state.request(
       title, label, initial, "Rename",
@@ -557,19 +549,16 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
               perform_patch_rename(ctx, entry, new_stem, true);
             });
       },
-      [entry, is_directory](const std::string &new_stem) {
+      [entry, folder](const std::string &new_stem) {
         if (new_stem.empty()) {
-          return std::string(is_directory ? "Folder name cannot be empty."
-                                          : "Filename cannot be empty.");
+          return std::string(folder ? "Folder name cannot be empty."
+                                    : "Filename cannot be empty.");
         }
         if (patches::sanitize_filename(new_stem) != new_stem) {
           return std::string("Name contains invalid characters.");
         }
 
-        const auto target =
-            entry.full_path.parent_path() /
-            (is_directory ? new_stem
-                          : new_stem + entry.full_path.extension().string());
+        const auto target = patches::renamed_path(entry, new_stem);
         std::error_code error;
         if (!std::filesystem::exists(target, error)) {
           return error ? std::string("Could not check the target name.")
@@ -579,9 +568,8 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
             !error) {
           return std::string{};
         }
-        return std::string(is_directory
-                               ? "A folder with that name already exists."
-                               : "A file with that name already exists.");
+        return std::string(folder ? "A folder with that name already exists."
+                                  : "A file with that name already exists.");
       });
 }
 

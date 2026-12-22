@@ -32,7 +32,7 @@ struct KeyboardTypingContext {
 /**
  * Keeps typing quiet at its next check: a key that goes down by then starts
  * no note and moves no octave, however long it stays down. Called each frame
- * a key is being asked for, since the key given is an answer and no note.
+ * the keys are for something else, such as text or a shortcut.
  */
 void keep_typing_quiet();
 

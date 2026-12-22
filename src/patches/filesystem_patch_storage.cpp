@@ -273,13 +273,7 @@ bool FilesystemPatchStorage::rename_patch(const PatchEntry &entry,
     return false;
   }
 
-  // A directory's name is its whole name; only a file has an extension to
-  // keep. "drums.old" is a folder called that, not one called "drums".
-  const bool is_directory = vfs_.is_directory(entry.full_path);
-  const auto target =
-      entry.full_path.parent_path() /
-      (is_directory ? new_stem
-                    : new_stem + entry.full_path.extension().string());
+  const auto target = renamed_path(entry, new_stem);
   if (target == entry.full_path) {
     return true;
   }
@@ -350,6 +344,43 @@ bool FilesystemPatchStorage::update_patch_metadata(
   return sidecar::write(path, entry);
 }
 
+namespace {
+
+/// The name a bank's instrument goes by below the bank's own path.
+std::string bank_item(std::size_t index, std::string name) {
+  std::replace(name.begin(), name.end(), '/', '_');
+  std::replace(name.begin(), name.end(), '\\', '_');
+  return std::to_string(index) + "_" + name;
+}
+
+/// What the browser calls a bank's instrument.
+std::string bank_instrument_name(const std::filesystem::path &file,
+                                 std::size_t index,
+                                 const ym2612::Patch &instrument) {
+  return instrument.name.empty()
+             ? file.stem().string() + " " + std::to_string(index)
+             : instrument.name;
+}
+
+/// The item of `file` that holds the patch just written to it: "" for a file
+/// that is the patch itself.
+std::string written_item(const std::filesystem::path &file) {
+  const auto extension = lowercase_extension(file);
+  if (extension == ".ginpkg") {
+    return "latest";
+  }
+  const auto format = formats::adapter::format_for_extension(extension);
+  if (!format || !formats::adapter::is_multi_patch(*format)) {
+    return {};
+  }
+  const auto instruments = formats::adapter::read_file(*format, file);
+  return instruments.empty()
+             ? std::string{}
+             : bank_item(0, bank_instrument_name(file, 0, instruments.front()));
+}
+
+} // namespace
+
 bool FilesystemPatchStorage::copy_metadata_to(
     const std::optional<PatchMetadata> &source,
     const std::filesystem::path &file) {
@@ -366,7 +397,7 @@ bool FilesystemPatchStorage::copy_metadata_to(
     entry["created_at"] = now;
     entry["updated_at"] = now;
   }
-  return sidecar::write(sidecar::path_for(file), entry);
+  return sidecar::write(sidecar::path_for(file, written_item(file)), entry);
 }
 
 std::optional<std::filesystem::path> FilesystemPatchStorage::to_relative_path(
@@ -402,6 +433,25 @@ std::optional<std::filesystem::path> FilesystemPatchStorage::to_absolute_path(
   }
   return std::nullopt;
 }
+
+namespace {
+
+/// Whether the link at `link` leads to one of the folders it lies in, from
+/// `root` down.
+bool leads_back(const std::filesystem::path &link,
+                const std::filesystem::path &root) {
+  auto folder = link;
+  while (folder != root && folder.has_relative_path()) {
+    folder = folder.parent_path();
+    std::error_code ec;
+    if (std::filesystem::equivalent(link, folder, ec) && !ec) {
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace
 
 bool FilesystemPatchStorage::scan_directory(
     const std::filesystem::path &dir_path, std::vector<PatchEntry> &tree,
@@ -454,6 +504,9 @@ bool FilesystemPatchStorage::scan_directory(
         relative_path.empty() ? filename : relative_path + "/" + filename;
 
     if (entry.is_directory) {
+      if (entry.is_symlink && leads_back(path, root_)) {
+        continue;
+      }
       info.is_directory = true;
       info.format = "";
       info.holds_nothing =
@@ -588,16 +641,10 @@ bool FilesystemPatchStorage::scan_directory(
             for (size_t idx = 0; idx < instruments.size(); ++idx) {
               const auto &instrument = instruments[idx];
               PatchEntry child;
-              child.name =
-                  instrument.name.empty()
-                      ? path.stem().string() + " " + std::to_string(idx)
-                      : instrument.name;
+              child.name = bank_instrument_name(path, idx, instrument);
               child.full_path = path;
-              std::string identifier = child.name;
-              std::replace(identifier.begin(), identifier.end(), '/', '_');
-              std::replace(identifier.begin(), identifier.end(), '\\', '_');
-              child.relative_path = container.relative_path + "/" +
-                                    std::to_string(idx) + "_" + identifier;
+              child.relative_path =
+                  container.relative_path + "/" + bank_item(idx, child.name);
               child.source_relative_path = container.relative_path;
               child.format = format_name;
               child.is_directory = false;

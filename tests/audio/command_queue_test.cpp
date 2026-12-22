@@ -3,6 +3,8 @@
 
 #include "audio/audio_command.hpp"
 #include "audio/audio_engine.hpp"
+#include "audio/channel_allocator.hpp"
+#include "ym2612/device.hpp"
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 
@@ -10,6 +12,7 @@
 #include <atomic>
 #include <cstdint>
 #include <iostream>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -128,6 +131,34 @@ void test_voice_limit_and_all_notes_off() {
   engine.submit(audio::AudioCommand::all_notes_off());
   render_block(engine, 64);
   CHECK(engine.notes().published_notes().empty());
+}
+
+// Letting go of every note leaves each channel its place in the order they
+// are taken in, so the notes that follow are spread over all six.
+void test_channels_take_turns_after_all_notes_off() {
+  ym2612::Device device;
+  device.init(kSampleRate);
+  ChannelAllocator allocator;
+  uint64_t at = 0;
+  const auto play = [&](int midi_note) {
+    const auto note =
+        ym2612::Note::from_midi_note(static_cast<uint8_t>(midi_note));
+    const auto claim = allocator.note_on(note, 100, true, ++at);
+    CHECK(claim.has_value());
+    allocator.note_off(note, device, ++at);
+    return claim->channel;
+  };
+  for (int i = 0; i < 9; ++i) {
+    play(40 + i);
+  }
+  allocator.note_on(ym2612::Note::from_midi_note(60), 100, true, ++at);
+  allocator.release_all(device, ++at);
+
+  std::set<ym2612::ChannelIndex> taken;
+  for (int i = 0; i < 6; ++i) {
+    taken.insert(play(70 + i));
+  }
+  CHECK(taken.size() == 6);
 }
 
 // The MIDI queue has its own producer. Pushing from another thread while the
@@ -362,6 +393,7 @@ int main() {
   test_applies_inline_when_stopped();
   test_midi_submissions_dropped_while_stopped();
   test_voice_limit_and_all_notes_off();
+  test_channels_take_turns_after_all_notes_off();
   test_midi_submissions_from_another_thread();
   test_midi_overflow_cannot_leave_a_note_stuck();
   test_the_voice_record_carries_the_key_times();

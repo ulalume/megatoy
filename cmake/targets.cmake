@@ -113,6 +113,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/theme.cpp
   src/platform/std_file_system.cpp
   src/platform/import_pipeline.cpp
+  src/system/file_manager.cpp
   src/system/path_service.cpp
   src/update/update_checker.cpp
   src/update/release_provider.cpp
@@ -278,9 +279,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   # model has to keep infinities: -ffast-math makes isfinite() answer true for
   # them and the curve sampler then runs without a bound.
   set(MEGATOY_CORE_RELEASE_FLAGS -O3 -funroll-loops)
-  if(MEGATOY_RELEASE_CPU_FLAGS)
-    list(APPEND MEGATOY_CORE_RELEASE_FLAGS ${MEGATOY_RELEASE_CPU_FLAGS})
-  endif()
   foreach(target megatoy_logic megatoy_core)
     target_compile_options(${target} PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang>:${MEGATOY_CORE_RELEASE_FLAGS}>
