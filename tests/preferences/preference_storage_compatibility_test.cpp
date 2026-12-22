@@ -4,7 +4,9 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <string>
 
 namespace fs = std::filesystem;
 
@@ -83,6 +85,81 @@ void check_unknown_keys_are_ignored(const fs::path &fixtures,
   CHECK(read_json(output) == current_keys(defaults));
 }
 
+std::string read_text(const fs::path &path) {
+  std::ifstream stream(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(stream), {}};
+}
+
+void write_text(const fs::path &path, const std::string &text) {
+  std::ofstream stream(path, std::ios::binary);
+  stream << text;
+  CHECK(stream.good());
+}
+
+/// A value of another type is passed over alone; the rest is read.
+void check_a_wrong_value_costs_only_itself(const fs::path &fixtures,
+                                           const fs::path &output) {
+  const auto all = read_json(fixtures / "every_field.json");
+  const auto defaults = read_json(fixtures / "default.json");
+  platform::StdFileSystem vfs;
+  const auto check = [&](const nlohmann::json::json_pointer &at) {
+    auto input = all;
+    input[at] = nlohmann::json::object({{"unexpected", true}});
+    write_text(output, input.dump());
+    PreferenceData loaded;
+    CHECK(make_json_preference_storage(output, vfs)->load(loaded));
+    CHECK(make_json_preference_storage(output, vfs)->save(loaded));
+    auto expected = all;
+    expected[at] = defaults.at(at);
+    // The two share one place: with both set, the keyboard shows.
+    if (expected["ui"]["show_midi_keyboard"]) {
+      expected["ui"]["show_patch_lab"] = false;
+    }
+    CHECK(read_json(output) == current_keys(expected));
+  };
+  for (const auto &[key, value] : all.items()) {
+    if (key != "ui") {
+      check(nlohmann::json::json_pointer("/" + key));
+    }
+  }
+  for (const auto &[key, value] : all.at("ui").items()) {
+    check(nlohmann::json::json_pointer("/ui/" + key));
+  }
+}
+
+void check_an_unreadable_file_is_kept(const fs::path &fixtures,
+                                      const fs::path &output) {
+  auto kept = output;
+  kept += ".broken";
+  const auto whole = read_text(fixtures / "every_field.json");
+  platform::StdFileSystem vfs;
+  for (const auto &text :
+       {whole.substr(0, whole.size() / 2), std::string{}, std::string{"[]"}}) {
+    write_text(output, text);
+    PreferenceData loaded;
+    const auto storage = make_json_preference_storage(output, vfs);
+    CHECK(!storage->load(loaded));
+    CHECK(storage->save(loaded));
+    CHECK(read_text(kept) == text);
+    CHECK(storage->load(loaded));
+  }
+  fs::remove(kept);
+}
+
+void check_a_failed_save_leaves_the_file(const fs::path &fixtures,
+                                         const fs::path &output) {
+  const auto before = read_text(fixtures / "every_field.json");
+  write_text(output, before);
+  // A folder where the temporary file goes: it cannot be written.
+  const auto blocked =
+      output.parent_path() / ("." + output.filename().string() + ".tmp");
+  fs::create_directories(blocked / "in the way");
+  platform::StdFileSystem vfs;
+  CHECK(!make_json_preference_storage(output, vfs)->save(PreferenceData{}));
+  CHECK(read_text(output) == before);
+  fs::remove_all(blocked);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -108,6 +185,9 @@ int main(int argc, char **argv) {
   check_fixture(fixtures, output, "custom.json", "custom.json", expected);
   check_every_field_survives(fixtures, output);
   check_unknown_keys_are_ignored(fixtures, output);
+  check_a_wrong_value_costs_only_itself(fixtures, output);
+  check_an_unreadable_file_is_kept(fixtures, output);
+  check_a_failed_save_leaves_the_file(fixtures, output);
 
   fs::remove(output);
 }

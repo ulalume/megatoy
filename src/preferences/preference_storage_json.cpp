@@ -1,18 +1,36 @@
+#include "core/file_replace.hpp"
 #include "platform/host.hpp"
 #include "preference_storage.hpp"
 #include <algorithm>
 #include <ios>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <system_error>
 
 namespace {
 
-/// `target` takes the `T` stored under `key`, when there is one.
+/// `target` takes the `T` stored under `key`. With none there, or a value of
+/// another type, it stays as it is.
 template <class T, class Target>
 void read(const nlohmann::json &j, const char *key, Target &target) {
-  if (j.contains(key)) {
-    target = j[key].get<T>();
+  const auto stored = j.find(key);
+  if (stored == j.end()) {
+    return;
   }
+  try {
+    target = stored->get<T>();
+  } catch (const nlohmann::json::exception &e) {
+    std::cerr << "Ignoring the preference \"" << key << "\": " << e.what()
+              << std::endl;
+  }
+}
+
+/// The same for a number kept between `low` and `high`.
+void read_clamped(const nlohmann::json &j, const char *key, int low, int high,
+                  int &target) {
+  read<int>(j, key, target);
+  target = std::clamp(target, low, high);
 }
 
 /// A keyboard's custom keys, as the object stored under `key`.
@@ -22,9 +40,7 @@ void read_typing_keys(const nlohmann::json &j, const char *key,
     return;
   }
   const auto &stored = j[key];
-  if (stored.contains("places") && stored["places"].is_array()) {
-    stored["places"].get_to(keys.places);
-  }
+  read<decltype(keys.places)>(stored, "places", keys.places);
   read<int>(stored, "octave_down", keys.octave_down);
   read<int>(stored, "octave_up", keys.octave_up);
 }
@@ -57,12 +73,13 @@ public:
 
         auto stream = vfs_.open_read(path_);
         if (!stream) {
-          std::cerr << "Failed to open preferences file for reading"
-                    << std::endl;
-          return false;
+          throw std::runtime_error("the file cannot be opened");
         }
 
         (*stream) >> j;
+        if (!j.is_object()) {
+          throw std::runtime_error("not a JSON object");
+        }
       }
 
       const bool has_workspace_folders =
@@ -100,10 +117,9 @@ public:
       read<std::string>(j, "last_seen_version", data.last_seen_version);
       read<bool>(j, "show_builtin_presets", data.show_builtin_presets);
 
-      if (j.contains("theme")) {
-        data.theme = ui::styles::theme_id_from_storage_key(
-            j["theme"].get<std::string>(), data.theme);
-      }
+      std::string theme;
+      read<std::string>(j, "theme", theme);
+      data.theme = ui::styles::theme_id_from_storage_key(theme, data.theme);
 
       if (j.contains("ui")) {
         const auto &ui = j["ui"];
@@ -119,14 +135,9 @@ public:
         }
         read<bool>(ui, "show_quick_edit", data.ui_preferences.show_quick_edit);
         read<bool>(ui, "show_mml", data.ui_preferences.show_mml);
-        if (ui.contains("ym2612_chip_type")) {
-          data.ui_preferences.ym2612_chip_type =
-              std::clamp(ui["ym2612_chip_type"].get<int>(), 0, 1);
-        }
-        if (ui.contains("ym2612_core")) {
-          data.ui_preferences.ym2612_core =
-              std::clamp(ui["ym2612_core"].get<int>(), 0, 1);
-        }
+        read_clamped(ui, "ym2612_chip_type", 0, 1,
+                     data.ui_preferences.ym2612_chip_type);
+        read_clamped(ui, "ym2612_core", 0, 1, data.ui_preferences.ym2612_core);
         read<int>(ui, "audio_buffer_frames",
                   data.ui_preferences.audio_buffer_frames);
         read<float>(ui, "ui_scale", data.ui_preferences.ui_scale);
@@ -135,10 +146,8 @@ public:
         read<bool>(ui, "use_velocity", data.ui_preferences.use_velocity);
         read<bool>(ui, "use_pitch_bend", data.ui_preferences.use_pitch_bend);
         read<bool>(ui, "use_mod_wheel", data.ui_preferences.use_mod_wheel);
-        if (ui.contains("velocity_sensitivity_depth")) {
-          data.ui_preferences.velocity_sensitivity_depth =
-              std::clamp(ui["velocity_sensitivity_depth"].get<int>(), 0, 100);
-        }
+        read_clamped(ui, "velocity_sensitivity_depth", 0, 100,
+                     data.ui_preferences.velocity_sensitivity_depth);
         read<bool>(ui, "steal_oldest_note_when_full",
                    data.ui_preferences.steal_oldest_note_when_full);
         read<bool>(ui, "multi_operator_edit_absolute",
@@ -172,7 +181,8 @@ public:
         if (ui.contains("custom_typing_layout_keys") &&
             ui["custom_typing_layout_keys"].is_array()) {
           ui::LegacyTypingKeys legacy;
-          ui["custom_typing_layout_keys"].get_to(legacy.layout);
+          read<decltype(legacy.layout)>(ui, "custom_typing_layout_keys",
+                                        legacy.layout);
           // The built-in layout was once kept with a key for none at its end.
           if (!legacy.layout.empty() &&
               legacy.layout.back() == ui::typing_key_none &&
@@ -190,6 +200,7 @@ public:
       return true;
     } catch (const std::exception &e) {
       std::cerr << "Error loading preferences: " << e.what() << std::endl;
+      set_aside();
       return false;
     }
   }
@@ -263,14 +274,19 @@ public:
       if (platform::host::keeps_settings()) {
         platform::host::write_settings(j.dump(2));
       } else {
-        auto stream =
-            vfs_.open_write(path_, std::ios::binary | std::ios::trunc);
-        if (!stream) {
-          std::cerr << "Failed to open preferences file for writing"
-                    << std::endl;
+        // The file a symbolic link leads to is replaced, not the link.
+        std::error_code ec;
+        const auto file = std::filesystem::weakly_canonical(path_, ec);
+        const auto text = j.dump(2);
+        const bool written = megatoy::files::write_through_temporary(
+            ec ? path_ : file, [&](const std::filesystem::path &temporary) {
+              auto stream = vfs_.open_write(temporary, std::ios::trunc);
+              return stream && (*stream << text << std::flush);
+            });
+        if (!written) {
+          std::cerr << "Failed to write the preferences file" << std::endl;
           return false;
         }
-        (*stream) << j.dump(2);
       }
       return true;
     } catch (const std::exception &e) {
@@ -280,6 +296,17 @@ public:
   }
 
 private:
+  /// Moves a file that cannot be read out of the way of the next save.
+  void set_aside() {
+    if (platform::host::keeps_settings()) {
+      return;
+    }
+    auto kept = path_;
+    kept += ".broken";
+    std::error_code ec;
+    megatoy::files::replace(path_, kept, ec);
+  }
+
   std::filesystem::path path_;
   platform::StdFileSystem &vfs_;
 };
