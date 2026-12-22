@@ -1,8 +1,8 @@
 #include "ui_document_flows.hpp"
 
+#include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "gui/components/patch_editor.hpp"
-#include "gui/save_export_actions.hpp"
 #include "gui/window_title.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_config.hpp"
@@ -62,7 +62,7 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId id) {
     ctx.state.save_as_state.requested = true;
     return;
   }
-  trigger_save(session);
+  app::save_in_place(session);
   const auto *document = session.find_document(id);
   if (document != nullptr && !document->is_modified()) {
     close_document_now(ctx, id);
@@ -77,7 +77,7 @@ void save_and_exit(AppContext &ctx, patches::DocumentId id) {
     return;
   }
   patch_actions::activate_document(ctx, id);
-  trigger_save(session);
+  app::save_in_place(session);
   if (session.modified_document_count() == 0) {
     ctx.state.exit_requested = true;
   }

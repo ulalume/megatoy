@@ -2,6 +2,7 @@
 
 #include "about_dialog.hpp"
 #include "app/file_prompts.hpp"
+#include "app/save_actions.hpp"
 #include "changelog_dialog.hpp"
 #include "gui/components/folded_tab_button.hpp"
 #include "gui/components/footer_bar.hpp"
@@ -9,7 +10,7 @@
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/image/picture.hpp"
 #include "gui/native_menu.hpp"
-#include "gui/save_export_actions.hpp"
+#include "gui/save_export_popups.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 #include "patches/save_controls.hpp"
@@ -51,10 +52,10 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
   // shortcuts offer the same two at the pointer, so neither row shows one.
   if (is_user_patch &&
       menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
-    trigger_save(session);
+    app::save_in_place(session);
   }
   if (const auto extension = download_format_menu(session)) {
-    download_current_patch(session, *extension);
+    app::download_current_patch(session, *extension);
   }
   if (menu.item("Save to Browser Storage...")) {
     context.save_as.to_storage_requested = true;
@@ -62,7 +63,7 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
 #else
   if (menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
     if (is_user_patch) {
-      trigger_save(session);
+      app::save_in_place(session);
     } else {
       context.save_as.requested = true;
     }
@@ -387,7 +388,7 @@ void handle_menu_shortcuts(MainMenuContext &context) {
     const bool primary_modifier = (io.KeyCtrl || io.KeySuper) && !io.KeyShift;
     if (primary_modifier && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
       if (controls.saves_in_place) {
-        trigger_save(session);
+        app::save_in_place(session);
       } else {
         context.save_as.requested = true;
       }

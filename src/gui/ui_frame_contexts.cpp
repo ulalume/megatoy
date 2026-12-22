@@ -2,9 +2,9 @@
 
 #include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
+#include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "gui/save_export_actions.hpp"
 #include "gui/ui_context.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "patch_actions.hpp"
@@ -179,14 +179,14 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
         download_patch_entry(ctx, entry, extension);
       },
       [&ctx](const std::string &extension) {
-        download_current_patch(ctx.services.patch_session, extension);
+        app::download_current_patch(ctx.services.patch_session, extension);
       },
 #else
       {},
       {},
       {},
 #endif
-      [&ctx]() { trigger_save(ctx.services.patch_session); },
+      [&ctx]() { app::save_in_place(ctx.services.patch_session); },
       [&ctx]() { ctx.state.save_as_state.requested = true; },
 #if defined(MEGATOY_PLATFORM_WEB)
       [&ctx]() { ctx.state.save_as_state.to_storage_requested = true; },

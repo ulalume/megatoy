@@ -1,7 +1,8 @@
 #include "patch_editor.hpp"
+#include "app/save_actions.hpp"
 #include "audio/audio_manager.hpp"
-#include "gui/layouts.hpp"
 #include "gui/app_window.hpp"
+#include "gui/layouts.hpp"
 
 #include "common.hpp"
 #include "gui/areas.hpp"
@@ -13,7 +14,7 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/components/preview/algorithm_preview.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
-#include "gui/save_export_actions.hpp"
+#include "gui/save_export_popups.hpp"
 #include "gui/scroll_reveal.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/tab_bar_lines.hpp"
@@ -200,7 +201,7 @@ void render_save_buttons(PatchEditorContext &context,
   if (ImGui::Button(save_label)) {
     context.activate(document.id());
     if (controls.saves_in_place) {
-      trigger_save(patch_session);
+      app::save_in_place(patch_session);
     } else {
       save_as.requested = true;
       context.save_as_menu.clicked = menu_anchor_below_last_item();

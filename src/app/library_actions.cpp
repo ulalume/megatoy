@@ -2,11 +2,11 @@
 
 #include "app/file_prompts.hpp"
 #include "app/library_undo.hpp"
+#include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
 #include "gui/components/common.hpp"
 #include "gui/patch_save_dialog.hpp"
-#include "gui/save_export_actions.hpp"
 #include "patch_actions.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_entry_actions.hpp"
@@ -638,8 +638,8 @@ writable_entry_folder(AppContext &ctx, const patches::PatchEntry &entry) {
 
 static void announce_saved_patch(AppContext &ctx,
                                  const std::filesystem::path &path) {
-  megatoy::status::success("Saved " +
-                           saved_path_label(ctx.services.patch_session, path));
+  megatoy::status::success(
+      "Saved " + app::saved_path_label(ctx.services.patch_session, path));
 }
 
 /// Open a copy just written, kept open. `patch` is what was written, for a
@@ -665,7 +665,7 @@ void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
     megatoy::status::error("Could not read \"" + entry.name + "\".");
     return;
   }
-  download_patch_as(patch, extension, patches::entry_stem(entry));
+  app::download_patch_as(patch, extension, patches::entry_stem(entry));
 }
 #endif
 
