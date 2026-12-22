@@ -1,11 +1,12 @@
-#include "gui/envelope/envelope_curve.hpp"
 #include "support/test.hpp"
+#include "ym2612/envelope_curve.hpp"
 
 #include <cstdint>
 
 namespace {
 
-using namespace ui::envelope;
+using namespace ym2612;
+using ym2612_eg::graph::same_envelope;
 
 ym2612::OperatorSettings adsr(int ar, int dr, int sl, int sr, int rr, int ks) {
   ym2612::OperatorSettings op;
@@ -197,4 +198,3 @@ TEST_CASE("a voice at the reference note reuses the reference curve") {
 }
 
 } // namespace
-

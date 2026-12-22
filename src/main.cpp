@@ -2,7 +2,6 @@
 
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
-#include "gui/envelope/envelope_curve.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/input/history_shortcuts.hpp"
@@ -13,6 +12,7 @@
 #include "platform/frame_scheduler.hpp"
 #include "platform/host.hpp"
 #include "platform/run_loop.hpp"
+#include "ym2612/envelope_curve.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
@@ -150,7 +150,7 @@ void draw_frame(ui::UiContext &ctx) {
   ui::handle_history_shortcuts(ctx);
   // Before the frame, as the one that changes the note may be the last an
   // idle app draws.
-  ui::envelope::set_reference_midi_note(prefs.envelope_reference_midi_note);
+  ym2612::set_reference_midi_note(prefs.envelope_reference_midi_note);
   ui::render_all(ctx);
   ctx.gui.end_frame();
 }

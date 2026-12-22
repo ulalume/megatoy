@@ -1,11 +1,10 @@
-#include "gui/envelope/envelope_curve.hpp"
+#include "ym2612/envelope_curve.hpp"
 
 #include <algorithm>
 
-namespace ui::envelope {
+namespace ym2612 {
 namespace {
 
-/// The reference note, and the only mutable state in this file.
 int g_reference_midi_note = kDefaultReferenceMidiNote;
 
 } // namespace
@@ -21,16 +20,14 @@ ym2612_eg::NotePitch reference_pitch() {
   return ym2612_eg::NotePitch::from_midi(g_reference_midi_note);
 }
 
-uint8_t packed_ssg(const ym2612::OperatorSettings &op) {
-  // Byte for byte what ym2612::Operator::write_settings() puts in $90-$9F: the
-  // shape bits are kept even while the enable bit is clear, where they are
-  // inert on hardware and in the simulator alike.
+uint8_t packed_ssg(const OperatorSettings &op) {
+  // As Operator::write_settings() writes $90-$9F: the shape bits stay while the
+  // enable bit is clear, where they do nothing.
   return static_cast<uint8_t>((op.ssg_enable ? 0x08 : 0x00) |
                               (op.ssg_type_envelope_control & 0x07));
 }
 
-ym2612_eg::OperatorParams
-to_operator_params(const ym2612::OperatorSettings &op) {
+ym2612_eg::OperatorParams to_operator_params(const OperatorSettings &op) {
   ym2612_eg::OperatorParams params;
   params.ar = static_cast<uint8_t>(op.attack_rate & 0x1F);
   params.dr = static_cast<uint8_t>(op.decay_rate & 0x1F);
@@ -43,15 +40,15 @@ to_operator_params(const ym2612::OperatorSettings &op) {
   return params;
 }
 
-EnvelopeCurve build_envelope_curve(const ym2612::OperatorSettings &op) {
+EnvelopeCurve build_envelope_curve(const OperatorSettings &op) {
   return build_envelope_curve(op, reference_pitch());
 }
 
-EnvelopeCurve build_envelope_curve(const ym2612::OperatorSettings &op,
+EnvelopeCurve build_envelope_curve(const OperatorSettings &op,
                                    ym2612_eg::NotePitch pitch,
                                    double min_span_ms) {
   return ym2612_eg::graph::build_envelope_curve(to_operator_params(op), pitch,
                                                 min_span_ms);
 }
 
-} // namespace ui::envelope
+} // namespace ym2612

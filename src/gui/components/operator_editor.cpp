@@ -10,6 +10,7 @@
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
 #include "patch_editor.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
@@ -437,9 +438,9 @@ HandleTouch operator_handle(OperatorWidget &widget,
                                     mouse.y - drag.grab_mouse.y};
     const ui::envelope::HandleEdit edit = ui::envelope::drag_handle(
         drag.grab,
-        ui::envelope::to_operator_params(
+        ym2612::to_operator_params(
             ym2612::operator_at(widget.instrument, widget.slot)),
-        ui::envelope::reference_pitch(), moved);
+        ym2612::reference_pitch(), moved);
     // In the order they were answered in: a knee's level settles before the
     // rate that is measured to it.
     for (int i = 0; i < edit.count; ++i) {

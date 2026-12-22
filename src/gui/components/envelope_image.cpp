@@ -1,11 +1,11 @@
 #include "envelope_image.hpp"
 
 #include "common.hpp"
-#include "gui/envelope/envelope_curve.hpp"
 #include "gui/envelope/envelope_handles.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 
 #include <array>
@@ -26,7 +26,7 @@
  * released) as a line, the release from full volume at x = 0 as a translucent
  * filled area, and each sounding voice as a faint curve plus a thin vertical
  * cursor at where it has got to. The shapes, the milliseconds across and the
- * attenuation down all come from ym2612_eg by way of gui/envelope; this file
+ * attenuation down all come from ym2612_eg; this file
  * only turns them into pixels. Where the drag handles go is decided there
  * too: all that happens here is that they are drawn.
  */
@@ -34,15 +34,14 @@
 namespace ui {
 namespace {
 
-using ui::envelope::EnvelopeCurve;
-using ui::envelope::EnvelopeCurveCache;
 using ui::envelope::kFullScale;
 using ui::envelope::PlotArea;
 using ui::envelope::to_imvec;
 using ui::envelope::to_point;
-using ui::envelope::TraceVertex;
-using ui::envelope::VoiceCurveCache;
-
+using ym2612::EnvelopeCurve;
+using ym2612::EnvelopeCurveCache;
+using ym2612::VoiceCurveCache;
+using ym2612_eg::graph::TraceVertex;
 
 /// How a sounding voice is drawn: the ghost curve well below the reference
 /// curve's weight, the cursor well above it, each older voice in a chord
@@ -218,7 +217,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
   // The width being drawn, not the one being animated towards: the lines have
   // to cover what is actually on screen.
   const double drawn_ms = std::max(plot.span_ms, 1.0);
-  const double step = ui::envelope::grid_step_ms(drawn_ms);
+  const double step = ym2612_eg::graph::grid_step_ms(drawn_ms);
   const int lines = static_cast<int>(drawn_ms / step + 1e-6);
 
   char widest[16];
@@ -299,8 +298,8 @@ void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.release,
-                                 curve.release_tail_slope, plot.span_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
+                                     curve.release_tail_slope, plot.span_ms);
   to_pixels(path, plot);
   const ImDrawListFlags saved_flags = draw_list->Flags;
   draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
@@ -326,16 +325,16 @@ void draw_held_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.held,
-                                 curve.held_tail_slope, plot.span_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
+                                     curve.held_tail_slope, plot.span_ms);
   to_pixels(path, plot);
   const float thickness = ui::scale::px(1.0f);
   // One polyline per stretch of one colour, three at most however many
   // thousand vertices an SSG trace carries.
-  const ui::envelope::PhaseRuns runs =
-      ui::envelope::held_phase_runs(curve, path.vertices);
+  const ym2612_eg::graph::PhaseRuns runs =
+      ym2612_eg::graph::held_phase_runs(curve, path.vertices);
   for (int i = 0; i < runs.count; ++i) {
-    const ui::envelope::PhaseRun &run = runs.items[static_cast<size_t>(i)];
+    const ym2612_eg::graph::PhaseRun &run = runs.items[static_cast<size_t>(i)];
     draw_list->AddPolyline(&path.pixels[run.first],
                            static_cast<int>(run.count),
                            phase_color(colors, run.phase), ImDrawFlags_None,
@@ -375,9 +374,9 @@ void draw_voice_curve(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.held,
-                                 curve.held_tail_slope, plot.span_ms, 0.0,
-                                 to_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
+                                     curve.held_tail_slope, plot.span_ms, 0.0,
+                                     to_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -392,9 +391,9 @@ void draw_voice_release_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
   }
   TracePath &path = trace_scratch();
   // The release keeps its shape and is slid along to where the key came up.
-  ui::envelope::build_trace_path(path.vertices, curve.release,
-                                 curve.release_tail_slope, plot.span_ms,
-                                 from_ms, to_ms, origin_ms - from_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
+                                     curve.release_tail_slope, plot.span_ms,
+                                     from_ms, to_ms, origin_ms - from_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -457,7 +456,7 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
     item.since_key_on_ms = elapsed_ms(voice.key_on_sample);
     item.since_key_off_ms =
         voice.held ? -1.0 : elapsed_ms(voice.key_off_sample);
-    if (ui::envelope::voice_expired(item.since_key_off_ms)) {
+    if (ym2612_eg::graph::voice_expired(item.since_key_off_ms)) {
       continue;
     }
     item.recency = recency;
@@ -576,7 +575,7 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   // The note the axis is drawn at, in the plot's bottom right corner.
   const std::string note_name =
       ym2612::Note::from_midi_note(
-          static_cast<uint8_t>(ui::envelope::reference_midi_note()))
+          static_cast<uint8_t>(ym2612::reference_midi_note()))
           .name();
   const ImVec2 note_size = ImGui::CalcTextSize(note_name.c_str());
   draw_list->AddText(ImVec2(plot.max.x - note_size.x - ui::scale::px(2.0f),
@@ -593,7 +592,7 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   // curve build is offered in.
   struct DrawnVoice {
     const EnvelopeCurve *curve;
-    ui::envelope::VoiceCursor cursor;
+    ym2612_eg::graph::VoiceCursor cursor;
     bool cursor_on_axis;
     float alpha;
   };
@@ -619,11 +618,12 @@ ui::envelope::EnvelopeHandles render_envelope_image(
     if (voice_curve == nullptr) {
       continue; // its curve is being built next frame
     }
-    const ui::envelope::VoiceCursor cursor =
-        ui::envelope::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
-                                       voice.since_key_off_ms, plot.span_ms);
-    const ui::envelope::VoiceVisibility shown =
-        ui::envelope::voice_visibility(cursor, plot.span_ms);
+    const ym2612_eg::graph::VoiceCursor cursor =
+        ym2612_eg::graph::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
+                                           voice.since_key_off_ms,
+                                           plot.span_ms);
+    const ym2612_eg::graph::VoiceVisibility shown =
+        ym2612_eg::graph::voice_visibility(cursor, plot.span_ms);
     if (shown.finished) {
       // The silence a released voice sits in only ever gets older, so nothing
       // can bring it back.

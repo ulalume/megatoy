@@ -1,19 +1,19 @@
 #include "preferences.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
-#include "gui/layouts.hpp"
-#include "gui/window_title.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "gui/envelope/envelope_curve.hpp"
 #include "gui/input/key_name_utils.hpp"
 #include "gui/input/keyboard_typing.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
+#include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/styles/theme.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/window_title.hpp"
 #include "platform/platform_config.hpp"
 #include "side_list.hpp"
 #include "view_patch_drop.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 #include <algorithm>
 #include <array>
@@ -491,17 +491,16 @@ void render_editor_page(PreferencesContext &context) {
   ImGui::TextWrapped("Applies while several operators are selected.");
 
   section_title("Envelope");
-  int reference_note = std::clamp(ui_prefs.envelope_reference_midi_note,
-                                  ui::envelope::kMinReferenceMidiNote,
-                                  ui::envelope::kMaxReferenceMidiNote);
+  int reference_note =
+      std::clamp(ui_prefs.envelope_reference_midi_note,
+                 ym2612::kMinReferenceMidiNote, ym2612::kMaxReferenceMidiNote);
   // A slider over MIDI numbers showing the note it lands on, the same way the
   // keyboard's octave slider shows the range it covers.
   const std::string note_name =
       ym2612::Note::from_midi_note(static_cast<uint8_t>(reference_note)).name();
   if (ImGui::SliderInt("Reference note", &reference_note,
-                       ui::envelope::kMinReferenceMidiNote,
-                       ui::envelope::kMaxReferenceMidiNote,
-                       note_name.c_str())) {
+                       ym2612::kMinReferenceMidiNote,
+                       ym2612::kMaxReferenceMidiNote, note_name.c_str())) {
     ui_prefs.envelope_reference_midi_note = reference_note;
   }
   ImGui::TextWrapped(

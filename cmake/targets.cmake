@@ -121,6 +121,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/update/version.cpp
   src/ym2612/channel.cpp
   src/ym2612/device.cpp
+  src/ym2612/envelope_curve.cpp
   src/ym2612/operator.cpp
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
@@ -135,7 +136,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/confirmation_dialog.cpp
   src/gui/components/envelope_image.cpp
   src/gui/components/footer_bar.cpp
-  src/gui/envelope/envelope_curve.cpp
   src/gui/input/document_shortcuts.cpp
   src/gui/input/history_shortcuts.cpp
   src/gui/input/keyboard_typing.cpp
