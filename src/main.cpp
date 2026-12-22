@@ -26,6 +26,7 @@
 #else
 #include "platform/native/desktop_platform_services.hpp"
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #endif
 #include "runtime_context.hpp"
 #include <algorithm>

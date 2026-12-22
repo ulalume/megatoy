@@ -332,7 +332,6 @@ endif()
 
 set(MEGATOY_MAIN_SOURCES src/main.cpp)
 if(WIN32)
-  list(APPEND MEGATOY_MAIN_SOURCES src/platform/windows_entry.cpp)
   set(MEGATOY_ICON_RC "${CMAKE_BINARY_DIR}/megatoy_icon.rc")
   configure_file(
     "${CMAKE_SOURCE_DIR}/cmake/windows_icon.rc.in"
@@ -351,10 +350,6 @@ else()
 endif()
 
 target_link_libraries(megatoy PRIVATE megatoy_core)
-
-if(TARGET SDL3::SDL3main)
-  target_link_libraries(megatoy PRIVATE SDL3::SDL3main)
-endif()
 
 if(APPLE)
   set(MEGATOY_BUNDLE_ICON "${CMAKE_SOURCE_DIR}/dist/icon.icns")
