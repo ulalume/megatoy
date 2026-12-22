@@ -1,4 +1,7 @@
 #include "patch_tree_view.hpp"
+#include "app/document_actions.hpp"
+#include "app/library_actions.hpp"
+#include "app/services.hpp"
 #include "gui/components/centred_glyph.hpp"
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
@@ -10,7 +13,9 @@
 #include "patches/instrument_icons.hpp"
 
 #include "common.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
+#include "patch_selector.hpp"
 #include "patch_selector_shared.hpp"
 #include "patches/patch_tree_flatten.hpp"
 #include "patches/patch_tree_navigation.hpp"
@@ -20,11 +25,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ui::selector_detail {
@@ -148,21 +155,19 @@ enum class DropAction { None, Move, Copy };
  * Moves stay inside one workspace folder, so into another it is copied too,
  * but back into its own folder it is only with Option/Alt.
  */
-DropAction drop_action(const PatchSelectorContext &context,
-                       const patches::PatchEntry &source,
+DropAction drop_action(const AppContext &ctx, const patches::PatchEntry &source,
                        const patches::PatchEntry &folder) {
-  const bool movable = context.move_patch && entry_can_rename(context, source);
-  if (movable && !ImGui::GetIO().KeyAlt) {
-    if (context.session.can_move_patch(source, folder)) {
+  const auto &session = ctx.services.patch_session;
+  if (entry_can_rename(ctx, source) && !ImGui::GetIO().KeyAlt) {
+    if (session.can_move_patch(source, folder)) {
       return DropAction::Move;
     }
     if (source.full_path.parent_path() == folder.full_path) {
       return DropAction::None;
     }
   }
-  return context.copy_patch && context.repository.can_copy_patch(source, folder)
-             ? DropAction::Copy
-             : DropAction::None;
+  return session.repository().can_copy_patch(source, folder) ? DropAction::Copy
+                                                             : DropAction::None;
 }
 
 /// Lets the last drawn item be dragged onto a folder, which moves or copies
@@ -186,15 +191,15 @@ void entry_drag_source(const patches::PatchEntry &entry, int depth) {
  * by its row, which is not drawn while out of view, and ImGui would show
  * "..." in its place.
  */
-void draw_drag_tooltip(const PatchSelectorContext &context, DropAction held) {
+void draw_drag_tooltip(const AppContext &ctx, DropAction held) {
   const ImGuiPayload *payload = ImGui::GetDragDropPayload();
   if (payload == nullptr || !payload->IsDataType(kPatchEntryPayload)) {
     return;
   }
   const std::string relative_path(static_cast<const char *>(payload->Data),
                                   static_cast<std::size_t>(payload->DataSize));
-  const auto *entry =
-      find_by_relative_path(context.repository.tree(), relative_path);
+  const auto *entry = find_by_relative_path(
+      ctx.services.patch_session.repository().tree(), relative_path);
   if (entry == nullptr) {
     return;
   }
@@ -207,7 +212,7 @@ void draw_drag_tooltip(const PatchSelectorContext &context, DropAction held) {
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
   }
   ImGui::TextUnformatted(entry->name.c_str());
-  if (context.move_patch && entry_can_rename(context, *entry)) {
+  if (entry_can_rename(ctx, *entry)) {
     ImGui::TextDisabled(ImGui::GetIO().ConfigMacOSXBehaviors ? "Option to copy"
                                                              : "Alt to copy");
   }
@@ -217,8 +222,7 @@ void draw_drag_tooltip(const PatchSelectorContext &context, DropAction held) {
 
 /// F2 renames and Delete or Backspace deletes the focused row, wherever its
 /// context menu would offer the same.
-void handle_row_keys(PatchSelectorContext &context,
-                     const patches::PatchEntry &entry) {
+void handle_row_keys(AppContext &ctx, const patches::PatchEntry &entry) {
   if (!ImGui::IsItemFocused() || ImGui::GetIO().WantTextInput ||
       !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) ||
       ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId |
@@ -226,13 +230,13 @@ void handle_row_keys(PatchSelectorContext &context,
     return;
   }
   if (ImGui::IsKeyPressed(ImGuiKey_F2, false)) {
-    if (entry_can_rename(context, entry)) {
-      context.rename_patch(entry);
+    if (entry_can_rename(ctx, entry)) {
+      app::request_patch_rename(ctx, entry);
     }
   } else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
              ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
-    if (context.repository.can_delete_patch(entry)) {
-      context.delete_patch(entry);
+    if (ctx.services.patch_session.repository().can_delete_patch(entry)) {
+      app::request_patch_deletion(ctx, entry);
     }
   }
 }
@@ -404,8 +408,8 @@ float row_indent(const patches::TreeRow &row) {
   return row.is_directory ? indent : indent + ImGui::GetStyle().FramePadding.x;
 }
 
-void render_directory_row(PatchSelectorContext &context,
-                          const patches::TreeRow &row, PatchTreeCache &cache) {
+void render_directory_row(UiContext &ctx, const patches::TreeRow &row,
+                          PatchTreeCache &cache) {
   const auto &item = *row.entry;
 
   ImGui::PushID(item.relative_path.c_str());
@@ -484,35 +488,34 @@ void render_directory_row(PatchSelectorContext &context,
     ImGui::SetTooltip("%s", item.full_path.string().c_str());
   }
   ImGui::PopStyleVar(2);
-  entry_context_menu(context, item,
-                     row.depth == 0 &&
-                         item.relative_path != kBuiltinPresetRoot);
+  entry_context_menu(
+      ctx, item, row.depth == 0 && item.relative_path != kBuiltinPresetRoot);
   entry_drag_source(item, row.depth);
-  handle_row_keys(context, item);
+  handle_row_keys(ctx, item);
   if (open != row.is_open) {
     cache.set_open(item.relative_path, open);
   }
   ImGui::PopID();
 }
 
-void render_patch_row(PatchSelectorContext &context,
-                      const patches::TreeRow &row) {
+void render_patch_row(UiContext &ctx, const patches::TreeRow &row) {
   const auto &item = *row.entry;
 
   ImGui::PushID(item.relative_path.c_str());
 
   const bool is_current =
-      item.relative_path == context.session.current_patch_selection_path();
+      item.relative_path ==
+      ctx.services.patch_session.current_patch_selection_path();
 
   const bool clicked = patch_row_selectable(item, is_current);
-  entry_context_menu(context, item);
+  entry_context_menu(ctx, item);
   entry_drag_source(item, row.depth);
-  handle_row_keys(context, item);
+  handle_row_keys(ctx, item);
 
   // A click previews the patch, a double click keeps it open.
-  if (clicked && context.open_patch) {
-    context.open_patch(item,
-                       ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
+  if (clicked) {
+    app::open_entry(ctx, item,
+                    ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
   }
 
   ImGui::PopID();
@@ -551,26 +554,26 @@ void spring_open(PatchTreeCache &cache, const patches::TreeRow *held) {
 
 /// The entry at `relative_path` in the tree as it is when the drop runs,
 /// copied: the change it is passed to rebuilds the tree.
-std::optional<patches::PatchEntry> listed(const PatchSelectorContext &context,
-                                          const std::string &relative_path) {
-  const auto *entry =
-      find_by_relative_path(context.repository.tree(), relative_path);
+std::optional<patches::PatchEntry>
+listed(const patches::PatchRepository &repository,
+       const std::string &relative_path) {
+  const auto *entry = find_by_relative_path(repository.tree(), relative_path);
   return entry != nullptr ? std::optional(*entry) : std::nullopt;
 }
 
 /// What letting go of the tree's entry at `from` over the folder at `to`
 /// does, carried out once the tree is no longer being drawn.
-std::function<void()> entry_drop(PatchSelectorContext &context,
-                                 std::string from, std::string to,
-                                 DropAction action) {
-  return [&context, from = std::move(from), to = std::move(to), action]() {
-    const auto entry = listed(context, from);
-    const auto folder = listed(context, to);
+std::function<void()> entry_drop(AppContext &ctx, std::string from,
+                                 std::string to, DropAction action) {
+  return [&ctx, from = std::move(from), to = std::move(to), action]() {
+    const auto &repository = ctx.services.patch_session.repository();
+    const auto entry = listed(repository, from);
+    const auto folder = listed(repository, to);
     if (!entry || !folder) {
       return;
     }
     if (action == DropAction::Copy) {
-      context.copy_patch(*entry, *folder);
+      app::request_patch_copy(ctx, *entry, *folder);
       return;
     }
     if (entry->is_directory) {
@@ -578,7 +581,17 @@ std::function<void()> entry_drop(PatchSelectorContext &context,
                             folder->relative_path + "/" +
                                 entry->full_path.filename().string());
     }
-    context.move_patch(*entry, *folder);
+    app::request_patch_move(ctx, *entry, *folder);
+  };
+}
+
+/// The same for the files let go of over the folder at `to`.
+std::function<void()> files_drop(AppContext &ctx, std::string to) {
+  return [&ctx, files = os_file_drop::take(), to = std::move(to)]() {
+    if (const auto folder =
+            listed(ctx.services.patch_session.repository(), to)) {
+      app::request_files_copy(ctx, files, *folder);
+    }
   };
 }
 
@@ -588,7 +601,7 @@ std::function<void()> entry_drop(PatchSelectorContext &context,
  * from outside, copied. What letting go would do while it is held over the
  * row; nothing otherwise, and for the rows the pointer is not over.
  */
-DropAction row_drop_target(PatchSelectorContext &context,
+DropAction row_drop_target(UiContext &ctx,
                            const std::vector<patches::TreeRow> &rows,
                            std::size_t index, std::size_t folder_index,
                            const ImRect &rect) {
@@ -604,20 +617,21 @@ DropAction row_drop_target(PatchSelectorContext &context,
           rect, ImGui::GetID(rows[index].entry->relative_path.c_str()))) {
     return DropAction::None;
   }
+  const auto &repository = ctx.services.patch_session.repository();
   const auto &folder = *rows[folder_index].entry;
   const patches::PatchEntry *source = nullptr;
   DropAction action = DropAction::None;
   if (files) {
-    if (context.copy_files_in && context.repository.takes_copies(folder)) {
+    if (repository.takes_copies(folder)) {
       action = DropAction::Copy;
     }
   } else {
     source = find_by_relative_path(
-        context.repository.tree(),
+        repository.tree(),
         std::string(static_cast<const char *>(pending->Data),
                     static_cast<std::size_t>(pending->DataSize)));
     if (source != nullptr) {
-      action = drop_action(context, *source, folder);
+      action = drop_action(ctx, *source, folder);
     }
   }
   DropAction held = DropAction::None;
@@ -630,16 +644,10 @@ DropAction row_drop_target(PatchSelectorContext &context,
         held = action;
       }
       if (payload->IsDelivery()) {
-        context.pending_drop =
-            files
-                ? std::function<void()>([&context, files = os_file_drop::take(),
-                                         to = folder.relative_path]() {
-                    if (const auto into = listed(context, to)) {
-                      context.copy_files_in(files, *into);
-                    }
-                  })
-                : entry_drop(context, source->relative_path,
-                             folder.relative_path, action);
+        ctx.view.library.after_tree =
+            files ? files_drop(ctx, folder.relative_path)
+                  : entry_drop(ctx, source->relative_path, folder.relative_path,
+                               action);
       }
     }
   }
@@ -696,17 +704,16 @@ void follow_tree_directory(const std::string &from, const std::string &to) {
   tree_cache().follow(from, to);
 }
 
-bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
-                       PatchSelectorContext &context,
-                       const std::string &query_lower,
+bool render_patch_tree(UiContext &ctx, const std::string &query_lower,
                        patches::StarFilter shown_stars) {
   PatchTreeCache &cache = tree_cache();
-  const auto &selection = context.session.current_patch_selection_path();
-  const bool reveal =
-      cache.reveal(tree, selection, context.repository.revision(),
-                   !query_lower.empty() || shown_stars.active());
-  const auto &rows =
-      cache.get(tree, context.repository.revision(), query_lower, shown_stars);
+  const auto &session = ctx.services.patch_session;
+  const auto &tree = session.repository().tree();
+  const auto revision = session.repository().revision();
+  const auto &selection = session.current_patch_selection_path();
+  const bool reveal = cache.reveal(
+      tree, selection, revision, !query_lower.empty() || shown_stars.active());
+  const auto &rows = cache.get(tree, revision, query_lower, shown_stars);
   if (rows.empty()) {
     return false;
   }
@@ -739,7 +746,6 @@ bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
   const ImRect clip = ImGui::GetCurrentWindow()->ClipRect;
   // The tallest a row stands, to find the first one in view.
   const float height = ui::patch_row_height();
-  const bool can_drop = context.move_patch || context.copy_patch;
   std::optional<std::size_t> hover;
   DropAction held_drop = DropAction::None;
   const auto first = static_cast<std::size_t>(
@@ -756,17 +762,17 @@ bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
       ImGui::Indent(offset);
     }
     if (row.is_directory) {
-      render_directory_row(context, row, cache);
+      render_directory_row(ctx, row, cache);
     } else {
-      render_patch_row(context, row);
+      render_patch_row(ctx, row);
     }
     if (offset > 0.0f) {
       ImGui::Unindent(offset);
     }
     const std::size_t folder_index = patches::drop_folder_index(rows, index);
-    if (can_drop && folder_index != std::string::npos) {
+    if (folder_index != std::string::npos) {
       const DropAction action =
-          row_drop_target(context, rows, index, folder_index,
+          row_drop_target(ctx, rows, index, folder_index,
                           ImRect(left, top, right, top + row_height_of(row)));
       if (action != DropAction::None) {
         hover = folder_index;
@@ -786,7 +792,7 @@ bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
         ImVec2(right, origin.y + tops[last] + row_height_of(rows[last])));
   }
   spring_open(cache, hover ? &rows[*hover] : nullptr);
-  draw_drag_tooltip(context, held_drop);
+  draw_drag_tooltip(ctx, held_drop);
 
   return true;
 }

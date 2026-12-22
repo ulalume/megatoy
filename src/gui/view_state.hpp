@@ -5,6 +5,7 @@
 #include "gui/components/patch_lab_window.hpp"
 #include "patches/patch_document.hpp"
 #include "ym2612/patch.hpp"
+#include <functional>
 #include <imgui.h>
 #include <map>
 #include <optional>
@@ -82,6 +83,15 @@ struct SaveAsMenuPlace {
   std::optional<ImVec2> anchor;
 };
 
+/// What the library keeps while it is drawn, and between frames.
+struct LibraryState {
+  /// What was asked for in the tree, done once the tree is no longer being
+  /// drawn: it may rebuild the tree. Refers to entries by path only.
+  std::function<void()> after_tree;
+  /// The entry whose icon is being picked, by path.
+  std::string icon_picker_entry;
+};
+
 /// What only the drawing keeps from one frame to the next.
 struct ViewState {
   std::map<patches::DocumentId, DocumentUi> documents;
@@ -89,6 +99,7 @@ struct ViewState {
   /// documents' windows open there.
   unsigned int editor_dock_id = 0;
   SaveAsMenuPlace save_as_menu;
+  LibraryState library;
   MidiKeyboardState midi_keyboard;
   PatchLabState patch_lab;
 

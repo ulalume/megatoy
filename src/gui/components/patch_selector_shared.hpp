@@ -4,29 +4,26 @@
 // public UI surface -- include only from the patch_selector / patch_*_view
 // sources.
 
-#include "patch_selector.hpp"
 #include "patches/patch_filter.hpp"
+#include "patches/patch_repository.hpp"
 
-#include <array>
-#include <imgui.h>
-#include <optional>
-#include <string>
-#include <string_view>
+struct AppContext;
+
+namespace ui {
+struct UiContext;
+}
 
 namespace ui::selector_detail {
 
 /// Whether the entry can be renamed, or moved to another folder.
-bool entry_can_rename(const PatchSelectorContext &context,
-                      const patches::PatchEntry &entry);
+bool entry_can_rename(const AppContext &ctx, const patches::PatchEntry &entry);
 
 /// Right-click menu for the last drawn item.
-void entry_context_menu(PatchSelectorContext &context,
-                        const patches::PatchEntry &entry,
+void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
                         bool allow_remove_folder = false);
 
-/// The icon picker, a popup opened at the pointer for the context's
-/// pending_icon_picker.
-void render_icon_picker(PatchSelectorContext &context);
+/// The icon picker, a popup opened at the pointer by an entry's menu.
+void render_icon_picker(UiContext &ctx);
 
 /// The search button, a header button that opens the search row below the
 /// library's header, held while the row holds a search; Ctrl/Cmd+F opens

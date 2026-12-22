@@ -2,11 +2,13 @@
 
 // The library's folder-hierarchy view. Internal to the selector.
 
-#include "patch_selector.hpp"
 #include "patches/patch_filter.hpp"
 
 #include <string>
-#include <vector>
+
+namespace ui {
+struct UiContext;
+}
 
 namespace ui::selector_detail {
 
@@ -19,9 +21,7 @@ inline constexpr float kHeadingGap = 2.0f;
  * Returns true if anything was drawn, so the caller can show an empty-result
  * notice.
  */
-bool render_patch_tree(const std::vector<patches::PatchEntry> &tree,
-                       PatchSelectorContext &context,
-                       const std::string &query_lower,
+bool render_patch_tree(UiContext &ctx, const std::string &query_lower,
                        patches::StarFilter shown_stars);
 
 /// Expand a folder of the tree, by its relative path.

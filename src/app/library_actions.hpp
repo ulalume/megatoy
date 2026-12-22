@@ -34,6 +34,8 @@ void save_patch_duplicate(AppContext &ctx, const std::filesystem::path &folder,
 #if defined(MEGATOY_PLATFORM_WEB)
 /// Asks for files and copies them into My Patches as request_files_copy does.
 void request_files_import(AppContext &ctx);
+/// Hand a folder and what is in it to the browser as a download.
+void download_folder(const patches::PatchEntry &entry);
 void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
                           const std::string &extension);
 #endif

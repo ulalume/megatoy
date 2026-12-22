@@ -4,8 +4,9 @@
 
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/patch_tree_view.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
-#include "support/session_test_environment.hpp"
+#include "support/library_app.hpp"
 
 #include <functional>
 #include <imgui.h>
@@ -14,27 +15,25 @@
 
 namespace {
 
-using session_tests::LaunchedEnvironment;
-
-void frame(ui::PatchSelectorContext &context) {
+void frame(ui::UiContext &ctx) {
   ImGui::NewFrame();
-  ui::render_patch_selector("Library", context);
+  ui::render_patch_selector("Library", ctx);
   ImGui::EndFrame();
 }
 
 /// The pointer at `pos`, for long enough that what is under it is hovered.
-void point_at(ui::PatchSelectorContext &context, const ImVec2 &pos) {
+void point_at(ui::UiContext &ctx, const ImVec2 &pos) {
   ImGui::GetIO().AddMousePosEvent(pos.x, pos.y);
-  frame(context);
-  frame(context);
+  frame(ctx);
+  frame(ctx);
 }
 
-void click(ui::PatchSelectorContext &context, ImGuiMouseButton button) {
+void click(ui::UiContext &ctx, ImGuiMouseButton button) {
   ImGui::GetIO().AddMouseButtonEvent(button, true);
-  frame(context);
+  frame(ctx);
   ImGui::GetIO().AddMouseButtonEvent(button, false);
-  frame(context);
-  frame(context);
+  frame(ctx);
+  frame(ctx);
 }
 
 ImGuiWindow *window_named(const char *part) {
@@ -48,12 +47,12 @@ ImGuiWindow *window_named(const char *part) {
 }
 
 /// Moves the pointer down `window` until `found` says it is where wanted.
-bool scan_down(ui::PatchSelectorContext &context, const ImGuiWindow *window,
+bool scan_down(ui::UiContext &ctx, const ImGuiWindow *window,
                const std::function<bool()> &found) {
   const float x = window->Pos.x + window->Size.x * 0.5f;
   for (float y = window->Pos.y + 1.0f; y < window->Pos.y + window->Size.y;
        y += 3.0f) {
-    point_at(context, ImVec2(x, y));
+    point_at(ctx, ImVec2(x, y));
     if (found()) {
       return true;
     }
@@ -61,67 +60,109 @@ bool scan_down(ui::PatchSelectorContext &context, const ImGuiWindow *window,
   return false;
 }
 
+/// Points at the item of `window` that `above` others stand over.
+void point_below(ui::UiContext &ctx, const ImGuiWindow *window, int above) {
+  CHECK(window != nullptr);
+  ImGuiID last = 0;
+  CHECK(scan_down(ctx, window, [&]() {
+    const ImGuiID hovered = GImGui->HoveredId;
+    if (hovered != 0 && hovered != last) {
+      last = hovered;
+      --above;
+    }
+    return above < 0;
+  }));
+}
+
+/// Opens the menu of the tree's row `row` and points at `label` in it.
+void point_at_item(ui::UiContext &ctx, int row, const char *label) {
+  point_below(ctx, window_named("PresetTree"), row);
+  click(ctx, ImGuiMouseButton_Right);
+  CHECK(!GImGui->OpenPopupStack.empty());
+  ImGuiWindow *menu = GImGui->OpenPopupStack.back().Window;
+  CHECK(menu != nullptr);
+  const ImGuiID item = menu->GetID(label);
+  CHECK(scan_down(ctx, menu, [&]() { return GImGui->HoveredId == item; }));
+}
+
 TEST_CASE("duplicate runs once the tree is drawn") {
-  LaunchedEnvironment env;
-  const auto file = env.folder / "violin.dmp";
-  add_patch(file);
-  auto &repository = env.session.repository();
-  repository.refresh();
-  CHECK(!repository.tree().empty());
+  LibraryApp app;
+  app.add("patches/violin.dmp", 4);
 
   HeadlessImGui gui;
   ImGui::GetIO().ConfigInputTrickleEventQueue = false;
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-  PreferenceManager::UIPreferences prefs;
-  prefs.show_patch_selector = true;
-  ui::PatchSelectorContext context{repository, env.session, prefs};
+  app.state.prefs.show_patch_selector = true;
+  AppUi window(app);
+  auto &ctx = window.context;
 
-  int duplicated = 0;
-  context.duplicate_patch = [&](const patches::PatchEntry &entry) {
-    ++duplicated;
+  int asked = 0;
+  fake_desktop.on_save_dialog = [&asked] {
+    ++asked;
     // Neither the menu nor the tree is being drawn.
     CHECK((ImGui::GetCurrentWindow()->Flags &
            (ImGuiWindowFlags_Popup | ImGuiWindowFlags_ChildWindow)) == 0);
-    // The copy's write rebuilds the tree; the entry outlives it.
-    repository.refresh();
-    CHECK(entry.full_path == file);
-    CHECK(entry.name == "violin");
   };
+  fake_desktop.choose(app.folder / "viola.dmp");
 
   ui::selector_detail::open_tree_directory(
-      repository.tree().front().relative_path);
-  frame(context);
-  frame(context);
+      app.repository.tree().front().relative_path);
+  frame(ctx);
+  frame(ctx);
 
-  // The folder's heading is the first row under the pointer, the patch the
-  // next.
-  const ImGuiWindow *tree = window_named("PresetTree");
-  CHECK(tree != nullptr);
-  ImGuiID heading = 0;
-  CHECK(scan_down(context, tree, [&]() {
-    const ImGuiID hovered = GImGui->HoveredId;
-    if (hovered == 0) {
-      return false;
-    }
-    if (heading == 0) {
-      heading = hovered;
-    }
-    return hovered != heading;
-  }));
+  // The folder's heading is the first row, the patch the next.
+  point_at_item(ctx, 1, "Duplicate...");
+  CHECK(asked == 0);
 
-  click(context, ImGuiMouseButton_Right);
-  CHECK(!GImGui->OpenPopupStack.empty());
-  ImGuiWindow *menu = GImGui->OpenPopupStack.back().Window;
-  CHECK(menu != nullptr);
-  const ImGuiID item = menu->GetID("Duplicate...");
-  CHECK(scan_down(context, menu,
-                  [&]() { return GImGui->HoveredId == item; }));
-  CHECK(duplicated == 0);
+  click(ctx, ImGuiMouseButton_Left);
+  CHECK(asked == 1);
+  CHECK(fake_desktop.offered == app.folder / "violin copy.dmp");
+  CHECK(!ctx.view.library.after_tree);
+  // The copy's write rebuilt the tree.
+  app.expect(R"(
+patches/viola.dmp 4
+patches/violin.dmp 4
+active "viola" 4 patches/viola.dmp
+success: Saved patches/viola.dmp
+)");
+}
 
-  click(context, ImGuiMouseButton_Left);
-  CHECK(duplicated == 1);
-  CHECK(!context.pending_duplicate.has_value());
+TEST_CASE("the menu saves, picks an icon and removes a folder") {
+  LibraryApp app;
+  app.add("patches/violin.dmp", 4);
+  HeadlessImGui gui;
+  ImGui::GetIO().ConfigInputTrickleEventQueue = false;
+  ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+  app.state.prefs.show_patch_selector = true;
+  AppUi window(app);
+  auto &ctx = window.context;
+  app.open("patches/violin.dmp");
+  app.edit(5);
+  // Opening the patch opens the folder above it.
+  frame(ctx);
+  frame(ctx);
+
+  point_at_item(ctx, 1, app.session.save_label_for(true));
+  CHECK(app.session.is_modified());
+  click(ctx, ImGuiMouseButton_Left);
+  CHECK(!app.session.is_modified());
+
+  point_at_item(ctx, 1, "Icon...");
+  click(ctx, ImGuiMouseButton_Left);
+  CHECK(ctx.view.library.icon_picker_entry == "patches/violin.dmp");
+  CHECK(GImGui->OpenPopupStack.Size == 1);
+  // Past the filter and the row that takes the icon away.
+  point_below(ctx, GImGui->OpenPopupStack.back().Window, 2);
+  CHECK(!app.entry("patches/violin.dmp").metadata);
+  click(ctx, ImGuiMouseButton_Left);
+  CHECK(app.entry("patches/violin.dmp").metadata);
+  CHECK(GImGui->OpenPopupStack.empty());
+
+  point_at_item(ctx, 0, "Remove Folder");
+  CHECK(!app.repository.tree().empty());
+  click(ctx, ImGuiMouseButton_Left);
+  CHECK(app.repository.tree().empty());
+  CHECK(!ctx.view.library.after_tree);
 }
 
 } // namespace
-

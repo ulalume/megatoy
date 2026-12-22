@@ -2,25 +2,15 @@
 
 #include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
-#include "app/file_prompts.hpp"
 #include "app/library_actions.hpp"
-#include "app/save_actions.hpp"
 #include "app/services.hpp"
-#include "core/status.hpp"
-#include "gui/components/main_menu.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/ui_context.hpp"
 #include "midi/midi_backend.hpp"
-#include "platform/platform_config.hpp"
-#include "system/file_manager.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_workspace_download.hpp"
-#endif
 #include <filesystem>
 #include <functional>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace ui::renderer_detail {
 
@@ -65,87 +55,6 @@ PatchLabContext make_patch_lab_context(UiContext &ctx) {
                  AppState::DropState::ApplyPatch apply) {
             app::handle_drop_into(ctx, path, std::move(apply));
           }};
-}
-
-PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
-  auto &state = ctx.state;
-  return {
-      ctx.services.patch_session.repository(), ctx.services.patch_session,
-      state.prefs,
-      [&ctx](const patches::PatchEntry &entry, bool pinned) {
-        app::open_entry(ctx, entry, pinned);
-      },
-      // No file manager exists in a browser; the context menu keys off
-      // the callback's absence.
-      megatoy::platform::is_desktop()
-          ? megatoy::system::reveal_in_file_manager
-          : std::function<void(const std::filesystem::path &)>{},
-#if defined(MEGATOY_PLATFORM_WEB)
-      [](const patches::PatchEntry &entry) {
-        if (platform::web::download_workspace_path(entry.full_path)) {
-          megatoy::status::success("Download started.");
-        } else {
-          megatoy::status::error("Failed to prepare download.");
-        }
-      },
-      [&ctx](const patches::PatchEntry &entry, const std::string &extension) {
-        app::download_patch_entry(ctx, entry, extension);
-      },
-      [&ctx](const std::string &extension) {
-        app::download_current_patch(ctx.services.patch_session, extension);
-      },
-#else
-      {},
-      {},
-      {},
-#endif
-      [&ctx]() { app::save_in_place(ctx.services.patch_session); },
-      [&ctx]() { ctx.state.save_as_state.requested = true; },
-#if defined(MEGATOY_PLATFORM_WEB)
-      [&ctx]() { ctx.state.save_as_state.to_storage_requested = true; },
-#else
-      {},
-#endif
-      [&ctx]() { ctx.state.open_add_folder_dialog = true; },
-#if defined(MEGATOY_PLATFORM_WEB)
-      [&ctx]() { app::request_files_import(ctx); },
-#else
-      {},
-#endif
-      [&ctx](const std::filesystem::path &path) {
-        return ctx.services.preference_manager.workspace_folder_is_protected(
-            path);
-      },
-      [&ctx](const std::filesystem::path &path) {
-        app::request_workspace_folder_removal(ctx, path);
-      },
-      [&ctx](const patches::PatchEntry &entry) {
-        app::request_patch_rename(ctx, entry);
-      },
-      [&ctx](const patches::PatchEntry &entry) {
-        app::request_patch_deletion(ctx, entry);
-      },
-      [&ctx](const patches::PatchEntry &entry,
-             const patches::PatchEntry &destination) {
-        app::request_patch_move(ctx, entry, destination);
-      },
-      [&ctx](const patches::PatchEntry &entry,
-             const patches::PatchEntry &destination) {
-        app::request_patch_copy(ctx, entry, destination);
-      },
-      [&ctx](const std::vector<std::filesystem::path> &files,
-             const patches::PatchEntry &destination) {
-        app::request_files_copy(ctx, files, destination);
-      },
-      [&ctx](const patches::PatchEntry &entry) {
-        app::request_patch_duplicate(ctx, entry);
-      },
-      [&ctx](const std::filesystem::path &folder) {
-        app::request_new_patch(ctx, folder);
-      },
-      [&ctx](const std::filesystem::path &folder) {
-        app::request_new_folder(ctx, folder);
-      }};
 }
 
 MidiKeyboardContext make_midi_keyboard_context(UiContext &ctx) {
@@ -220,19 +129,10 @@ WaveformContext make_waveform_context(UiContext &ctx) {
 FrameContexts::FrameContexts(UiContext &ctx)
     : owner(&ctx), footer_bar(make_footer_bar_context(ctx)),
       patch_editor(make_patch_editor_context(ctx)),
-      patch_selector(make_patch_selector_context(ctx)),
       preferences(make_preferences_context(ctx)),
       midi_keyboard(make_midi_keyboard_context(ctx)),
       patch_lab(make_patch_lab_context(ctx)),
       waveform(make_waveform_context(ctx)) {
-  if (!main_menu_is_native()) {
-    patch_selector.menu_button = [&ctx](float size) {
-      render_main_menu_button(ctx, size);
-    };
-    patch_selector.menu_tab_button = [&ctx](ImGuiDockNode *node) {
-      render_main_menu_tab_button(ctx, node);
-    };
-  }
   patch_editor.begin_history = [&ctx, this](const std::string &label,
                                             const std::string &merge_key) {
     app::activate_document(ctx, patch_editor.document);

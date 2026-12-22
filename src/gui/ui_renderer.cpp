@@ -10,6 +10,7 @@
 #include "gui/components/folder_scan_dialog.hpp"
 #include "gui/components/main_menu.hpp"
 #include "gui/components/patch_drop.hpp"
+#include "gui/components/patch_selector.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
 #include "gui/gui_manager.hpp"
@@ -111,7 +112,7 @@ void render_all(UiContext &ctx) {
   static const PanelTitle patch_lab(PATCH_LAB_ICON, PATCH_LAB_TITLE);
   static const PanelTitle waveform(WAVEFORM_ICON, WAVEFORM_TITLE);
   window_chrome::keep_leading_room();
-  render_patch_selector(library.get(), contexts.patch_selector);
+  render_patch_selector(library.get(), ctx);
   // Preferences keeps its icon alone, at the window's top right.
   render_preferences_window(preferences.icon.c_str(), contexts.preferences);
   render_midi_keyboard(soft_keyboard.get(), contexts.midi_keyboard);

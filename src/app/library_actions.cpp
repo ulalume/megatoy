@@ -650,6 +650,14 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
+void download_folder(const patches::PatchEntry &entry) {
+  if (platform::web::download_workspace_path(entry.full_path)) {
+    megatoy::status::success("Download started.");
+  } else {
+    megatoy::status::error("Failed to prepare download.");
+  }
+}
+
 /// Hand one tree entry's patch to the browser, in the chosen format.
 void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
                           const std::string &extension) {

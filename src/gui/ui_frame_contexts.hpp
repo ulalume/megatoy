@@ -4,7 +4,6 @@
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/components/patch_lab_window.hpp"
-#include "gui/components/patch_selector.hpp"
 #include "gui/components/preferences.hpp"
 #include "gui/components/waveform.hpp"
 
@@ -23,7 +22,6 @@ struct FrameContexts {
   UiContext *owner;
   FooterBarContext footer_bar;
   PatchEditorContext patch_editor;
-  PatchSelectorContext patch_selector;
   PreferencesContext preferences;
   MidiKeyboardContext midi_keyboard;
   PatchLabContext patch_lab;
