@@ -1,8 +1,9 @@
 #pragma once
 
+#include "app/state.hpp"
 #include "patches/patch_session.hpp"
 #include "platform/platform_config.hpp"
-#include "save_export_state.hpp"
+#include "view_state.hpp"
 #include <optional>
 #include <string>
 
@@ -10,13 +11,10 @@ namespace ui {
 
 /// Save a patch the session can save in place.
 void trigger_save(patches::PatchSession &session);
-void request_save_as(SaveExportState &state);
 /// The `Download` submenu: every format a patch can be written in. Returns
 /// the one picked, if any.
 std::optional<std::string>
 download_format_menu(const patches::PatchSession &session);
-/// Ask for the browser storage dialog from outside the editor's window.
-void request_save_to_storage(SaveExportState &state);
 
 /// `path` as the user knows it, not the absolute one.
 std::string saved_path_label(const patches::PatchSession &session,
@@ -32,7 +30,9 @@ void download_current_patch(patches::PatchSession &session,
                             const std::string &extension);
 #endif
 
+/// Asks where to save as `state` requests it.
 void render_save_export_popups(patches::PatchSession &session,
-                               SaveExportState &state);
+                               AppState::SaveAsState &state,
+                               SaveAsMenuPlace &menu);
 
 } // namespace ui

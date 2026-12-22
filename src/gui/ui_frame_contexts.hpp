@@ -14,18 +14,22 @@
 
 struct AppContext;
 
+namespace ui {
+struct UiContext;
+}
+
 namespace ui::renderer_detail {
 
 /// Where a dropped file goes when no place took it: the editor.
 drop_actions::Environment make_drop_environment(AppContext &ctx);
 
-/// References and callbacks for windows, retained for one AppContext.
+/// References and callbacks for windows, retained for one UiContext.
 struct FrameContexts {
-  explicit FrameContexts(AppContext &ctx);
+  explicit FrameContexts(UiContext &ctx);
   FrameContexts(const FrameContexts &) = delete;
   FrameContexts &operator=(const FrameContexts &) = delete;
 
-  AppContext *owner;
+  UiContext *owner;
   MainMenuContext main_menu;
   FooterBarContext footer_bar;
   PatchDropContext patch_drop;

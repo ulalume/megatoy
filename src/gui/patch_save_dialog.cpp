@@ -35,7 +35,8 @@ float fields_width() {
 } // namespace
 
 void render_patch_save_dialog(
-    const char *title, const char *primary_label, PatchSaveDialogState &state,
+    const char *title, const char *primary_label,
+    AppState::PatchSaveDialogState &state,
     const std::vector<formats::SaveFormatInfo> &formats,
     const megatoy::workspace::Workspace &workspace,
     const PatchSaveDialogAction &on_save) {

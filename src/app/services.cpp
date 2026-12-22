@@ -1,9 +1,8 @@
 #include "app/services.hpp"
 
+#include "app/context.hpp"
 #include "app/file_prompts.hpp"
-#include "app/state.hpp"
 #include "core/status.hpp"
-#include "gui/components/changelog_dialog.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
@@ -12,7 +11,6 @@
 #include "platform/web/web_patch_url.hpp"
 #endif
 #include <algorithm>
-#include <iostream>
 #include <optional>
 #include <string>
 
@@ -37,7 +35,6 @@ AppServices::AppServices(platform::PlatformServicesProvider &platform_services)
     : path_service(platform_services.file_system()),
       preference_manager(path_service),
       audio_manager(platform_services.create_audio_transport()),
-      gui_manager(preference_manager),
       persistent_parse_cache(load_persistent_parse_cache()),
       patch_session(path_service, preference_manager, audio_manager,
                     persistent_parse_cache.get()),
@@ -47,14 +44,10 @@ AppServices::AppServices(platform::PlatformServicesProvider &platform_services)
   }
 }
 
-namespace {
+namespace app {
 
-/**
- * Offer the change log once per version. A toast rather than a dialog: it is
- * a notice, not something the user asked for. The version is recorded before
- * the toast can be acted on, so ignoring it still counts as having been told.
- */
-void announce_version_change(PreferenceManager &preferences) {
+void announce_version_change(AppContext &ctx) {
+  auto &preferences = ctx.services.preference_manager;
   const std::string current = megatoy::kVersionTag;
   const std::string stored = preferences.last_seen_version();
   const auto action = megatoy::decide_changelog_action(stored, current);
@@ -72,11 +65,10 @@ void announce_version_change(PreferenceManager &preferences) {
   const std::string message = stored.empty()
                                   ? "Welcome to megatoy " + current + "."
                                   : "Updated to megatoy " + current + ".";
-  megatoy::status::info(message, megatoy::status::lasts::kLong,
-                        {"What's New", [] { ui::open_changelog_dialog(); }});
+  megatoy::status::info(
+      message, megatoy::status::lasts::kLong,
+      {"What's New", [&ctx] { ctx.state.open_change_log = true; }});
 }
-
-} // namespace
 
 void apply_audio_preferences(AudioManager &audio,
                              const PreferenceManager::UIPreferences &prefs,
@@ -104,6 +96,8 @@ void apply_audio_preferences(AudioManager &audio,
   }
 }
 
+} // namespace app
+
 void AppServices::initialize_app(AppState &state) {
   path_service.ensure_directories();
 #if defined(MEGATOY_PLATFORM_DESKTOP)
@@ -130,7 +124,7 @@ void AppServices::initialize_app(AppState &state) {
       patch_session.open_or_activate_patch(*url_patch, {}, /*pinned=*/false);
     }
   }
-  state.ui_state().reveal_document = patch_session.active_document_id();
+  state.reveal_document = patch_session.active_document_id();
 
   if (!audio_manager.initialize(
           SampleRate,
@@ -142,19 +136,11 @@ void AppServices::initialize_app(AppState &state) {
     patch_session.apply_patch_to_audio();
   }
 
-  if (!initialize_gui("megatoy", 1000, 700)) {
-    std::cerr << "GUI manager failed to start; shutting down" << std::endl;
-  } else {
-    gui_manager.sync_imgui_ini();
-  }
+  state.prefs = preference_manager.ui_preferences();
+  app::apply_audio_preferences(audio_manager, state.prefs);
 
-  announce_version_change(preference_manager);
-
-  state.ui_state().prefs = preference_manager.ui_preferences();
-  apply_audio_preferences(audio_manager, state.ui_state().prefs);
-
-  const auto &prefs = state.ui_state().prefs;
-  auto &input = state.input_state();
+  const auto &prefs = state.prefs;
+  auto &input = state.input_state;
   const auto clamp_scale = [](int value) {
     value = std::clamp(value, 0, kScaleCount - 1);
     return static_cast<Scale>(value);
@@ -169,7 +155,6 @@ void AppServices::initialize_app(AppState &state) {
       static_cast<uint8_t>(std::clamp(prefs.midi_keyboard_typing_octave, 0, 7));
   input.keyboard_typing_upper_octave = static_cast<uint8_t>(
       std::clamp(prefs.midi_keyboard_typing_upper_octave, 0, 7));
-  histories.clear();
 }
 
 history::HistoryManager &AppServices::history() {
@@ -192,5 +177,4 @@ void AppServices::shutdown_app() {
   }
 #endif
   audio_manager.shutdown();
-  gui_manager.shutdown();
 }

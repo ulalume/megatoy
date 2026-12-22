@@ -6,7 +6,7 @@
 namespace ui {
 
 struct PatchDropContext {
-  UIState::DropState &drop_state;
+  AppState::DropState &drop_state;
   std::function<void()> cancel_selection;
   std::function<void(size_t)> apply_selection;
 };

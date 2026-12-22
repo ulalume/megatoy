@@ -2,15 +2,13 @@
 
 #include "app/input_state.hpp"
 #include "formats/patch_registry.hpp"
-#include "gui/components/operator_commands.hpp"
-#include "gui/patch_save_dialog.hpp"
-#include "gui/save_export_state.hpp"
 #include "patches/document_confirmation.hpp"
 #include "patches/patch_document.hpp"
-#include "patches/patch_repository.hpp"
+#include "patches/patch_metadata.hpp"
 #include "preferences/preference_manager.hpp"
+#include "ym2612/operator_edit.hpp"
 #include "ym2612/patch.hpp"
-#include <cstddef>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -19,12 +17,32 @@
 #include <utility>
 #include <vector>
 
-struct UIState {
+/// What the app keeps besides its services: the settings, what it was asked
+/// to show and what the dialogs it was asked for need.
+struct AppState {
+  /// As the views change them; saved after each frame.
   PreferenceManager::UIPreferences prefs;
+  InputState input_state;
+  std::vector<std::string> connected_midi_inputs;
+
+  /// The app closes before the next frame, or first asks about unsaved
+  /// changes.
+  bool exit_requested = false;
+
   bool open_add_folder_dialog = false;
   /// Raised to bring up Preferences on its Sound tab.
   bool open_sound_preferences = false;
   bool open_preferences = false;
+  bool open_change_log = false;
+
+  /// The document whose editor window is brought to the front next frame.
+  std::optional<patches::DocumentId> reveal_document;
+  /// Shared by every document, so an operator can be carried across.
+  ym2612::OperatorClipboard operator_clipboard;
+  /// What the file of a document with unsaved changes holds after it was
+  /// written outside megatoy, until the user picks one.
+  std::map<patches::DocumentId, ym2612::Patch> disk_versions;
+  std::chrono::steady_clock::time_point next_workspace_check{};
 
   struct DropState {
     bool show_picker_for_multiple_instruments = false;
@@ -37,86 +55,6 @@ struct UIState {
     /// Where the instrument picked goes.
     ApplyPatch apply;
   } drop_state;
-
-  struct EnvelopeState {
-    enum class SliderState {
-      None,
-      Hover,
-      Active,
-    };
-    static SliderState stronger(SliderState a, SliderState b) {
-      return static_cast<int>(a) > static_cast<int>(b) ? a : b;
-    }
-    SliderState total_level = SliderState::None;
-    SliderState attack_rate = SliderState::None;
-    SliderState decay_rate = SliderState::None;
-    SliderState sustain_level = SliderState::None;
-    SliderState sustain_rate = SliderState::None;
-    SliderState release_rate = SliderState::None;
-    /// The same six as the graph's handles light them. Kept apart from the
-    /// sliders' own, which are written and read at different points of the
-    /// frame: the graph and the sliders each take the stronger of the two.
-    struct HandleLit {
-      SliderState total_level = SliderState::None;
-      SliderState attack_rate = SliderState::None;
-      SliderState decay_rate = SliderState::None;
-      SliderState sustain_level = SliderState::None;
-      SliderState sustain_rate = SliderState::None;
-      SliderState release_rate = SliderState::None;
-    } handles;
-    /// The six as the other selected operators light them, by slider or by
-    /// handle, so a change that spreads across the selection shows on every
-    /// operator it reaches. Gathered from the last frame before the
-    /// operators are drawn.
-    HandleLit echoed;
-    /// The six as a Quick Edit slider that moves them lights them, for the next
-    /// frame's echo.
-    HandleLit quick_edit;
-    /// A handle on the graph is being dragged, which holds the time axis
-    /// still.
-    bool handle_active = false;
-  };
-
-  /// What the patch editor keeps for each open document.
-  struct DocumentUi {
-    EnvelopeState envelope_states[4];
-    ui::OperatorEditState operator_edit;
-    /// The editor window showing the document; 0 until it has one.
-    int window_slot = 0;
-    /// Whether that window had the focus last frame.
-    bool window_focused = false;
-    /// The window has been placed for this document.
-    bool window_placed = false;
-    /// A dock node to move the window into next frame; 0 for none.
-    unsigned int dock_target = 0;
-    /// What the file holds after it was written outside megatoy while the
-    /// document had unsaved changes, until the user picks one.
-    std::optional<ym2612::Patch> disk_version;
-    /// The rating being dragged, written once the slider is let go.
-    std::optional<int> pending_rating;
-    /// The instrument as a Quick Edit drag found it, which every step of the
-    /// drag is worked out from.
-    std::optional<ym2612::ChannelInstrument> quick_edit_base;
-    /// The MML shown for the patch, and the patch it was made from.
-    std::string mml;
-    std::optional<ym2612::Patch> mml_patch;
-  };
-  std::map<patches::DocumentId, DocumentUi> documents;
-  /// The document whose editor window is brought to the front next frame.
-  std::optional<patches::DocumentId> reveal_document;
-  /// The dock node the active document's window was last drawn in; new
-  /// documents' windows open there.
-  unsigned int editor_dock_id = 0;
-  /// Shared by every document, so an operator can be carried across.
-  ym2612::OperatorClipboard operator_clipboard;
-
-  DocumentUi &document_ui(patches::DocumentId id) { return documents[id]; }
-  /// Drop the entries of documents `is_open` no longer accepts.
-  template <typename IsOpen> void prune_documents(IsOpen &&is_open) {
-    std::erase_if(documents, [&is_open](const auto &entry) {
-      return !is_open(entry.first);
-    });
-  }
 
   using ConfirmationState = patches::ConfirmationState;
   ConfirmationState confirmation_state;
@@ -226,6 +164,17 @@ struct UIState {
     }
   } new_patch_prompt_state;
 
+  /// The name, format and folder a patch is saved with, asked for in a dialog
+  /// where the system has none.
+  struct PatchSaveDialogState {
+    /// Raised to open the dialog; the renderer takes it from there.
+    bool requested = false;
+    bool open = false;
+    std::string stem;
+    std::string extension;
+    std::filesystem::path folder;
+  };
+
   /**
    * The tree's "Duplicate": the copy waits here for the dialog that names it.
    *
@@ -234,31 +183,17 @@ struct UIState {
    * dialog does the asking.
    */
   struct PatchDuplicateState {
-    ui::PatchSaveDialogState dialog;
+    PatchSaveDialogState dialog;
     ym2612::Patch patch;
     std::optional<patches::PatchMetadata> metadata;
   } patch_duplicate_state;
 
-  ui::SaveExportState save_export_state;
-};
-
-class AppState {
-public:
-  AppState() = default;
-
-  InputState &input_state() { return input_state_; }
-  const InputState &input_state() const { return input_state_; }
-
-  UIState &ui_state() { return ui_state_; }
-  const UIState &ui_state() const { return ui_state_; }
-
-  const std::vector<std::string> &connected_midi_inputs() const {
-    return connected_midi_inputs_;
-  }
-  void set_connected_midi_inputs(std::vector<std::string> devices);
-
-private:
-  InputState input_state_;
-  UIState ui_state_;
-  std::vector<std::string> connected_midi_inputs_;
+  /// Save As of the active document: the native dialog, or on the web a menu
+  /// that leads to `dialog` or a download.
+  struct SaveAsState {
+    bool requested = false;
+    /// The web's dialog without its menu.
+    bool to_storage_requested = false;
+    PatchSaveDialogState dialog;
+  } save_as_state;
 };

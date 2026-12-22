@@ -1,8 +1,8 @@
 #pragma once
 
+#include "app/state.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/gui_manager.hpp"
-#include "gui/save_export_state.hpp"
 #include "history/history_manager.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
@@ -24,7 +24,7 @@ struct MainMenuContext {
   std::function<void()> sync_workspace;
   std::function<void(const std::filesystem::path &)> remove_workspace_folder;
   patches::PatchSession &patch_session;
-  SaveExportState &save_state;
+  AppState::SaveAsState &save_as;
   std::function<void()> undo;
   std::function<void()> redo;
   /// The active document's operator selection.
@@ -41,6 +41,9 @@ struct MainMenuContext {
   PreferenceManager::ConfirmReplace confirm_replace_folders;
   /// Raised to bring the preferences to the front.
   bool &open_preferences;
+  bool &open_change_log;
+  /// Raised to close the app.
+  bool &exit_requested;
 };
 
 /// Whether the app's menus are in the system's menu bar, leaving no menu

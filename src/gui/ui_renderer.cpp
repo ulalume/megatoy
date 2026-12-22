@@ -8,9 +8,11 @@
 #include "gui/components/folder_scan_dialog.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
+#include "gui/gui_manager.hpp"
 #include "gui/layouts.hpp"
 #include "gui/os_file_drop.hpp"
 #include "gui/save_export_actions.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/web_storage_dialogs.hpp"
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
@@ -30,12 +32,7 @@
 namespace ui {
 namespace {
 
-PatchLabState &patch_lab_state() {
-  static PatchLabState state;
-  return state;
-}
-
-void render_save_export_popup_host(AppContext &ctx) {
+void render_save_export_popup_host(UiContext &ctx) {
   ImGuiWindowFlags flags =
       ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
       ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
@@ -44,7 +41,7 @@ void render_save_export_popup_host(AppContext &ctx) {
   ImGui::SetNextWindowSize(ImVec2(0, 0));
   if (ImGui::Begin("##save_export_popup_host", nullptr, flags)) {
     render_save_export_popups(ctx.services.patch_session,
-                              ctx.app_state().ui_state().save_export_state);
+                              ctx.state.save_as_state, ctx.view.save_as_menu);
   }
   ImGui::End();
 }
@@ -53,19 +50,30 @@ void render_save_export_popup_host(AppContext &ctx) {
 
 using namespace renderer_detail;
 
-void render_all(AppContext &ctx) {
+/// Drops what closed documents kept.
+void prune_closed_documents(UiContext &ctx) {
+  const auto is_open = [&ctx](patches::DocumentId id) {
+    return ctx.services.patch_session.find_document(id) != nullptr;
+  };
+  ctx.services.prune_histories();
+  std::erase_if(ctx.state.disk_versions, [&is_open](const auto &version) {
+    return !is_open(version.first);
+  });
+  ctx.view.prune_documents(is_open);
+}
+
+void render_all(UiContext &ctx) {
   static FrameContexts contexts(ctx);
-  // The cache is only valid for the AppContext it captured.
+  // The cache is only valid for the UiContext it captured.
   assert(contexts.owner == &ctx);
 
   prune_closed_documents(ctx);
   ctx.services.patch_session.pin_modified_documents();
 
-  static auto next_workspace_refresh = std::chrono::steady_clock::time_point{};
   const auto now = std::chrono::steady_clock::now();
-  const bool periodic_check = now >= next_workspace_refresh;
+  const bool periodic_check = now >= ctx.state.next_workspace_check;
   if (periodic_check) {
-    next_workspace_refresh = now + std::chrono::seconds(2);
+    ctx.state.next_workspace_check = now + std::chrono::seconds(2);
     if (ctx.services.preference_manager.refresh_workspace_availability()) {
       ctx.services.patch_session.sync_workspace();
     }
@@ -101,8 +109,7 @@ void render_all(AppContext &ctx) {
 #else
   render_folder_scan_dialog();
 #endif
-  render_patch_editors(contexts.patch_editor,
-                       ctx.app_state().ui_state().save_export_state);
+  render_patch_editors(contexts.patch_editor, ctx.state.save_as_state);
   // Each panel's title in full and as its icon alone, for a narrow window.
   struct PanelTitle {
     std::string full;
@@ -126,14 +133,17 @@ void render_all(AppContext &ctx) {
   // Preferences keeps its icon alone, at the window's top right.
   render_preferences_window(preferences.icon.c_str(), contexts.preferences);
   render_midi_keyboard(soft_keyboard.get(), contexts.midi_keyboard);
-  render_patch_lab(patch_lab.get(), contexts.patch_lab, patch_lab_state());
+  render_patch_lab(patch_lab.get(), contexts.patch_lab, ctx.view.patch_lab);
   render_waveform(waveform.get(), contexts.waveform);
   render_patch_editor_tab_buttons(contexts.patch_editor);
   window_chrome::keep_trailing_room();
   if (const auto drop = take_view_patch_drop()) {
     if (const auto *entry =
             ctx.services.patch_session.find_entry(drop->entry_path)) {
-      patch_actions::open_entry_in_dock(ctx, *entry, drop->dock_id);
+      if (const auto document = patch_actions::open_entry(
+              ctx, *entry, /*pinned=*/true, /*reuse_preview=*/false)) {
+        ctx.view.document_ui(*document).dock_target = drop->dock_id;
+      }
     }
   }
 
@@ -155,7 +165,7 @@ void render_all(AppContext &ctx) {
   session.apply_patch_to_audio_if_changed();
   session.remember_open_documents();
   const auto &active = session.active_document();
-  ctx.services.gui_manager.set_window_title(
+  ctx.gui.set_window_title(
       app_window_title(document_label(active), active.is_modified()));
 }
 

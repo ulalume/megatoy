@@ -3,6 +3,7 @@
 #include "gui/ui_document_flows.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "gui/window_title.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
@@ -17,9 +18,10 @@ using Answers = ui::ConfirmationDialogContext;
 /// Presses one of the buttons of the dialog about unsaved changes.
 void reply(LibraryApp &app,
            std::function<void(patches::DocumentId)> Answers::*button) {
-  const auto document = app.ui.confirmation_state.pending_document;
-  app.ui.confirmation_state = {};
-  FrameContexts frame(app.context);
+  const auto document = app.state.confirmation_state.pending_document;
+  app.state.confirmation_state = {};
+  AppUi window(app);
+  FrameContexts frame(window.context);
   (frame.confirmation.*button)(document);
 }
 
@@ -27,7 +29,8 @@ void reply(LibraryApp &app,
 void draw_save_as(LibraryApp &app) {
   const HeadlessImGui gui;
   ImGui::NewFrame();
-  ui::render_save_export_popups(app.session, app.ui.save_export_state);
+  ui::SaveAsMenuPlace menu;
+  ui::render_save_export_popups(app.session, app.state.save_as_state, menu);
   ImGui::EndFrame();
 }
 
@@ -51,9 +54,9 @@ TEST_CASE("closing asks where there are unsaved changes") {
   CHECK(app.question() == "");
   request_close_document(app.context, b);
   CHECK(app.question() == "Save changes to \"b\" before closing?\n[Save]");
-  app.ui.reveal_document.reset();
+  app.state.reveal_document.reset();
   reply(app, &Answers::keep_open);
-  CHECK(app.ui.reveal_document == b);
+  CHECK(app.state.reveal_document == b);
   app.expect(R"(
 patches/a.dmp 1
 patches/b.dmp 2
@@ -64,7 +67,7 @@ active "b" 5 modified patches/b.dmp
 
   request_close_document(app.context, b);
   reply(app, &Answers::discard_and_close);
-  CHECK(app.ui.reveal_document == c);
+  CHECK(app.state.reveal_document == c);
   request_close_document(app.context, c);
   request_close_document(app.context, app.session.active_document_id());
   CHECK(app.question() == "");
@@ -144,14 +147,13 @@ success: Saved other/a.dmp
 
 /// The question an exit asks; none when the app may close.
 std::string ask_to_exit(LibraryApp &app) {
-  app.services.gui_manager.set_should_close(false);
-  app.ui.confirmation_state = patches::exit_confirmation(app.session);
+  app.state.exit_requested = false;
+  app.state.confirmation_state = patches::exit_confirmation(app.session);
   return app.question();
 }
 
 TEST_CASE("the app closes only once everything is saved") {
   LibraryApp app;
-  const auto &gui = app.services.gui_manager;
   app.add("patches/a.dmp", 1);
   add_patch(app.root / "disk/out.dmp", 1);
   const auto a = app.open("patches/a.dmp");
@@ -162,12 +164,12 @@ TEST_CASE("the app closes only once everything is saved") {
   CHECK(ask_to_exit(app) == "2 patches have unsaved changes. Do you want to "
                             "discard them and exit?");
   save_and_exit(app.context, a);
-  CHECK(!gui.get_should_close());
+  CHECK(!app.state.exit_requested);
 
   fs::remove_all(app.root / "disk");
   CHECK(ask_to_exit(app) == "Save changes to \"out\" before exiting?\n[Save]");
   reply(app, &Answers::save_and_exit);
-  CHECK(!gui.get_should_close());
+  CHECK(!app.state.exit_requested);
   app.expect(R"(
 patches/a.dmp 5
 open "a" 5 patches/a.dmp
@@ -179,29 +181,29 @@ error: Failed to write disk/out.dmp
   fs::create_directories(app.root / "disk");
   ask_to_exit(app);
   reply(app, &Answers::save_and_exit);
-  CHECK(gui.get_should_close());
+  CHECK(app.state.exit_requested);
   CHECK(app.session.modified_document_count() == 0);
 }
 
 TEST_CASE("the app stays open while an untitled patch has no file") {
   LibraryApp app;
-  const auto &gui = app.services.gui_manager;
   app.edit(5);
   const auto untitled = app.session.active_document_id();
   CHECK(ask_to_exit(app) ==
         "You have unsaved changes. Do you want to discard them and exit?");
   save_and_exit(app.context, untitled);
-  CHECK(!gui.get_should_close());
+  CHECK(!app.state.exit_requested);
   app.expect("\npatches/\nactive \"Untitled\" 5 modified\n");
 
   fake_desktop.choose(app.folder / "new.dmp");
   save_and_exit(app.context, untitled);
-  CHECK(gui.get_should_close());
+  CHECK(app.state.exit_requested);
 
   app.edit(6);
   ask_to_exit(app);
-  FrameContexts(app.context).confirmation.confirm_exit();
-  CHECK(gui.get_should_close());
+  AppUi window(app);
+  FrameContexts(window.context).confirmation.confirm_exit();
+  CHECK(app.state.exit_requested);
   app.expect(R"(
 patches/new.dmp 5
 active "new" 6 patches/new.dmp
@@ -228,7 +230,7 @@ TEST_CASE("shortcuts close what has the keyboard and open a patch") {
       ImGui::EndFrame();
     }
   };
-  auto &prefs = app.ui.prefs;
+  auto &prefs = app.state.prefs;
   prefs.show_patch_lab = prefs.show_midi_keyboard = prefs.show_waveform = true;
   press(ImGuiKey_W, ui::panel_window_id(ui::PATCH_LAB_TITLE));
   CHECK(!prefs.show_patch_lab);
@@ -276,10 +278,10 @@ TEST_CASE("open documents follow what changes outside") {
   app.add("patches/new.dmp", 0);
   fs::last_write_time(app.folder, later);
   follow_outside_changes(app.context, /*check_outside_files=*/false);
-  const auto &on_disk = app.ui.document_ui(b).disk_version;
-  CHECK(on_disk.has_value());
-  CHECK(on_disk->instrument.algorithm == 7);
-  CHECK(!app.ui.document_ui(a).disk_version.has_value());
+  const auto &on_disk = app.state.disk_versions;
+  CHECK(on_disk.contains(b));
+  CHECK(on_disk.at(b).instrument.algorithm == 7);
+  CHECK(!on_disk.contains(a));
   app.expect(R"(
 disk/out.dmp 4
 patches/a.dmp 6
@@ -358,10 +360,10 @@ active "b" 2 modified patches/b.dmp
 )");
   CHECK(ask_to_exit(app) == "3 patches have unsaved changes. Do you want to "
                             "discard them and exit?");
-  app.ui.confirmation_state = {};
+  app.state.confirmation_state = {};
   request_close_document(app.context, a);
   CHECK(app.question() == "Save changes to \"a\" before closing?\n[Save]");
-  app.ui.confirmation_state = {};
+  app.state.confirmation_state = {};
 
   // Back as it was, written again by a save, and back with other contents.
   fs::rename(app.root / "a.dmp", app.folder / "a.dmp");

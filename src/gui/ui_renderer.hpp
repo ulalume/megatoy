@@ -1,9 +1,9 @@
 #pragma once
 
-#include "app/context.hpp"
-
 namespace ui {
 
-void render_all(AppContext &context);
+struct UiContext;
+
+void render_all(UiContext &ctx);
 
 } // namespace ui

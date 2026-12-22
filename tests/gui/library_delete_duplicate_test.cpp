@@ -137,7 +137,7 @@ TEST_CASE("banks are deleted as files and the workspace folder never") {
   request_patch_deletion(app.context, app.entry("patches/pads/bank.opm"));
   CHECK(app.question() == "Move to Bin?\nMove \"bank\" to the Bin?\n\nThis "
                           "moves it to the Bin.\n[Move to Bin]");
-  app.ui.danger_confirmation_state.clear();
+  app.state.danger_confirmation_state.clear();
   request_patch_deletion(app.context, app.entry("patches/pads/bank.opm/1_v2"));
   request_patch_deletion(app.context, app.entry("patches"));
   request_patch_rename(app.context, app.entry("patches/pads/bank.opm/1_v2"));
@@ -155,7 +155,7 @@ TEST_CASE("a duplicate is written where the dialog says and opened") {
   request_patch_duplicate(app.context, app.entry("patches/pads/warm.dmp"));
   fake_desktop.choose(app.folder / "soft");
   request_patch_duplicate(app.context, app.entry("patches/pads/warm.dmp"));
-  CHECK(app.ui.reveal_document == app.session.active_document_id());
+  CHECK(app.state.reveal_document == app.session.active_document_id());
   // From a bank, and to a folder outside the workspace.
   fake_desktop.choose(app.root / "other.tfi");
   request_patch_duplicate(app.context, app.entry("patches/pads/bank.opm/1_v2"));

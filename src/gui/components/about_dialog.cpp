@@ -1,6 +1,5 @@
 #include "about_dialog.hpp"
 
-#include "changelog_dialog.hpp"
 #include "common.hpp"
 #include "menu_rows.hpp"
 #include "modal.hpp"
@@ -236,7 +235,7 @@ void render_update_status(const AboutModalState &state) {
   }
 }
 
-void render_header() {
+void render_header(bool &open_change_log) {
   const ImVec4 muted = styles::color(styles::MegatoyCol::TextMuted);
   // Stored at three times their drawn size, to stay sharp at up to three
   // device pixels per pixel.
@@ -294,7 +293,7 @@ void render_header() {
   if (ImGui::TextLink("Change Log")) {
     about_modal_state().reset();
     ImGui::CloseCurrentPopup();
-    open_changelog_dialog();
+    open_change_log = true;
   }
   ImGui::TextColored(muted, "License");
   ImGui::SameLine(label_width);
@@ -389,7 +388,7 @@ void render_licenses(AboutModalState &state) {
 
 } // namespace
 
-void render_about_dialog() {
+void render_about_dialog(bool &open_change_log) {
   auto &state = about_modal_state();
   poll_update_request(state);
   // Nothing here is a decision, so anything that means "I am done looking"
@@ -411,7 +410,7 @@ void render_about_dialog() {
     state.reset();
   }
 
-  render_header();
+  render_header(open_change_log);
   ImGui::Spacing();
   render_licenses(state);
 

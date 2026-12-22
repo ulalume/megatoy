@@ -1,17 +1,18 @@
 #include "platform/platform_config.hpp"
 
-#include "app/context.hpp"
 #include "app/services.hpp"
-#include "app/state.hpp"
 #include "audio/audio_command.hpp"
 #include "core/status.hpp"
 #include "gui/envelope/envelope_curve.hpp"
 #include "gui/frame_requests.hpp"
+#include "gui/gui_manager.hpp"
 #include "gui/input/history_shortcuts.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_renderer.hpp"
 #include "gui/window_title.hpp"
 #include "midi/midi_commands.hpp"
 #include "midi/midi_input_manager.hpp"
+#include "platform/frame_scheduler.hpp"
 #include "platform/run_loop.hpp"
 #include "update/release_provider.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -28,7 +29,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #endif
-#include "runtime_context.hpp"
 #include <algorithm>
 #include <imgui.h>
 #include <iostream>
@@ -36,7 +36,12 @@
 
 namespace {
 
-void draw_frame(RuntimeContext &runtime);
+struct MainLoop {
+  ui::UiContext &context;
+  platform::FrameScheduler frame_scheduler;
+};
+
+void draw_frame(ui::UiContext &ctx);
 
 #if defined(MEGATOY_PLATFORM_WEB)
 /// Set as the page shows again; the next frame looks at the sound.
@@ -62,27 +67,25 @@ bool sound_is_running() {
 }
 #endif
 
-bool run_frame(RuntimeContext &runtime) {
-  auto &services = runtime.app_context->services;
-  auto &app_state = runtime.app_context->state;
+bool run_frame(MainLoop &loop) {
+  auto &ctx = loop.context;
+  auto &services = ctx.services;
 
-  if (services.gui_manager.get_should_close()) {
-    auto &session = services.patch_session;
-    const auto confirmation = patches::exit_confirmation(session);
-    if (confirmation.show_unsaved_changes_dialog) {
-      app_state.ui_state().confirmation_state = confirmation;
-      services.gui_manager.set_should_close(false);
-    } else {
-      runtime.running = false;
+  if (ctx.gui.take_close_request() || ctx.state.exit_requested) {
+    const auto confirmation =
+        patches::exit_confirmation(services.patch_session);
+    if (!confirmation.show_unsaved_changes_dialog) {
       return false;
     }
+    ctx.state.confirmation_state = confirmation;
+    ctx.state.exit_requested = false;
   }
 
   constexpr std::uint64_t kSignalTailFrames = AppServices::SampleRate / 10;
   // The waveform moves while there is sound; anything else that moves on its
   // own asked for the next frame while the last was drawn.
   const auto display_is_live = [&] {
-    return (app_state.ui_state().prefs.show_waveform &&
+    return (ctx.state.prefs.show_waveform &&
             services.audio_manager.scope_buffer().signal_within(
                 kSignalTailFrames)) ||
            ui::drawing_wanted();
@@ -91,31 +94,31 @@ bool run_frame(RuntimeContext &runtime) {
 #if defined(MEGATOY_PLATFORM_WEB)
   // The browser calls this at every display refresh. A frame not due yet is
   // skipped, and the canvas keeps showing the last one.
-  const bool received_event = services.gui_manager.poll_events();
+  const bool received_event = ctx.gui.poll_events();
   if (std::exchange(page_shown_again, false) && !sound_is_running()) {
     services.audio_manager.reopen_device();
   }
   const auto frame_started = platform::FrameScheduler::Clock::now();
-  if (runtime.frame_scheduler
+  if (loop.frame_scheduler
           .wait_before_frame(frame_started, false,
                              received_event || display_is_live())
           .count() > 0) {
     return true;
   }
 #else
-  const auto wait = runtime.frame_scheduler.wait_before_frame(
-      platform::FrameScheduler::Clock::now(),
-      services.gui_manager.is_minimized(), display_is_live());
+  const auto wait = loop.frame_scheduler.wait_before_frame(
+      platform::FrameScheduler::Clock::now(), ctx.gui.is_minimized(),
+      display_is_live());
   const bool received_event =
-      services.gui_manager.poll_events(static_cast<int>(wait.count()));
+      ctx.gui.poll_events(static_cast<int>(wait.count()));
   const auto frame_started = platform::FrameScheduler::Clock::now();
 #endif
   if (received_event) {
-    runtime.frame_scheduler.note_interaction(frame_started);
+    loop.frame_scheduler.note_interaction(frame_started);
   }
-  runtime.frame_scheduler.note_frame_started(frame_started);
+  loop.frame_scheduler.note_frame_started(frame_started);
 
-  draw_frame(runtime);
+  draw_frame(ctx);
   return true;
 }
 
@@ -125,9 +128,9 @@ bool run_frame(RuntimeContext &runtime) {
  * waiting in its own until the resize ends, and SDL calls this from there,
  * on the main thread, for each step of it.
  */
-bool draw_while_resizing(void *runtime, SDL_Event *event) {
+bool draw_while_resizing(void *ctx, SDL_Event *event) {
   if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1) {
-    draw_frame(*static_cast<RuntimeContext *>(runtime));
+    draw_frame(*static_cast<ui::UiContext *>(ctx));
   }
   return true;
 }
@@ -136,7 +139,7 @@ bool draw_while_resizing(void *runtime, SDL_Event *event) {
 /// Everything of a frame after its events are in. Not again inside itself:
 /// a resize step can arrive from an event loop a frame runs, such as a
 /// native dialog's.
-void draw_frame(RuntimeContext &runtime) {
+void draw_frame(ui::UiContext &ctx) {
   static bool drawing = false;
   if (drawing) {
     return;
@@ -147,31 +150,28 @@ void draw_frame(RuntimeContext &runtime) {
     ~Done() { flag = false; }
   } done{drawing};
 
-  auto &services = runtime.app_context->services;
-  auto &app_state = runtime.app_context->state;
+  auto &services = ctx.services;
+  auto &prefs = ctx.state.prefs;
 
-  runtime.midi->poll();
-  if (auto ports = runtime.midi->take_changed_ports()) {
-    app_state.set_connected_midi_inputs(std::move(*ports));
+  ctx.midi->poll();
+  if (auto ports = ctx.midi->take_changed_ports()) {
+    ctx.state.connected_midi_inputs = std::move(*ports);
   }
 
-  services.gui_manager.begin_frame(app_state.ui_state().prefs.show_waveform);
-  ui::handle_history_shortcuts(*runtime.app_context);
+  ctx.gui.begin_frame(prefs.show_waveform);
+  ui::handle_history_shortcuts(ctx);
   // The envelope graphs are drawn at this note. Pushed in before the frame
   // rather than compared against the saved preferences after it, because the
   // frame that changes the setting is the last one an idle app draws: read
   // afterwards, the graph would keep the old note until something else moved.
-  ui::envelope::set_reference_midi_note(
-      app_state.ui_state().prefs.envelope_reference_midi_note);
-  ui::render_all(*runtime.app_context);
+  ui::envelope::set_reference_midi_note(prefs.envelope_reference_midi_note);
+  ui::render_all(ctx);
   const auto &saved_prefs = services.preference_manager.ui_preferences();
-  const auto &current_prefs = app_state.ui_state().prefs;
-  apply_audio_preferences(services.audio_manager, current_prefs, &saved_prefs);
+  app::apply_audio_preferences(services.audio_manager, prefs, &saved_prefs);
   // Reopening the device has to happen here rather than through the audio
   // command queue: that queue is drained by the device's own callback.
-  if (current_prefs.audio_buffer_frames != saved_prefs.audio_buffer_frames &&
-      !services.audio_manager.set_buffer_frames(
-          current_prefs.audio_buffer_frames)) {
+  if (prefs.audio_buffer_frames != saved_prefs.audio_buffer_frames &&
+      !services.audio_manager.set_buffer_frames(prefs.audio_buffer_frames)) {
     if (services.audio_manager.is_running()) {
       megatoy::status::error(
           "Audio device would not reopen at that buffer size.");
@@ -181,11 +181,10 @@ void draw_frame(RuntimeContext &runtime) {
           megatoy::status::lasts::kUntilClosed);
     }
     // Show the size the device is actually using.
-    app_state.ui_state().prefs.audio_buffer_frames =
-        services.audio_manager.buffer_frames();
+    prefs.audio_buffer_frames = services.audio_manager.buffer_frames();
   }
-  services.preference_manager.set_ui_preferences(app_state.ui_state().prefs);
-  services.gui_manager.end_frame();
+  services.preference_manager.set_ui_preferences(prefs);
+  ctx.gui.end_frame();
 }
 
 } // namespace
@@ -209,9 +208,18 @@ int main(int argc, char *argv[]) {
   update::set_release_info_provider(platform_services.release_info_provider());
 
   MEGATOY_APP_STORAGE AppServices services(platform_services);
-  MEGATOY_APP_STORAGE AppState app_state{};
-  services.initialize_app(app_state);
-  MEGATOY_APP_STORAGE AppContext app_context{services, app_state};
+  MEGATOY_APP_STORAGE AppState state;
+  services.initialize_app(state);
+
+  MEGATOY_APP_STORAGE GuiManager gui(services.preference_manager);
+  if (gui.initialize("megatoy", 1000, 700)) {
+    gui.sync_imgui_ini();
+  } else {
+    std::cerr << "GUI manager failed to start; shutting down" << std::endl;
+  }
+  MEGATOY_APP_STORAGE ui::ViewState view;
+  MEGATOY_APP_STORAGE ui::UiContext context{{services, state}, gui, view};
+  app::announce_version_change(context);
 
   // Lambdas cannot capture statics on the web build; a reference with
   // automatic storage duration is capturable on both platforms.
@@ -265,20 +273,21 @@ int main(int argc, char *argv[]) {
     }
   });
   midi.init();
-  app_context.midi = &midi;
+  context.midi = &midi;
 
-  MEGATOY_APP_STORAGE RuntimeContext runtime{&app_context, &midi, true};
+  MEGATOY_APP_STORAGE MainLoop loop{context, {}};
 
 #if !defined(MEGATOY_PLATFORM_WEB)
-  SDL_AddEventWatch(draw_while_resizing, &runtime);
+  SDL_AddEventWatch(draw_while_resizing, &context);
 #endif
-  platform::run_main_loop(runtime, run_frame);
+  platform::run_main_loop(loop, run_frame);
 #if defined(MEGATOY_PLATFORM_WEB)
   // The loop is registered and the app lives in static storage; the page
   // closing is the only shutdown.
   return 0;
 #else
   services.shutdown_app();
+  gui.shutdown();
   std::cout << "Goodbye!\n";
   return 0;
 #endif

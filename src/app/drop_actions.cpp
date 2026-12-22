@@ -16,7 +16,7 @@ namespace {
 
 void handle_multi(Environment &env, std::vector<ym2612::Patch> patches,
                   const std::filesystem::path &path) {
-  auto &drop = env.ui_state.drop_state;
+  auto &drop = env.state.drop_state;
   drop.instruments = std::move(patches);
   drop.pending_instruments_path = path;
   drop.selected_instrument = 0;
@@ -24,7 +24,7 @@ void handle_multi(Environment &env, std::vector<ym2612::Patch> patches,
 }
 
 void handle_failure(Environment &env, const std::string &message) {
-  reset_drop_state(env.ui_state.drop_state);
+  reset_drop_state(env.state.drop_state);
   megatoy::status::error(message.empty() ? "Unsupported file format."
                                          : message);
 }
@@ -40,14 +40,14 @@ void load_file(Environment &env, const std::filesystem::path &path,
       handle_failure(env, "No instruments found.");
       return;
     }
-    reset_drop_state(env.ui_state.drop_state);
+    reset_drop_state(env.state.drop_state);
     if (apply) {
       apply(result.patches[0], path);
     }
     break;
   case formats::PatchLoadStatus::MultiInstrument:
     handle_multi(env, std::move(result.patches), path);
-    env.ui_state.drop_state.apply = std::move(apply);
+    env.state.drop_state.apply = std::move(apply);
     break;
   case formats::PatchLoadStatus::Failure:
   default:
@@ -58,7 +58,7 @@ void load_file(Environment &env, const std::filesystem::path &path,
 
 } // namespace
 
-void reset_drop_state(UIState::DropState &drop) {
+void reset_drop_state(AppState::DropState &drop) {
   drop.instruments.clear();
   drop.pending_instruments_path.clear();
   drop.selected_instrument = 0;
@@ -67,7 +67,7 @@ void reset_drop_state(UIState::DropState &drop) {
 }
 
 void handle_drop(Environment &env, const std::filesystem::path &path) {
-  auto &drop = env.ui_state.drop_state;
+  auto &drop = env.state.drop_state;
 
   // A dropped directory is a workspace addition, not a patch load: the same
   // gesture as dragging a folder into an editor.
@@ -84,7 +84,7 @@ void handle_drop(Environment &env, const std::filesystem::path &path) {
     }
 #else
     auto &services = env.services;
-    auto &danger = env.ui_state.danger_confirmation_state;
+    auto &danger = env.state.danger_confirmation_state;
     patches::add_chosen_workspace_folder(
         services.preference_manager, path,
         [&services, name = path.filename().string()]() {
@@ -113,7 +113,7 @@ void handle_drop_into(Environment &env, const std::filesystem::path &path,
 }
 
 void apply_selection(Environment &env, size_t index) {
-  auto &drop = env.ui_state.drop_state;
+  auto &drop = env.state.drop_state;
   if (index >= drop.instruments.size()) {
     reset_drop_state(drop);
     return;
@@ -132,6 +132,6 @@ void apply_selection(Environment &env, size_t index) {
   }
 }
 
-void cancel_selection(UIState::DropState &drop) { reset_drop_state(drop); }
+void cancel_selection(AppState::DropState &drop) { reset_drop_state(drop); }
 
 } // namespace drop_actions

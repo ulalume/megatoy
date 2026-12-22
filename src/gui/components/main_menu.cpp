@@ -57,20 +57,20 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
     download_current_patch(session, *extension);
   }
   if (menu.item("Save to Browser Storage...")) {
-    request_save_to_storage(context.save_state);
+    context.save_as.to_storage_requested = true;
   }
 #else
   if (menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
     if (is_user_patch) {
       trigger_save(session);
     } else {
-      request_save_as(context.save_state);
+      context.save_as.requested = true;
     }
   }
 
   const char *save_as_shortcut = mac_behavior ? "Shift+Cmd+S" : "Shift+Ctrl+S";
   if (controls.show_save_as && menu.item("Save As...", save_as_shortcut)) {
-    request_save_as(context.save_state);
+    context.save_as.requested = true;
   }
 #endif
 
@@ -277,7 +277,7 @@ void take_native_requests(MainMenuContext &context, bool &open_about) {
   }
   open_about = open_about || requests.about;
   if (requests.change_log) {
-    open_changelog_dialog();
+    context.open_change_log = true;
   }
   if (requests.settings) {
     context.open_preferences = true;
@@ -336,12 +336,12 @@ void render_menu_popup(MainMenuContext &context, bool &open_about) {
       open_about = true;
     }
     if (builder.item("Change Log...")) {
-      open_changelog_dialog();
+      context.open_change_log = true;
     }
     if (context.gui.supports_quit()) {
       builder.separator();
       if (builder.item("Quit", "Alt+F4")) {
-        context.gui.set_should_close(true);
+        context.exit_requested = true;
       }
     }
     ui::end_menu();
@@ -389,13 +389,13 @@ void handle_menu_shortcuts(MainMenuContext &context) {
       if (controls.saves_in_place) {
         trigger_save(session);
       } else {
-        request_save_as(context.save_state);
+        context.save_as.requested = true;
       }
     }
   }
   const bool save_as_modifier = (io.KeyCtrl || io.KeySuper) && io.KeyShift;
   if (save_as_modifier && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-    request_save_as(context.save_state);
+    context.save_as.requested = true;
   }
 }
 
@@ -465,8 +465,8 @@ void render_main_menu(MainMenuContext &context) {
   if (open_about) {
     open_about_dialog();
   }
-  render_about_dialog();
-  render_changelog_dialog();
+  render_about_dialog(context.open_change_log);
+  render_changelog_dialog(context.open_change_log);
 }
 
 } // namespace ui

@@ -11,6 +11,7 @@
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "support/app.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/imgui_items.hpp"
 
@@ -29,12 +30,12 @@ public:
     ImGui::GetCurrentContext()->TestEngineHookItems = true;
     ui::init_icon_font();
     app.services.preference_manager.set_show_builtin_presets(false);
-    app.state.ui_state().prefs =
-        app.services.preference_manager.ui_preferences();
-    app.services.gui_manager.apply_ui_scale(1.0f);
+    app.state.prefs = app.services.preference_manager.ui_preferences();
+    window.gui.apply_ui_scale(1.0f);
   }
 
   App app;
+  AppUi window{app};
   HeadlessImGui imgui;
 
   /// Docks the windows where they are at first, from the next frame.
@@ -44,7 +45,7 @@ public:
   void frame() {
     imgui_items().clear();
     ImGui::NewFrame();
-    auto &prefs = app.state.ui_state().prefs;
+    auto &prefs = app.state.prefs;
     ui::layouts::fit_footer_to_width();
     ui::layouts::fit_footer_to_waveform(prefs.show_waveform);
     ui::layouts::fit_sidebar_to_width();
@@ -68,8 +69,8 @@ public:
     }
     ui::areas::refuse_outer_docking(viewport->ID);
 
-    ui::handle_history_shortcuts(app.context);
-    ui::render_all(app.context);
+    ui::handle_history_shortcuts(window.context);
+    ui::render_all(window.context);
     app.services.preference_manager.set_ui_preferences(prefs);
     if (lay_out) {
       ImGui::SetWindowFocus(

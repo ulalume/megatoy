@@ -48,11 +48,11 @@
 
 GuiManager::GuiManager(PreferenceManager &preferences)
     : preferences_(preferences), window_(nullptr), gl_context_(nullptr),
-      initialized_(false), should_close_(true), window_id_(0),
-      fullscreen_(false), windowed_pos_x_(0), windowed_pos_y_(0),
-      windowed_width_(0), windowed_height_(0), first_frame_(true),
-      first_end_frame_(false), pending_imgui_ini_update_(false),
-      imgui_ini_file_path_(), theme_(ui::styles::ThemeId::Megatoy) {}
+      initialized_(false), window_id_(0), fullscreen_(false),
+      windowed_pos_x_(0), windowed_pos_y_(0), windowed_width_(0),
+      windowed_height_(0), first_frame_(true), first_end_frame_(false),
+      pending_imgui_ini_update_(false), imgui_ini_file_path_(),
+      theme_(ui::styles::ThemeId::Megatoy) {}
 
 GuiManager::~GuiManager() { shutdown(); }
 
@@ -201,7 +201,6 @@ bool GuiManager::initialize(const std::string &window_title, int width,
   sync_imgui_ini();
   sync_web_imgui_ini();
 
-  should_close_ = false;
   initialized_ = true;
   return true;
 }
@@ -229,13 +228,12 @@ void GuiManager::shutdown() {
   SDL_Quit();
 
   fullscreen_ = false;
-  should_close_ = true;
   initialized_ = false;
 }
 
-bool GuiManager::get_should_close() const { return should_close_; }
-
-void GuiManager::set_should_close(bool value) { should_close_ = value; }
+bool GuiManager::take_close_request() {
+  return std::exchange(close_requested_, false) || !initialized_;
+}
 
 namespace {
 
@@ -425,11 +423,11 @@ void GuiManager::process_event(const SDL_Event &event) {
     }
     break;
   case SDL_EVENT_QUIT:
-    should_close_ = true;
+    close_requested_ = true;
     break;
   case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
     if (event.window.windowID == window_id_) {
-      should_close_ = true;
+      close_requested_ = true;
     }
     break;
   case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:

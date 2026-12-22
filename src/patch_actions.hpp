@@ -98,7 +98,7 @@ inline void activate_document(AppContext &context,
 
 /// Bring the document's editor window to the front.
 inline void reveal_document(AppContext &context, patches::DocumentId document) {
-  context.state.ui_state().reveal_document = document;
+  context.state.reveal_document = document;
 }
 
 /// Open an untitled patch and show its editor.
@@ -108,11 +108,12 @@ inline void new_patch(AppContext &context) {
                   context.services.patch_session.open_new_document());
 }
 
-namespace detail {
-/// Opens a browser entry and shows it; says so when it cannot be read.
+/// Open a browser entry by the preview rules and show it, or say that it
+/// cannot be read. `pinned` keeps it open; without `reuse_preview` the
+/// preview stays too.
 inline std::optional<patches::DocumentId>
-open_and_reveal(AppContext &context, const patches::PatchEntry &entry,
-                bool pinned, bool reuse_preview) {
+open_entry(AppContext &context, const patches::PatchEntry &entry, bool pinned,
+           bool reuse_preview = true) {
   context.services.history().cancel_transaction();
   const auto document = context.services.patch_session.open_or_activate(
       entry, pinned, reuse_preview);
@@ -122,29 +123,6 @@ open_and_reveal(AppContext &context, const patches::PatchEntry &entry,
   }
   reveal_document(context, *document);
   return document;
-}
-} // namespace detail
-
-/// Open a browser entry by the preview rules; `pinned` keeps it open.
-inline bool open_entry(AppContext &context, const patches::PatchEntry &entry,
-                       bool pinned) {
-  return detail::open_and_reveal(context, entry, pinned,
-                                 /*reuse_preview=*/true)
-      .has_value();
-}
-
-/// Open a browser entry, kept open, in the dock node `dock_id`; 0 places it
-/// as open_entry() does. The preview, wherever it is, stays.
-inline bool open_entry_in_dock(AppContext &context,
-                               const patches::PatchEntry &entry,
-                               unsigned int dock_id) {
-  const auto document = detail::open_and_reveal(
-      context, entry, /*pinned=*/true, /*reuse_preview=*/false);
-  if (!document) {
-    return false;
-  }
-  context.state.ui_state().document_ui(*document).dock_target = dock_id;
-  return true;
 }
 
 /**

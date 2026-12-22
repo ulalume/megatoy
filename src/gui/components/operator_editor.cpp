@@ -24,14 +24,13 @@
 
 namespace ui {
 
-inline void
-update_slider_state(UIState::EnvelopeState::SliderState &slider_state) {
+inline void update_slider_state(EnvelopeState::SliderState &slider_state) {
   if (ImGui::IsItemActive()) {
-    slider_state = UIState::EnvelopeState::SliderState::Active;
+    slider_state = EnvelopeState::SliderState::Active;
   } else if (ImGui::IsItemHovered()) {
-    slider_state = UIState::EnvelopeState::SliderState::Hover;
+    slider_state = EnvelopeState::SliderState::Hover;
   } else {
-    slider_state = UIState::EnvelopeState::SliderState::None;
+    slider_state = EnvelopeState::SliderState::None;
   }
 }
 
@@ -200,12 +199,11 @@ struct OperatorWidget {
  * `vertical_size` picks a vertical slider, named inside by the short name
  * before "##", so those get a tooltip with the full one.
  */
-void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
-                     const char *id, const ImVec2 *vertical_size,
-                     const char *value_format,
-                     UIState::EnvelopeState::SliderState *slider_state,
-                     UIState::EnvelopeState::SliderState handle_lit =
-                         UIState::EnvelopeState::SliderState::None) {
+void operator_slider(
+    OperatorWidget &widget, ym2612::OperatorField field, const char *id,
+    const ImVec2 *vertical_size, const char *value_format,
+    EnvelopeState::SliderState *slider_state,
+    EnvelopeState::SliderState handle_lit = EnvelopeState::SliderState::None) {
   auto &state = widget.editor.operator_edit();
   auto &op = ym2612::operator_at(widget.instrument, widget.slot);
   const int maximum = ym2612::operator_field_maximum(field);
@@ -214,15 +212,13 @@ void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
   // The handle on the graph and the slider set the same register, so pointing
   // at either shows on both -- as does pointing at the same field on another
   // selected operator, which the change spreads to.
-  const bool lit_elsewhere =
-      handle_lit != UIState::EnvelopeState::SliderState::None;
+  const bool lit_elsewhere = handle_lit != EnvelopeState::SliderState::None;
   if (lit_elsewhere) {
-    ImGui::PushStyleColor(
-        ImGuiCol_FrameBg,
-        ImGui::GetStyleColorVec4(
-            handle_lit == UIState::EnvelopeState::SliderState::Active
-                ? ImGuiCol_FrameBgActive
-                : ImGuiCol_FrameBgHovered));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,
+                          ImGui::GetStyleColorVec4(
+                              handle_lit == EnvelopeState::SliderState::Active
+                                  ? ImGuiCol_FrameBgActive
+                                  : ImGuiCol_FrameBgHovered));
   }
 
   int value = ym2612::read_operator_field(op, field);
@@ -316,22 +312,20 @@ HandleDrag &handle_drag() {
   return drag;
 }
 
-using Lit = UIState::EnvelopeState::HandleLit;
-using SliderState = UIState::EnvelopeState::SliderState;
+using Lit = EnvelopeState::HandleLit;
+using SliderState = EnvelopeState::SliderState;
 
 /// How a field is lit from outside its slider: by its handle on the graph,
 /// or by the same field on another selected operator.
-SliderState lit_from_outside(const UIState::EnvelopeState &state,
+SliderState lit_from_outside(const EnvelopeState &state,
                              SliderState Lit::*field) {
-  return UIState::EnvelopeState::stronger(state.handles.*field,
-                                          state.echoed.*field);
+  return EnvelopeState::stronger(state.handles.*field, state.echoed.*field);
 }
 
 /// Where a field lights up on the graph, or nullptr for one the graph says
 /// nothing about.
-UIState::EnvelopeState::SliderState *
-slider_state_for(UIState::EnvelopeState::HandleLit &states,
-                 ym2612::OperatorField field) {
+EnvelopeState::SliderState *slider_state_for(EnvelopeState::HandleLit &states,
+                                             ym2612::OperatorField field) {
   switch (field) {
   case ym2612::OperatorField::TotalLevel:
     return &states.total_level;
@@ -369,8 +363,7 @@ void write_handle_value(OperatorWidget &widget, ym2612::OperatorField field,
 /// Whether a handle was put on the graph at all, and how it is to be lit.
 struct HandleTouch {
   bool placed = false;
-  UIState::EnvelopeState::SliderState lit =
-      UIState::EnvelopeState::SliderState::None;
+  EnvelopeState::SliderState lit = EnvelopeState::SliderState::None;
 };
 
 /**
@@ -382,7 +375,7 @@ HandleTouch operator_handle(OperatorWidget &widget,
                             const ui::envelope::EnvelopeHandles &handles,
                             const HandleSpec &spec,
                             ui::envelope::HandleIndex nearest,
-                            UIState::EnvelopeState::HandleLit &handle_states) {
+                            EnvelopeState::HandleLit &handle_states) {
   const ui::envelope::EnvelopeHandle &item = handles.items[spec.handle];
   const ImGuiID id = ImGui::GetID(spec.key);
   // A handle whose own rule has stopped showing it keeps its button while it
@@ -492,9 +485,9 @@ HandleTouch operator_handle(OperatorWidget &widget,
 /// still.
 bool render_envelope_handles(OperatorWidget &widget,
                              const ui::envelope::EnvelopeHandles &handles,
-                             UIState::EnvelopeState::HandleLit &handle_states,
-                             UIState::EnvelopeState::HandleLit sliders,
-                             UIState::EnvelopeState::HandleLit echoed) {
+                             EnvelopeState::HandleLit &handle_states,
+                             EnvelopeState::HandleLit sliders,
+                             EnvelopeState::HandleLit echoed) {
   constexpr size_t count = std::size(kHandleSpecs);
   const ui::envelope::HandleIndex nearest = ui::envelope::nearest_handle(
       handles, ui::envelope::to_point(ImGui::GetIO().MousePos));
@@ -511,7 +504,7 @@ bool render_envelope_handles(OperatorWidget &widget,
     if (!touched[i].placed) {
       continue;
     }
-    active |= touched[i].lit == UIState::EnvelopeState::SliderState::Active;
+    active |= touched[i].lit == EnvelopeState::SliderState::Active;
     // Lit too when a slider for what it stands for is pointed at, here or
     // on another selected operator.
     SliderState lit = touched[i].lit;
@@ -523,7 +516,7 @@ bool render_envelope_handles(OperatorWidget &widget,
       for (auto *from : {slider_state_for(sliders, *field),
                          slider_state_for(echoed, *field)}) {
         if (from != nullptr) {
-          lit = UIState::EnvelopeState::stronger(lit, *from);
+          lit = EnvelopeState::stronger(lit, *from);
         }
       }
     }
@@ -707,7 +700,7 @@ bool operator_drop_target(PatchEditorContext &context,
  * it -- widening them would claim they share the graph's axis.
  */
 void render_envelope_sliders(OperatorWidget &widget,
-                             UIState::EnvelopeState &envelope_state) {
+                             EnvelopeState &envelope_state) {
   const ImVec2 slider_size = vslider_size();
 
   ImGui::BeginGroup();
@@ -743,7 +736,7 @@ void render_envelope_sliders(OperatorWidget &widget,
 /// Draws the graph alone, without its handles, where the operator is
 /// `folded`.
 void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
-                              int slot, UIState::EnvelopeState &envelope_state,
+                              int slot, EnvelopeState &envelope_state,
                               const EnvelopeVoices &voices, bool folded) {
   auto &state = context.operator_edit();
   auto &instrument = patch.instrument;
@@ -763,7 +756,7 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
         op, envelope_state,
         ImVec2(content_width - frame_padding(), envelope_graph_height()),
         voices, ym2612::is_carrier(slot, instrument.algorithm), false);
-    envelope_state.handles = UIState::EnvelopeState::HandleLit{};
+    envelope_state.handles = EnvelopeState::HandleLit{};
     envelope_state.handle_active = false;
     end_envelope_image();
     if (!sounds) {
@@ -817,8 +810,8 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
                             state.selection.contains(slot));
   // Inside the graph's own window, which render_envelope_image leaves open:
   // an item anywhere else could not be hovered over the graph.
-  envelope_state.handles = UIState::EnvelopeState::HandleLit{};
-  const UIState::EnvelopeState::HandleLit sliders{
+  envelope_state.handles = EnvelopeState::HandleLit{};
+  const EnvelopeState::HandleLit sliders{
       envelope_state.total_level,  envelope_state.attack_rate,
       envelope_state.decay_rate,   envelope_state.sustain_level,
       envelope_state.sustain_rate, envelope_state.release_rate,
@@ -915,7 +908,7 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
 } // namespace
 
 void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
-                            int slot, UIState::EnvelopeState &envelope_state,
+                            int slot, EnvelopeState &envelope_state,
                             const EnvelopeVoices &voices, bool stacked) {
   auto &state = context.operator_edit();
   OperatorWidget widget{context, patch.instrument, slot};
@@ -1051,13 +1044,10 @@ void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
 }
 
 void echo_selection_highlights(PatchEditorContext &context) {
-  constexpr SliderState UIState::EnvelopeState::*kOwn[] = {
-      &UIState::EnvelopeState::total_level,
-      &UIState::EnvelopeState::attack_rate,
-      &UIState::EnvelopeState::decay_rate,
-      &UIState::EnvelopeState::sustain_level,
-      &UIState::EnvelopeState::sustain_rate,
-      &UIState::EnvelopeState::release_rate,
+  constexpr SliderState EnvelopeState::*kOwn[] = {
+      &EnvelopeState::total_level,  &EnvelopeState::attack_rate,
+      &EnvelopeState::decay_rate,   &EnvelopeState::sustain_level,
+      &EnvelopeState::sustain_rate, &EnvelopeState::release_rate,
   };
   constexpr SliderState Lit::*kLit[] = {
       &Lit::total_level,   &Lit::attack_rate,  &Lit::decay_rate,
@@ -1070,8 +1060,8 @@ void echo_selection_highlights(PatchEditorContext &context) {
   for (int slot = 0; slot < 4; ++slot) {
     const auto &state = context.envelope_state(slot);
     for (std::size_t i = 0; i < std::size(kLit); ++i) {
-      lit[slot].*kLit[i] = UIState::EnvelopeState::stronger(
-          state.*kOwn[i], state.handles.*kLit[i]);
+      lit[slot].*kLit[i] =
+          EnvelopeState::stronger(state.*kOwn[i], state.handles.*kLit[i]);
     }
   }
   for (int slot = 0; slot < 4; ++slot) {
@@ -1082,15 +1072,15 @@ void echo_selection_highlights(PatchEditorContext &context) {
           continue;
         }
         for (const auto field : kLit) {
-          echoed.*field = UIState::EnvelopeState::stronger(echoed.*field,
-                                                           lit[other].*field);
+          echoed.*field =
+              EnvelopeState::stronger(echoed.*field, lit[other].*field);
         }
       }
     }
     auto &state = context.envelope_state(slot);
     for (const auto field : kLit) {
-      echoed.*field = UIState::EnvelopeState::stronger(echoed.*field,
-                                                       state.quick_edit.*field);
+      echoed.*field =
+          EnvelopeState::stronger(echoed.*field, state.quick_edit.*field);
     }
     state.quick_edit = {};
     state.echoed = echoed;

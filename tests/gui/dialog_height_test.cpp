@@ -12,10 +12,10 @@
 namespace {
 
 struct Dialogs {
-  UIState::ConfirmationState confirmation;
-  UIState::DangerConfirmationState danger;
-  UIState::TextPromptState text_prompt;
-  UIState::NewPatchPromptState new_patch;
+  AppState::ConfirmationState confirmation;
+  AppState::DangerConfirmationState danger;
+  AppState::TextPromptState text_prompt;
+  AppState::NewPatchPromptState new_patch;
   ui::ConfirmationDialogContext context{confirmation, danger, text_prompt,
                                         new_patch,    {},     {},
                                         {},           {},     {}};

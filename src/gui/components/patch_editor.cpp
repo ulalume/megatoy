@@ -52,12 +52,10 @@ void track_patch_history(PatchEditorContext &context, const std::string &label,
 
 namespace {
 
-#if defined(MEGATOY_PLATFORM_WEB)
 /// Bottom-left of the item just drawn, where a menu it opens belongs.
 ImVec2 menu_anchor_below_last_item() {
   return ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
 }
-#endif
 
 /// The glyph of the patch's instrument icon, or the none icon.
 const char *document_icon(const patches::PatchSession &session,
@@ -131,8 +129,8 @@ void render_header_icon(const patches::PatchEntry *entry, bool editable,
 }
 
 /// The rating, written once let go as the browser's star filter is.
-void render_header_rating(const patches::PatchEntry &entry,
-                          UIState::DocumentUi &ui, MetadataEdit &edit) {
+void render_header_rating(const patches::PatchEntry &entry, DocumentUi &ui,
+                          MetadataEdit &edit) {
   int rating = ui.pending_rating.value_or(
       entry.metadata ? entry.metadata->star_rating : 0);
   if (star_rating_slider("##rating", rating, "Rating")) {
@@ -189,7 +187,7 @@ void render_history_buttons(PatchEditorContext &context) {
 void render_save_buttons(PatchEditorContext &context,
                          patches::PatchDocument &document,
                          const patches::SaveControls &controls,
-                         PatchEditorState &state) {
+                         AppState::SaveAsState &save_as) {
   auto &patch_session = context.session;
   const bool save_button_is_disabled = !controls.save_enabled;
 
@@ -204,10 +202,8 @@ void render_save_buttons(PatchEditorContext &context,
     if (controls.saves_in_place) {
       trigger_save(patch_session);
     } else {
-      request_save_as(state);
-#if defined(MEGATOY_PLATFORM_WEB)
-      state.save_as_menu_anchor = menu_anchor_below_last_item();
-#endif
+      save_as.requested = true;
+      context.save_as_menu.clicked = menu_anchor_below_last_item();
     }
   }
 
@@ -232,10 +228,8 @@ void render_save_buttons(PatchEditorContext &context,
     ImGui::SameLine();
     if (ImGui::Button("Save As...")) {
       context.activate(document.id());
-      request_save_as(state);
-#if defined(MEGATOY_PLATFORM_WEB)
-      state.save_as_menu_anchor = menu_anchor_below_last_item();
-#endif
+      save_as.requested = true;
+      context.save_as_menu.clicked = menu_anchor_below_last_item();
     }
   }
   render_history_buttons(context);
@@ -388,8 +382,8 @@ void render_header_path(const std::string &path, float width) {
  */
 void render_document_header(PatchEditorContext &context,
                             patches::PatchDocument &document,
-                            ym2612::Patch &patch, UIState::DocumentUi &ui,
-                            PatchEditorState &state, bool is_active) {
+                            ym2612::Patch &patch, DocumentUi &ui,
+                            AppState::SaveAsState &save_as, bool is_active) {
   auto &patch_session = context.session;
   const ImGuiStyle &style = ImGui::GetStyle();
   const float spacing = style.ItemSpacing.x;
@@ -407,7 +401,7 @@ void render_document_header(PatchEditorContext &context,
   const float left = ImGui::GetCursorPosX();
   const float right = left + ImGui::GetContentRegionAvail().x;
   const auto controls = patches::save_controls(patch_session, document);
-  render_save_buttons(context, document, controls, state);
+  render_save_buttons(context, document, controls, save_as);
   const float buttons_end =
       ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetScrollX();
 
@@ -501,7 +495,7 @@ void render_document_header(PatchEditorContext &context,
   // Render popups in the same window/ID stack as the actions that open them.
   // They act on the active document, so only its window holds them.
   if (is_active) {
-    render_save_export_popups(patch_session, state);
+    render_save_export_popups(patch_session, save_as, context.save_as_menu);
   }
 }
 
@@ -671,23 +665,23 @@ void assign_window_slots(PatchEditorContext &context) {
  * count the file's contents as what they differ from.
  */
 void render_disk_change_bar(PatchEditorContext &context, patches::DocumentId id,
-                            UIState::DocumentUi &ui) {
+                            const ym2612::Patch &disk_version) {
   ImGui::AlignTextToFramePadding();
   ImGui::TextColored(styles::color(styles::MegatoyCol::TextHighlight),
                      ICON_MEGATOY_TRIANGLE_EXCLAMATION
                      " The file was changed outside megatoy.");
   ImGui::SameLine();
-  if (ImGui::Button("Reload")) {
-    if (context.reload_from_disk) {
-      context.reload_from_disk(id, *ui.disk_version);
-    }
-    ui.disk_version.reset();
-  }
+  const bool reload = ImGui::Button("Reload");
   ImGui::SameLine();
-  if (ImGui::Button("Keep Mine")) {
-    context.session.accept_disk_version(id, *ui.disk_version,
-                                        /*replace=*/false);
-    ui.disk_version.reset();
+  const bool keep = ImGui::Button("Keep Mine");
+  if (reload && context.reload_from_disk) {
+    context.reload_from_disk(id, disk_version);
+  }
+  if (keep) {
+    context.session.accept_disk_version(id, disk_version, /*replace=*/false);
+  }
+  if (reload || keep) {
+    context.disk_versions.erase(id);
   }
   ImGui::Separator();
 }
@@ -704,7 +698,7 @@ struct EditorFrame {
 };
 
 void render_document_window(PatchEditorContext &context,
-                            PatchEditorState &state,
+                            AppState::SaveAsState &save_as,
                             patches::PatchDocument &document,
                             EditorFrame &frame) {
   const auto id = document.id();
@@ -830,10 +824,11 @@ void render_document_window(PatchEditorContext &context,
     // Keyed by document, so a window slot that showed another document
     // keeps nothing of it.
     ImGui::PushID(static_cast<int>(id));
-    if (ui.disk_version) {
-      render_disk_change_bar(context, id, ui);
+    if (const auto version = context.disk_versions.find(id);
+        version != context.disk_versions.end()) {
+      render_disk_change_bar(context, id, version->second);
     }
-    render_document_header(context, document, patch, ui, state, is_active);
+    render_document_header(context, document, patch, ui, save_as, is_active);
     ImGui::Spacing();
     // Only the active document is what the chip is playing.
     render_operator_section(context, patch,
@@ -1107,7 +1102,7 @@ bool patch_editor_has_focus() {
 }
 
 void render_patch_editors(PatchEditorContext &context,
-                          PatchEditorState &state) {
+                          AppState::SaveAsState &save_as) {
   auto &session = context.session;
   assign_window_slots(context);
 
@@ -1140,7 +1135,7 @@ void render_patch_editors(PatchEditorContext &context,
   }
   for (const auto id : ids) {
     if (auto *document = session.find_document(id)) {
-      render_document_window(context, state, *document, frame);
+      render_document_window(context, save_as, *document, frame);
     }
   }
   for (const auto id : frame.to_close) {

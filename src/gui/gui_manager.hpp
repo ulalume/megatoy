@@ -27,10 +27,9 @@ public:
 
   void shutdown();
 
-  /// Whether the app is to close; also true while there is no window.
-  bool get_should_close() const;
-
-  void set_should_close(bool value);
+  /// Whether the system asked to close the window since the last call, or
+  /// there is none.
+  bool take_close_request();
 
   /// Begin a new frame and apply any requested layout reset; the footer is
   /// fitted to `waveform_shown`, the waveform's preference.
@@ -90,7 +89,7 @@ private:
   SDL_Window *window_;
   SDL_GLContext gl_context_;
   bool initialized_;
-  bool should_close_;
+  bool close_requested_ = false;
   SDL_WindowID window_id_;
 
   // Window state

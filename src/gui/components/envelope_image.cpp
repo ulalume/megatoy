@@ -1,6 +1,5 @@
 #include "envelope_image.hpp"
 
-#include "app/state.hpp"
 #include "common.hpp"
 #include "gui/envelope/envelope_curve.hpp"
 #include "gui/envelope/envelope_handles.hpp"
@@ -153,8 +152,8 @@ void remember_finished(EnvelopeSlot &slot, uint64_t sequence) {
 }
 
 /// True while one of this operator's envelope sliders is being dragged.
-bool envelope_slider_active(const UIState::EnvelopeState &state) {
-  using Slider = UIState::EnvelopeState::SliderState;
+bool envelope_slider_active(const EnvelopeState &state) {
+  using Slider = EnvelopeState::SliderState;
   return state.total_level == Slider::Active ||
          state.attack_rate == Slider::Active ||
          state.decay_rate == Slider::Active ||
@@ -186,9 +185,8 @@ double approach_span(double current_ms, double target_ms, float dt_sec,
 }
 
 /// Hovering a slider and dragging it light the same stretch the same way.
-ImU32 color_from_slider_state(
-    const UIState::EnvelopeState::SliderState &state) {
-  return state == UIState::EnvelopeState::SliderState::None
+ImU32 color_from_slider_state(const EnvelopeState::SliderState &state) {
+  return state == EnvelopeState::SliderState::None
              ? styles::color_u32(styles::MegatoyCol::EnvelopeCurve)
              : styles::color_u32(styles::MegatoyCol::EnvelopeCurveActive);
 }
@@ -348,13 +346,12 @@ void draw_held_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
 /// TL and SL have no segment of their own: they are levels, so they light up
 /// as a dashed rule across the graph at the level they set.
 void draw_level_markers(ImDrawList *draw_list, const EnvelopeCurve &curve,
-                        const UIState::EnvelopeState &state,
-                        const PlotArea &plot) {
-  if (state.total_level != UIState::EnvelopeState::SliderState::None) {
+                        const EnvelopeState &state, const PlotArea &plot) {
+  if (state.total_level != EnvelopeState::SliderState::None) {
     draw_level_rule(draw_list, plot.y_of(curve.peak_out), plot.min.x,
                     plot.max.x);
   }
-  if (state.sustain_level != UIState::EnvelopeState::SliderState::None) {
+  if (state.sustain_level != EnvelopeState::SliderState::None) {
     draw_level_rule(draw_list, plot.y_of(curve.sustain_out), plot.min.x,
                     plot.max.x);
   }
@@ -475,11 +472,9 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
 constexpr float kHandleGrab = 14.7f;
 constexpr float kHandleGap = 2.0f;
 
-ui::envelope::EnvelopeHandles
-render_envelope_image(const ym2612::OperatorSettings &op,
-                      const UIState::EnvelopeState &slider_state, ImVec2 size,
-                      const EnvelopeVoices &voices, bool carrier,
-                      bool selected) {
+ui::envelope::EnvelopeHandles render_envelope_image(
+    const ym2612::OperatorSettings &op, const EnvelopeState &slider_state,
+    ImVec2 size, const EnvelopeVoices &voices, bool carrier, bool selected) {
   // Before BeginChild, so the ID comes from the operator's stack rather than
   // from the child window.
   EnvelopeSlot &slot = slot_for(ImGui::GetID("##envelope_curve"));
@@ -487,9 +482,9 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
   // A parameter is lit by its slider or by the handle that sets it, whichever
   // is the stronger: the two are pointed at in the same place on the graph.
-  UIState::EnvelopeState state = slider_state;
-  const auto raise = [](UIState::EnvelopeState::SliderState &into,
-                        UIState::EnvelopeState::SliderState from) {
+  EnvelopeState state = slider_state;
+  const auto raise = [](EnvelopeState::SliderState &into,
+                        EnvelopeState::SliderState from) {
     if (static_cast<int>(from) > static_cast<int>(into)) {
       into = from;
     }
@@ -668,8 +663,7 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
   draw_release_area(
       draw_list, curve, plot,
-      styles::color_u32(state.release_rate ==
-                                UIState::EnvelopeState::SliderState::None
+      styles::color_u32(state.release_rate == EnvelopeState::SliderState::None
                             ? styles::MegatoyCol::EnvelopeRelease
                             : styles::MegatoyCol::EnvelopeReleaseActive));
   draw_held_line(draw_list, curve, plot, colors);
@@ -714,11 +708,11 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
 void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
                           ui::envelope::HandleIndex handle,
-                          UIState::EnvelopeState::SliderState state) {
+                          EnvelopeState::SliderState state) {
   const ui::envelope::EnvelopeHandle &item = handles.items[handle];
   ImGui::GetWindowDrawList()->AddCircleFilled(
       to_imvec(item.pos), handles.metrics.radius,
-      styles::color_u32(state == UIState::EnvelopeState::SliderState::None
+      styles::color_u32(state == EnvelopeState::SliderState::None
                             ? styles::MegatoyCol::EnvelopeHandle
                             : styles::MegatoyCol::EnvelopeHandleActive));
 }

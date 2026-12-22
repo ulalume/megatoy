@@ -2,6 +2,7 @@
 #include "gui/os_file_drop.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "patches/background_folder_scan.hpp"
+#include "support/app_ui.hpp"
 #include "support/library_app.hpp"
 
 #include <thread>
@@ -29,7 +30,8 @@ TEST_CASE("a dropped file opens and one with several patches asks which") {
   LibraryApp app;
   add_patch(app.root / "disk/solo.dmp", 4);
   app.add_bank("disk/bank.opm", {1, 2, 6});
-  auto pick = FrameContexts(app.context).patch_drop;
+  AppUi window(app);
+  auto pick = FrameContexts(window.context).patch_drop;
 
   drop(app, app.root / "disk/solo.dmp");
   app.edit(5);
@@ -64,7 +66,7 @@ TEST_CASE("a dropped file that cannot be read only says so") {
   const auto before = app.text();
   drop(app, app.root / "disk/bank.opm");
   drop(app, app.root / "disk/notes.txt");
-  CHECK(app.ui.drop_state.instruments.empty());
+  CHECK(app.state.drop_state.instruments.empty());
   drop(app, app.root / "disk/broken.dmp");
   drop(app, app.root / "disk/missing.dmp");
   app.expect(before + R"(error: Unsupported file extension: .txt

@@ -126,7 +126,6 @@ set(MEGATOY_LOGIC_SOURCES
 
 set(MEGATOY_CORE_SOURCES
   src/app/services.cpp
-  src/app/state.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp

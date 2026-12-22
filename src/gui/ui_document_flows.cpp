@@ -41,7 +41,7 @@ void request_close_document(AppContext &ctx, patches::DocumentId id) {
     close_document_now(ctx, id);
     return;
   case patches::CloseDocumentAction::Ask:
-    ctx.ui_state().confirmation_state = decision.confirmation;
+    ctx.state.confirmation_state = decision.confirmation;
     return;
   }
 }
@@ -58,9 +58,8 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId id) {
   }
   patch_actions::activate_document(ctx, id);
   patch_actions::reveal_document(ctx, id);
-  auto &save_state = ctx.ui_state().save_export_state;
   if (!session.can_save_in_place()) {
-    request_save_as(save_state);
+    ctx.state.save_as_state.requested = true;
     return;
   }
   trigger_save(session);
@@ -80,7 +79,7 @@ void save_and_exit(AppContext &ctx, patches::DocumentId id) {
   patch_actions::activate_document(ctx, id);
   trigger_save(session);
   if (session.modified_document_count() == 0) {
-    ctx.services.gui_manager.set_should_close(true);
+    ctx.state.exit_requested = true;
   }
 }
 
@@ -105,8 +104,7 @@ void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
       continue;
     }
     if (document->is_modified()) {
-      ctx.ui_state().document_ui(version.document).disk_version =
-          std::move(version.patch);
+      ctx.state.disk_versions[version.document] = std::move(version.patch);
     } else {
       patch_actions::reload_from_disk(ctx, version.document, version.patch);
     }
@@ -148,7 +146,7 @@ void handle_close_shortcut(AppContext &ctx) {
     return;
   }
   const std::string_view name = window_id(focused->RootWindow->Name);
-  if (bool *shown = panel_switch(ctx.ui_state().prefs, name)) {
+  if (bool *shown = panel_switch(ctx.state.prefs, name)) {
     *shown = false;
     return;
   }
@@ -172,15 +170,6 @@ void handle_new_shortcut(AppContext &ctx) {
   }
   patch_actions::new_patch(ctx);
 #endif
-}
-
-/// Drop what closed documents kept: their undo history and editor state.
-void prune_closed_documents(AppContext &ctx) {
-  const auto &session = ctx.services.patch_session;
-  ctx.services.prune_histories();
-  ctx.ui_state().prune_documents([&session](patches::DocumentId id) {
-    return session.find_document(id) != nullptr;
-  });
 }
 
 } // namespace ui::renderer_detail

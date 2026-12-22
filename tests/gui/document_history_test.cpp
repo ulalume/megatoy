@@ -1,5 +1,6 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
+#include "gui/view_state.hpp"
 #include "history/snapshot_entry.hpp"
 #include "patch_actions.hpp"
 #include "support/app.hpp"
@@ -247,7 +248,6 @@ TEST_CASE("each document has its own history") {
   App app;
   auto &context = app.context;
   auto &services = app.services;
-  auto &state = app.state;
   auto &session = services.patch_session;
 
   const auto first = session.active_document_id();
@@ -287,24 +287,24 @@ TEST_CASE("each document has its own history") {
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
 
   // Editor state is kept per document too; the operator clipboard is not.
-  auto &ui = state.ui_state();
-  ui.document_ui(first).operator_edit.selection.select_only(1);
-  ui.document_ui(second).operator_edit.selection.select_only(3);
-  ui.document_ui(second).envelope_states[2].handle_active = true;
-  CHECK(ui.document_ui(first).operator_edit.selection.primary == 1);
-  CHECK(ui.document_ui(second).operator_edit.selection.primary == 3);
-  CHECK(!ui.document_ui(first).envelope_states[2].handle_active);
+  ui::ViewState view;
+  view.document_ui(first).operator_edit.selection.select_only(1);
+  view.document_ui(second).operator_edit.selection.select_only(3);
+  view.document_ui(second).envelope_states[2].handle_active = true;
+  CHECK(view.document_ui(first).operator_edit.selection.primary == 1);
+  CHECK(view.document_ui(second).operator_edit.selection.primary == 3);
+  CHECK(!view.document_ui(first).envelope_states[2].handle_active);
 
   // What a closed document kept goes with it.
   CHECK(session.close_document(second));
   services.prune_histories();
-  ui.prune_documents([&session](patches::DocumentId id) {
+  view.prune_documents([&session](patches::DocumentId id) {
     return session.find_document(id) != nullptr;
   });
   CHECK(services.histories.size() == 1);
   CHECK(services.histories.count(first) == 1);
-  CHECK(ui.documents.size() == 1);
-  CHECK(ui.documents.count(first) == 1);
+  CHECK(view.documents.size() == 1);
+  CHECK(view.documents.count(first) == 1);
 }
 
 } // namespace

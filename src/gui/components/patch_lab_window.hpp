@@ -23,7 +23,7 @@ struct PatchLabContext {
   /// Load a file dropped from outside into one place, asking which
   /// instrument where it holds several.
   std::function<void(const std::filesystem::path &,
-                     UIState::DropState::ApplyPatch)>
+                     AppState::DropState::ApplyPatch)>
       load_dropped_file;
 };
 

@@ -21,7 +21,7 @@
 namespace ui {
 namespace {
 
-using SliderState = UIState::EnvelopeState::SliderState;
+using SliderState = EnvelopeState::SliderState;
 
 /// Lights on each operator the fields `tweak` moves, as its own slider would.
 void light_tweak_fields(PatchEditorContext &context,
@@ -35,7 +35,7 @@ void light_tweak_fields(PatchEditorContext &context,
         fields[static_cast<std::size_t>(ym2612::operator_register_index(slot))];
     const auto raise = [lit](SliderState &field, bool on) {
       if (on) {
-        field = UIState::EnvelopeState::stronger(field, lit);
+        field = EnvelopeState::stronger(field, lit);
       }
     };
     raise(quick.total_level, moved.total_level);
@@ -86,11 +86,11 @@ SliderState render_quick_edit_slider(PatchEditorContext &context,
   }
   ImGui::EndDisabled();
 
-  const SliderState lit = UIState::EnvelopeState::stronger(
-      ImGui::IsItemActive()    ? SliderState::Active
-      : ImGui::IsItemHovered() ? SliderState::Hover
-                               : SliderState::None,
-      from_handle);
+  const SliderState lit =
+      EnvelopeState::stronger(ImGui::IsItemActive()    ? SliderState::Active
+                              : ImGui::IsItemHovered() ? SliderState::Hover
+                                                       : SliderState::None,
+                              from_handle);
   if (lit != SliderState::None) {
     light_tweak_fields(context, instrument, tweak, lit);
   }

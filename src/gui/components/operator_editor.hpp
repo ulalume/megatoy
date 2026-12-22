@@ -1,8 +1,8 @@
 #pragma once
 
-#include "app/state.hpp"
 #include "gui/components/envelope_image.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/view_state.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/types.hpp"
 #include <cmath>
@@ -44,10 +44,10 @@ struct PatchEditorContext;
  * its graph, and a tap on it selects it.
  */
 void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
-                            int slot, UIState::EnvelopeState &envelope_state,
+                            int slot, EnvelopeState &envelope_state,
                             const EnvelopeVoices &voices, bool stacked);
 
 /// Give each selected operator what the others in the selection light, as
-/// UIState::EnvelopeState::echoed. Called before the operators are drawn.
+/// EnvelopeState::echoed. Called before the operators are drawn.
 void echo_selection_highlights(PatchEditorContext &context);
 } // namespace ui

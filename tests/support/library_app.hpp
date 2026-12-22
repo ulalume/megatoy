@@ -26,7 +26,6 @@ struct LibraryApp : App {
   std::filesystem::path folder = root / "patches";
   patches::PatchSession &session = services.patch_session;
   patches::PatchRepository &repository = session.repository();
-  UIState &ui = state.ui_state();
 
   LibraryApp() {
     megatoy::status::clear();
@@ -116,15 +115,16 @@ struct LibraryApp : App {
 
   /// The dialog waiting for an answer: its words and its confirming button.
   std::string question() const {
-    if (const auto &danger = ui.danger_confirmation_state; danger.requested) {
+    if (const auto &danger = state.danger_confirmation_state;
+        danger.requested) {
       return danger.title + "\n" + danger.message + "\n[" +
              danger.confirm_label + "]";
     }
-    if (const auto &prompt = ui.text_prompt_state; prompt.requested) {
+    if (const auto &prompt = state.text_prompt_state; prompt.requested) {
       return prompt.title + "\n" + prompt.label + ": " + prompt.buffer + "\n[" +
              prompt.confirm_label + "]";
     }
-    if (const auto &unsaved = ui.confirmation_state;
+    if (const auto &unsaved = state.confirmation_state;
         unsaved.show_unsaved_changes_dialog) {
       return unsaved.dialog_message +
              (patches::confirmation_offers_save(unsaved) ? "\n[Save]" : "");
@@ -133,7 +133,7 @@ struct LibraryApp : App {
   }
 
   void confirm() {
-    auto &danger = ui.danger_confirmation_state;
+    auto &danger = state.danger_confirmation_state;
     CHECK(danger.requested);
     const auto confirmed = danger.on_confirm;
     danger.clear();
@@ -142,11 +142,11 @@ struct LibraryApp : App {
 
   /// Why the prompt does not take `name`; empty when it does.
   std::string refusal(const std::string &name) const {
-    return ui.text_prompt_state.validator(name);
+    return state.text_prompt_state.validator(name);
   }
 
   void answer(const std::string &name) {
-    auto &prompt = ui.text_prompt_state;
+    auto &prompt = state.text_prompt_state;
     CHECK(prompt.requested);
     CHECK(refusal(name) == "");
     const auto confirmed = prompt.on_confirm;

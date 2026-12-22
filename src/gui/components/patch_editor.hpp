@@ -1,7 +1,7 @@
 #pragma once
 
 #include "app/state.hpp"
-#include "gui/save_export_state.hpp"
+#include "gui/view_state.hpp"
 #include "history/history_manager.hpp"
 #include "patches/patch_session.hpp"
 #include <functional>
@@ -11,14 +11,14 @@
 
 namespace ui {
 
-using PatchEditorState = SaveExportState;
-
 struct PatchEditorContext {
   patches::PatchSession &session;
   AudioManager &audio;
   PreferenceManager::UIPreferences &prefs;
   /// One document's editor state.
-  std::function<UIState::DocumentUi &(patches::DocumentId)> document_ui;
+  std::function<DocumentUi &(patches::DocumentId)> document_ui;
+  /// AppState::disk_versions.
+  std::map<patches::DocumentId, ym2612::Patch> &disk_versions;
   ym2612::OperatorClipboard &operator_clipboard;
   /// Opens an undo step on the document being drawn, making it the active
   /// one first.
@@ -31,6 +31,7 @@ struct PatchEditorContext {
   std::function<void(patches::DocumentId)> request_close;
   std::optional<patches::DocumentId> &reveal_document;
   unsigned int &editor_dock_id;
+  SaveAsMenuPlace &save_as_menu;
   /// The document whose window is being drawn.
   patches::DocumentId document = 0;
   /// Show a document's file's new contents, as one undo step.
@@ -47,7 +48,7 @@ struct PatchEditorContext {
   OperatorEditState &operator_edit() const {
     return document_ui(document).operator_edit;
   }
-  UIState::EnvelopeState &envelope_state(int slot) const {
+  EnvelopeState &envelope_state(int slot) const {
     return document_ui(document).envelope_states[slot];
   }
 };
@@ -79,7 +80,8 @@ void track_instant_patch_history(PatchEditorContext &context,
 }
 
 /// One editor window per open document, docked together as tabs.
-void render_patch_editors(PatchEditorContext &context, PatchEditorState &state);
+void render_patch_editors(PatchEditorContext &context,
+                          AppState::SaveAsState &save_as);
 
 /// The buttons among the editors' tabs: the open patches at their left, a
 /// new one at their right. After the views folded there, which go first.

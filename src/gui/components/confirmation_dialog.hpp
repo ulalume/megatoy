@@ -7,10 +7,10 @@
 namespace ui {
 
 struct ConfirmationDialogContext {
-  UIState::ConfirmationState &state;
-  UIState::DangerConfirmationState &danger_state;
-  UIState::TextPromptState &text_prompt_state;
-  UIState::NewPatchPromptState &new_patch_prompt_state;
+  AppState::ConfirmationState &state;
+  AppState::DangerConfirmationState &danger_state;
+  AppState::TextPromptState &text_prompt_state;
+  AppState::NewPatchPromptState &new_patch_prompt_state;
   /// Close a document without saving it.
   std::function<void(patches::DocumentId)> discard_and_close;
   /// Save a document, then close it once it has nothing left unsaved.

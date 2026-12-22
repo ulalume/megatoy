@@ -14,7 +14,6 @@ namespace ui {
 namespace {
 
 constexpr const char *kTitle = "Change Log";
-bool g_open_requested = false;
 /// Set as the dialog opens: each version's section is put back to its
 /// default, the newest open and the rest closed.
 bool g_reset_sections = false;
@@ -23,11 +22,9 @@ std::deque<bool> g_section_open;
 
 } // namespace
 
-void open_changelog_dialog() { g_open_requested = true; }
-
-void render_changelog_dialog() {
-  if (g_open_requested) {
-    g_open_requested = false;
+void render_changelog_dialog(bool &open_requested) {
+  if (open_requested) {
+    open_requested = false;
     g_reset_sections = true;
     ImGui::OpenPopup(kTitle);
   }

@@ -48,7 +48,7 @@ void request_workspace_folder_removal(AppContext &ctx,
   if (name.empty()) {
     name = path.string();
   }
-  ctx.ui_state().danger_confirmation_state.request(
+  ctx.state.danger_confirmation_state.request(
       "Delete Folder?",
       "Delete \"" + name +
           "\"?\n\nThis permanently deletes the folder and all of its patches "
@@ -122,7 +122,7 @@ static void confirm_large_folder_change(AppContext &ctx,
   constexpr std::size_t kWarnThreshold = 200;
   const std::size_t patches = count_patches(entry);
   if (patches::is_folder(entry) && patches >= kWarnThreshold) {
-    ctx.ui_state().danger_confirmation_state.request(
+    ctx.state.danger_confirmation_state.request(
         title,
         "\"" + entry.name + "\" holds " + std::to_string(patches) +
             " patches.\n\n" + consequence,
@@ -317,7 +317,7 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
   const auto perform = [&ctx, entry]() { perform_patch_deletion(ctx, entry); };
   if (platform::trash::available()) {
     const std::string trash = platform::trash::name();
-    ctx.ui_state().danger_confirmation_state.request(
+    ctx.state.danger_confirmation_state.request(
         "Move to " + trash + "?",
         "Move \"" + entry.name + "\" to the " + trash + "?\n\nThis moves " +
             what + " to the " + trash + "." + others,
@@ -326,7 +326,7 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
   }
   const std::string location =
       megatoy::platform::is_web() ? "from browser storage" : "from disk";
-  ctx.ui_state().danger_confirmation_state.request(
+  ctx.state.danger_confirmation_state.request(
       folder ? "Delete Folder?" : "Delete Patch?",
       "Delete \"" + entry.name + "\"?\n\nThis deletes " + what + " " +
           location + "." + others,
@@ -539,7 +539,7 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
   const std::string label = folder ? "Folder name" : "Filename";
   const std::string initial = patches::renamable_name(entry);
 
-  ctx.ui_state().text_prompt_state.request(
+  ctx.state.text_prompt_state.request(
       title, label, initial, "Rename",
       [&ctx, entry](const std::string &new_stem) {
         confirm_large_folder_change(
@@ -578,7 +578,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
   if (!session.can_create_patch_in(folder)) {
     return;
   }
-  ctx.ui_state().new_patch_prompt_state.request(
+  ctx.state.new_patch_prompt_state.request(
       folder, session.save_formats(),
       [&ctx, folder](const std::string &name, const std::string &extension) {
         auto &patch_session = ctx.services.patch_session;
@@ -607,7 +607,7 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
        ctx.services.path_service.file_system().read_directory(parent)) {
     existing.push_back(item.path.filename().string());
   }
-  ctx.ui_state().text_prompt_state.request(
+  ctx.state.text_prompt_state.request(
       "New Folder", "Folder name",
       patches::unused_folder_name(existing, "New folder"), "Create",
       [&ctx, parent](const std::string &name) {
@@ -685,7 +685,7 @@ void request_patch_duplicate(AppContext &ctx,
 
 #if defined(MEGATOY_PLATFORM_WEB)
   // No file dialog to name the copy, so the dialog at the top level does.
-  auto &duplicate = ctx.ui_state().patch_duplicate_state;
+  auto &duplicate = ctx.state.patch_duplicate_state;
   duplicate.patch = std::move(patch);
   duplicate.metadata = entry.metadata;
   duplicate.dialog.stem = stem;
@@ -729,7 +729,7 @@ void request_patch_duplicate(AppContext &ctx,
 /// The copy's name, format and folder, asked for outside the browser window
 /// the menu item was clicked in.
 void render_patch_duplicate_dialog(AppContext &ctx) {
-  auto &duplicate = ctx.ui_state().patch_duplicate_state;
+  auto &duplicate = ctx.state.patch_duplicate_state;
   if (!duplicate.dialog.requested && !duplicate.dialog.open) {
     return;
   }
@@ -741,16 +741,16 @@ void render_patch_duplicate_dialog(AppContext &ctx) {
              const std::string &extension, bool overwrite) {
         auto &patch_session = ctx.services.patch_session;
         const auto result = patch_session.repository().save_patch_in(
-            folder, ctx.ui_state().patch_duplicate_state.patch, stem, overwrite,
+            folder, ctx.state.patch_duplicate_state.patch, stem, overwrite,
             extension);
         switch (result.status) {
         case patches::SavePatchResult::Status::Success:
           patch_session.repository().copy_patch_metadata(
-              ctx.ui_state().patch_duplicate_state.metadata, result.path);
+              ctx.state.patch_duplicate_state.metadata, result.path);
           patch_session.repository().refresh();
           announce_saved_patch(ctx, result.path);
           open_duplicate(ctx, result.path,
-                         ctx.ui_state().patch_duplicate_state.patch);
+                         ctx.state.patch_duplicate_state.patch);
           break;
         case patches::SavePatchResult::Status::Duplicate:
           megatoy::status::error("A patch named \"" + stem +

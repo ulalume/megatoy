@@ -45,7 +45,7 @@ Answer answer_buttons(const char *confirm_label, bool can_confirm) {
  * Confirm is refused while the name is one the folder cannot take -- empty,
  * unusable, or already there in the chosen format -- and says which.
  */
-void render_new_patch_prompt(UIState::NewPatchPromptState &prompt) {
+void render_new_patch_prompt(AppState::NewPatchPromptState &prompt) {
   constexpr const char *kTitle = "New Patch";
   if (prompt.requested) {
     ImGui::OpenPopup(kTitle);
@@ -143,7 +143,7 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     // would otherwise put the dialog straight back up.
     confirmation_state.show_unsaved_changes_dialog = false;
     if (confirmation_state.operation ==
-            UIState::ConfirmationState::Operation::Close &&
+            AppState::ConfirmationState::Operation::Close &&
         context.keep_open) {
       context.keep_open(confirmation_state.pending_document);
     }
@@ -153,7 +153,7 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     ImGui::Spacing();
 
     const bool closing = confirmation_state.operation ==
-                         UIState::ConfirmationState::Operation::Close;
+                         AppState::ConfirmationState::Operation::Close;
     const auto finish = [&confirmation_state]() {
       confirmation_state.show_unsaved_changes_dialog = false;
       ImGui::CloseCurrentPopup();
