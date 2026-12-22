@@ -397,4 +397,16 @@ void PatchSession::restore_snapshot(DocumentId id,
   }
 }
 
+void PatchSession::restore_contents(DocumentId id, ym2612::Patch patch) {
+  auto *document = find_document(id);
+  if (document == nullptr) {
+    return;
+  }
+  patch.name = document->patch().name;
+  document->patch() = std::move(patch);
+  if (is_active(*document)) {
+    apply_patch_to_audio();
+  }
+}
+
 } // namespace patches

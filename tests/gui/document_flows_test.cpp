@@ -1,5 +1,6 @@
 #include "gui/save_export_actions.hpp"
 #include "gui/ui_document_flows.hpp"
+#include "gui/ui_file_requests.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "gui/window_title.hpp"
 #include "support/headless_imgui.hpp"
@@ -291,6 +292,39 @@ active "b" 5 modified patches/b.dmp
   patch_actions::activate_document(app.context, a);
   app.services.history().undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
+}
+
+TEST_CASE("undoing an edit leaves the patch the file it has now") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  app.open("patches/lead.dmp");
+  app.edit(5);
+  request_patch_rename(app.context, app.entry("patches/lead.dmp"));
+  app.answer("solo");
+  CHECK(app.session.save_current_patch().is_success());
+  megatoy::status::clear();
+  const std::string saved = R"(
+patches/solo.dmp 5
+active "solo" 5 patches/solo.dmp
+)";
+  app.expect(saved);
+  auto &history = app.services.history();
+  history.undo(app.context);
+  app.expect(R"(
+patches/solo.dmp 5
+active "solo" 4 modified patches/solo.dmp
+)");
+  history.redo(app.context);
+  app.expect(saved);
+
+  // A step that parted the two brings them together again.
+  patch_actions::begin_change(app.context, "Random", {});
+  app.session.current_patch().name.clear();
+  app.session.set_current_patch_path({});
+  patch_actions::commit_change(app.context);
+  app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
+  history.undo(app.context);
+  app.expect(saved);
 }
 
 TEST_CASE("a patch counts as unsaved while its file is gone") {

@@ -333,6 +333,8 @@ public:
   void restore_snapshot(const PatchSnapshot &snapshot);
   /// Restore into one document; nothing happens once it has been closed.
   void restore_snapshot(DocumentId id, const PatchSnapshot &snapshot);
+  /// Puts `patch` in the document, which keeps its file and its name.
+  void restore_contents(DocumentId id, ym2612::Patch patch);
 
   /**
    * True when Save writes straight back to the current file. False means the
