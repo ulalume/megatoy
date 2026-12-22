@@ -1,6 +1,5 @@
 #pragma once
 
-#include "gui/components/bar_centre_fit.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
 #include "input_state.hpp"
 #include "preferences/preference_manager.hpp"
@@ -22,14 +21,6 @@ struct MidiKeyboardState {
   uint8_t cached_octave = 0;
   uint8_t cached_upper_octave = 0;
   std::vector<TypingKeys> cached_keyboards;
-  struct PlaybackState {
-    bool playing = false;
-    float timer = 0.0f;
-    std::size_t next_index = 0;
-    bool note_active = false;
-    ym2612::Note current_note{};
-    std::vector<ym2612::Note> sequence_snapshot;
-  } playback;
   bool initialized = false;
   /// The keys this keyboard turned on, under the mouse and the fingers.
   std::vector<ym2612::Note> held_notes;
@@ -53,7 +44,6 @@ struct MidiKeyboardState {
   /// Set when the keys typing plays change, so the keyboard scrolls to show
   /// them.
   bool typing_range_moved = false;
-  std::vector<ym2612::Note> playback_sequence;
 };
 
 struct MidiKeyboardContext {
@@ -66,19 +56,5 @@ struct MidiKeyboardContext {
 };
 
 void render_midi_keyboard(const char *title, MidiKeyboardContext &context);
-
-/// The size the scale's Play switch takes in the menu bar at `fit`; the
-/// switch is what is centred, the note follows it.
-BarCentreSize scale_play_size(const MidiKeyboardContext &context,
-                              BarCentreFit fit);
-
-/**
- * The switch that plays the keyboard's scale, drawn like the menu bar's menus
- * on their row at `row_y` and centred between `left` and `right`, with the
- * scale's name beside it at the full fit and its icon alone at the least. It
- * keeps one width and place whether it reads Play or Stop.
- */
-void render_scale_play(MidiKeyboardContext &context, BarCentreFit fit,
-                       float left, float right, float row_y);
 
 } // namespace ui

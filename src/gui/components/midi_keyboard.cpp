@@ -4,7 +4,6 @@
 #include "core/types.hpp"
 #include "gui/areas.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "gui/fonts/megatoy_icons.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/input/key_name_utils.hpp"
 #include "gui/input/keyboard_typing.hpp"
@@ -24,8 +23,6 @@
 
 namespace ui {
 namespace {
-
-constexpr float playback_step_duration = 0.35f;
 
 /// The chromatic keyboard's narrowest white key, and its black keys' width
 /// and height against a white key's.
@@ -125,29 +122,6 @@ bool scale_combo(const char *id, Scale &scale) {
   return picked;
 }
 
-std::vector<ym2612::Note>
-build_playback_sequence(const std::vector<Key> &scale_keys,
-                        uint8_t base_octave) {
-  std::vector<ym2612::Note> sequence;
-  if (scale_keys.empty()) {
-    return sequence;
-  }
-  std::vector<Key> keys_with_top = scale_keys;
-  keys_with_top.push_back(scale_keys.front());
-  int current_octave = std::clamp<int>(base_octave, 0, 7);
-  int prev_key_value = -1;
-  for (const auto key : keys_with_top) {
-    const int key_value = static_cast<int>(key);
-    if (prev_key_value >= 0 && key_value < prev_key_value) {
-      current_octave = std::min(current_octave + 1, 7);
-    }
-    sequence.push_back(ym2612::Note{
-        static_cast<uint8_t>(std::clamp(current_octave, 0, 7)), key});
-    prev_key_value = key_value;
-  }
-  return sequence;
-}
-
 /// Lets go of the keys the mouse and fingers hold, for a frame the keys are
 /// not drawn in and so cannot see them lift.
 void release_held_keys(MidiKeyboardContext &context) {
@@ -158,79 +132,6 @@ void release_held_keys(MidiKeyboardContext &context) {
   }
   context.state.held_notes.clear();
   context.state.fingers_on_keyboard.clear();
-}
-
-void stop_playback(MidiKeyboardContext &context) {
-  auto &playback = context.state.playback;
-  if (playback.note_active && context.key_off) {
-    context.key_off(playback.current_note);
-  }
-  playback.note_active = false;
-  playback.playing = false;
-  playback.timer = 0.0f;
-  playback.next_index = 0;
-  playback.sequence_snapshot.clear();
-}
-
-bool can_play_scale(const MidiKeyboardContext &context) {
-  return !context.state.playback_sequence.empty() && context.key_on &&
-         context.key_off;
-}
-
-/// The scale the keyboard is set to, as "C Major" or "Chromatic".
-std::string scale_title(const InputState &input) {
-  const auto &settings = input.midi_keyboard_settings;
-  const char *scale = scale_name(settings.scale);
-  if (settings.scale == Scale::CHROMATIC) {
-    return scale;
-  }
-  return std::string(key_names[static_cast<int>(settings.key)]) + " " + scale;
-}
-
-void start_playback(MidiKeyboardContext &context) {
-  if (!can_play_scale(context)) {
-    return;
-  }
-  stop_playback(context);
-  context.state.playback.sequence_snapshot = context.state.playback_sequence;
-  context.state.playback.playing = true;
-  context.state.playback.timer = 0.0f;
-  context.state.playback.next_index = 0;
-}
-
-void update_playback(MidiKeyboardContext &context, float delta_time) {
-  auto &playback = context.state.playback;
-  const auto &sequence = playback.sequence_snapshot;
-  if (!playback.playing) {
-    return;
-  }
-  if (sequence.empty() || !context.key_on || !context.key_off) {
-    stop_playback(context);
-    return;
-  }
-  // The next note is due on time, not at the next input.
-  keep_drawing();
-
-  playback.timer -= delta_time;
-  if (playback.timer > 0.0f) {
-    return;
-  }
-
-  if (playback.note_active) {
-    context.key_off(playback.current_note);
-    playback.note_active = false;
-  }
-
-  const ym2612::Note &next_note = sequence[playback.next_index];
-  context.key_on(next_note, 127);
-  playback.current_note = next_note;
-  playback.note_active = true;
-
-  playback.next_index = (playback.next_index + 1) % sequence.size();
-  playback.timer += playback_step_duration;
-  if (playback.timer < 0.0f) {
-    playback.timer = playback_step_duration;
-  }
 }
 
 bool refresh_state(MidiKeyboardState &state, const InputState &input,
@@ -280,8 +181,6 @@ bool refresh_state(MidiKeyboardState &state, const InputState &input,
     }
   }
 
-  state.playback_sequence =
-      build_playback_sequence(state.scale_keys, input.keyboard_typing_octave);
   state.typing_range_moved = true;
   state.initialized = true;
   return true;
@@ -335,8 +234,6 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
 
   refresh_state(context.state, input, keyboards);
   const auto &key_mappings = context.state.key_mappings;
-
-  update_playback(context, ImGui::GetIO().DeltaTime);
 
   // A key pressed with Command, Control or Option is a shortcut's, such as
   // Command+S, and one pressed in a text field is text: neither plays. The
@@ -784,80 +681,5 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
 
   ImGui::End();
 };
-
-namespace {
-
-/// The switch's two faces at `fit`, under one ID so it stays the same item
-/// as it toggles.
-std::pair<const char *, const char *> scale_play_labels(BarCentreFit fit) {
-  if (fit == BarCentreFit::Icon) {
-    return {ICON_MEGATOY_PLAY "###scale_play",
-            ICON_MEGATOY_STOP "###scale_play"};
-  }
-  return {ICON_MEGATOY_PLAY " Play###scale_play",
-          ICON_MEGATOY_STOP " Stop###scale_play"};
-}
-
-float scale_play_switch_width(BarCentreFit fit) {
-  const auto [play, stop] = scale_play_labels(fit);
-  return std::max(ImGui::CalcTextSize(play, nullptr, true).x,
-                  ImGui::CalcTextSize(stop, nullptr, true).x);
-}
-
-std::string scale_play_note(const MidiKeyboardContext &context) {
-  return scale_title(context.input_state) + " Scale";
-}
-
-} // namespace
-
-BarCentreSize scale_play_size(const MidiKeyboardContext &context,
-                              BarCentreFit fit) {
-  const float width = scale_play_switch_width(fit);
-  if (fit != BarCentreFit::Full) {
-    return {width, width};
-  }
-  return {width, width + ImGui::GetStyle().ItemSpacing.x +
-                     ImGui::CalcTextSize(scale_play_note(context).c_str()).x};
-}
-
-void render_scale_play(MidiKeyboardContext &context, BarCentreFit fit,
-                       float left, float right, float row_y) {
-  const ImGuiStyle &style = ImGui::GetStyle();
-  const auto [play, stop] = scale_play_labels(fit);
-  const float width = scale_play_switch_width(fit);
-  const float min_x = left + style.ItemSpacing.x;
-  const float max_x = right - style.ItemSpacing.x;
-  if (max_x - min_x < width) {
-    return;
-  }
-
-  const bool playing = context.state.playback.playing;
-  const float x = std::clamp(ImGui::GetWindowWidth() * 0.5f - width * 0.5f,
-                             min_x, max_x - width);
-  ImGui::SetCursorPos(ImVec2(x, row_y));
-  ImGui::BeginDisabled(!playing && !can_play_scale(context));
-  ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, bar_item_spacing());
-  if (ImGui::Selectable(playing ? stop : play, false, ImGuiSelectableFlags_None,
-                        ImVec2(width, 0.0f))) {
-    if (playing) {
-      stop_playback(context);
-    } else {
-      start_playback(context);
-    }
-  }
-  ImGui::PopStyleVar();
-  ImGui::EndDisabled();
-
-  const std::string note = scale_play_note(context);
-  if (fit == BarCentreFit::Full &&
-      x + width + style.ItemSpacing.x + ImGui::CalcTextSize(note.c_str()).x <=
-          max_x) {
-    ImGui::SameLine();
-    ImGui::TextColored(styles::color(styles::MegatoyCol::TextMuted), "%s",
-                       note.c_str());
-  } else if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::SetTooltip("%s", note.c_str());
-  }
-}
 
 } // namespace ui

@@ -2,7 +2,6 @@
 
 #include "gui/ui_scale.hpp"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <imgui.h>
@@ -27,13 +26,6 @@ inline float patch_row_height() {
 /// How wide a patch's icon is drawn on its list row.
 inline float patch_row_icon_width() {
   return std::round(ImGui::GetFontSize() * kPatchRowIconScale);
-}
-
-/// Space the menu bar's items are laid out with, which makes their highlight
-/// stop 6 px short of the bar's top and bottom.
-inline float bar_item_spacing() {
-  return std::max(ImGui::GetStyle().FramePadding.y * 2.0f - scale::px(12.0f),
-                  0.0f);
 }
 
 /// BeginMenu, BeginPopup and BeginPopupContextItem with their items spaced
