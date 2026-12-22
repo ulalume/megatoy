@@ -15,10 +15,8 @@
 
 namespace ui::selector_detail {
 
-/// Whether the entry offers Rename and Delete, in its menu and by key.
+/// Whether the entry can be renamed, or moved to another folder.
 bool entry_can_rename(const PatchSelectorContext &context,
-                      const patches::PatchEntry &entry);
-bool entry_can_delete(const PatchSelectorContext &context,
                       const patches::PatchEntry &entry);
 
 /// Right-click menu for the last drawn item.

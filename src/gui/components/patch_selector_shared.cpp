@@ -28,15 +28,7 @@ bool entry_can_rename(const PatchSelectorContext &context,
                       const patches::PatchEntry &entry) {
   const bool protected_folder = context.folder_is_protected &&
                                 context.folder_is_protected(entry.full_path);
-  return patches::entry_can_rename(context.repository, entry,
-                                   static_cast<bool>(context.rename_patch),
-                                   protected_folder);
-}
-
-bool entry_can_delete(const PatchSelectorContext &context,
-                      const patches::PatchEntry &entry) {
-  return patches::entry_can_delete(context.repository, entry,
-                                   static_cast<bool>(context.delete_patch));
+  return !protected_folder && context.repository.can_rename_patch(entry);
 }
 
 void entry_context_menu(PatchSelectorContext &context,
@@ -46,25 +38,11 @@ void entry_context_menu(PatchSelectorContext &context,
     return;
   }
 
-  const patches::EntryMenuCapabilities available{
-      .create_patch = static_cast<bool>(context.create_patch_in),
-      .create_folder = static_cast<bool>(context.create_folder_in),
-      .save_current = static_cast<bool>(context.save_current_patch),
-      .download_folder = static_cast<bool>(context.download_entry),
-      .download_current = static_cast<bool>(context.download_current_patch),
-      .download_patch = static_cast<bool>(context.download_patch_entry),
-      .save_to_storage =
-          static_cast<bool>(context.save_current_patch_to_storage),
-      .save_as = static_cast<bool>(context.save_current_patch_as),
-      .duplicate = static_cast<bool>(context.duplicate_patch),
-      .rename = static_cast<bool>(context.rename_patch),
-      .delete_patch = static_cast<bool>(context.delete_patch),
-      .remove_folder = static_cast<bool>(context.remove_folder),
-      .reveal = static_cast<bool>(context.reveal_in_file_manager)};
   const bool protected_folder = context.folder_is_protected &&
                                 context.folder_is_protected(entry.full_path);
   const auto actions = patches::entry_menu_actions(
-      context.session, entry, available, protected_folder, allow_remove_folder);
+      context.session, entry, megatoy::platform::is_web(), protected_folder,
+      allow_remove_folder);
 
   // Separators sit between groups, so one is drawn only once the group above
   // it has something in it.
@@ -147,8 +125,6 @@ void entry_context_menu(PatchSelectorContext &context,
     }
   }
 
-  // Whether a file manager exists is the composition root's call -- the
-  // callback is simply absent on platforms without one.
   if (begin_group(actions.reveal)) {
     if (ImGui::MenuItem(megatoy::system::reveal_in_file_manager_label())) {
       // An instrument inside a bank shows the bank, the file it is in.

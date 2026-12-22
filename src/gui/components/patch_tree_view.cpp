@@ -231,7 +231,7 @@ void handle_row_keys(PatchSelectorContext &context,
     }
   } else if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
              ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) {
-    if (entry_can_delete(context, entry)) {
+    if (context.repository.can_delete_patch(entry)) {
       context.delete_patch(entry);
     }
   }
