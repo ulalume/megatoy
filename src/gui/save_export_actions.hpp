@@ -8,9 +8,6 @@
 
 namespace ui {
 
-const char *save_label_for(const patches::PatchSession &session,
-                           bool is_user_patch);
-
 /// Save a patch the session can save in place.
 void trigger_save(patches::PatchSession &session);
 void request_save_as(SaveExportState &state);

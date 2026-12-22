@@ -73,6 +73,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/history/history_manager.cpp
   src/midi/midi_input_manager.cpp
   src/patches/document_confirmation.cpp
+  src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/patches/patch_entry_actions.cpp
   src/patches/patch_lab_sources.cpp
@@ -155,7 +156,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/areas.cpp
   src/gui/file_prompts.cpp
   src/gui/patch_save_dialog.cpp
-  src/gui/save_as_dialog.cpp
   src/gui/save_export_actions.cpp
   src/gui/components/status_toasts.cpp
   src/gui/components/preview/algorithm_preview.cpp

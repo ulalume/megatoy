@@ -6,12 +6,12 @@
 #include "gui/file_prompts.hpp"
 #include "gui/library_undo.hpp"
 #include "gui/patch_save_dialog.hpp"
-#include "gui/save_as_dialog.hpp"
 #include "gui/save_export_actions.hpp"
 #include "patch_actions.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
+#include "patches/save_as_dialog.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "system/file_manager.hpp"
@@ -464,7 +464,7 @@ static void perform_patch_copy(AppContext &ctx,
                                const patches::PatchEntry &destination) {
   // A patch inside a bank or a package becomes a file of its own.
   const auto copy = ctx.services.patch_session.repository().copy_patch(
-      entry, destination, kFallbackSaveAsExtension);
+      entry, destination, patches::kFallbackSaveAsExtension);
   if (!copy) {
     megatoy::status::error("Could not copy \"" + entry.name + "\".");
     return;
@@ -679,8 +679,8 @@ void request_patch_duplicate(AppContext &ctx,
     megatoy::status::error("Could not read \"" + entry.name + "\".");
     return;
   }
-  const std::string stem = duplicate_stem(patches::entry_stem(entry));
-  const std::string extension = default_save_as_extension(
+  const std::string stem = patches::duplicate_stem(patches::entry_stem(entry));
+  const std::string extension = patches::default_save_as_extension(
       entry.full_path.extension().string(), session.save_formats());
   const auto source_folder = writable_entry_folder(ctx, entry);
 
@@ -691,14 +691,14 @@ void request_patch_duplicate(AppContext &ctx,
   duplicate.metadata = entry.metadata;
   duplicate.dialog.stem = stem;
   duplicate.dialog.extension = extension;
-  duplicate.dialog.folder = save_as_initial_folder(
-      save_as_folder_choices(session.repository().workspace().folders()),
-      default_save_as_folder(source_folder,
-                             platform::web::default_workspace_folder()));
+  duplicate.dialog.folder = patches::save_as_initial_folder(
+      patches::save_as_folder_choices(
+          session.repository().workspace().folders()),
+      source_folder.value_or(platform::web::default_workspace_folder()));
   duplicate.dialog.requested = true;
 #else
-  const auto start_directory = default_save_as_folder(
-      source_folder, ctx.services.preference_manager.last_save_directory());
+  const auto start_directory = source_folder.value_or(
+      ctx.services.preference_manager.last_save_directory());
   const auto formats = session.save_formats();
   auto answer = ask_save_path({start_directory, stem, formats, extension});
   if (answer.status == patches::SavePathAnswer::Status::Cancelled) {

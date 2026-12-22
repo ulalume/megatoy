@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace ui {
+namespace patches {
 
 std::string
 default_save_as_extension(std::string_view current_extension,
@@ -16,12 +16,6 @@ default_save_as_extension(std::string_view current_extension,
     return writable->extension;
   }
   return std::string(kFallbackSaveAsExtension);
-}
-
-std::filesystem::path default_save_as_folder(
-    const std::optional<std::filesystem::path> &writable_source_folder,
-    const std::filesystem::path &default_folder) {
-  return writable_source_folder.value_or(default_folder);
 }
 
 std::vector<megatoy::workspace::Folder>
@@ -39,8 +33,8 @@ std::filesystem::path save_as_target_path(const std::filesystem::path &folder,
                                           std::string_view stem,
                                           std::string_view extension) {
   // The same name the storage builds, so both agree on what already exists.
-  const std::string name = patches::sanitize_filename(
-      std::string(stem.empty() ? kFallbackSaveAsStem : stem));
+  const std::string name =
+      sanitize_filename(std::string(stem.empty() ? kFallbackStem : stem));
   return folder / (name + std::string(extension));
 }
 
@@ -62,4 +56,4 @@ bool save_as_shows_folder_choice(
   return choices.size() > 1;
 }
 
-} // namespace ui
+} // namespace patches

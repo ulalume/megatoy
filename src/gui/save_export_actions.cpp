@@ -2,9 +2,9 @@
 #include "components/common.hpp"
 #include "core/status.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "gui/save_as_dialog.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
+#include "patches/save_as_dialog.hpp"
 #include "platform/platform_config.hpp"
 #include <filesystem>
 #include <imgui.h>
@@ -18,11 +18,6 @@
 #endif
 
 namespace ui {
-
-const char *save_label_for(const patches::PatchSession &session,
-                           bool is_user_patch) {
-  return session.save_label_for(is_user_patch);
-}
 
 std::string saved_path_label(const patches::PatchSession &session,
                              const std::filesystem::path &path) {
@@ -71,14 +66,15 @@ void open_save_to_storage_dialog(patches::PatchSession &session,
                                  SaveExportState &state) {
   auto &dialog = state.save_as_dialog;
   dialog.stem = save_as_stem_suggestion(session);
-  dialog.extension = default_save_as_extension(
+  dialog.extension = patches::default_save_as_extension(
       std::filesystem::path(session.current_patch_path()).extension().string(),
       session.save_formats());
 
-  dialog.folder = save_as_initial_folder(
-      save_as_folder_choices(session.repository().workspace().folders()),
-      default_save_as_folder(session.writable_source_folder(),
-                             platform::web::default_workspace_folder()));
+  dialog.folder = patches::save_as_initial_folder(
+      patches::save_as_folder_choices(
+          session.repository().workspace().folders()),
+      session.writable_source_folder().value_or(
+          platform::web::default_workspace_folder()));
   dialog.requested = true;
 }
 
@@ -195,12 +191,13 @@ void render_save_export_popups(patches::PatchSession &session,
   // The file dialog asks for the format too, starting on the patch's own.
   if (state.save_as_requested) {
     state.save_as_requested = false;
-    announce_save(session,
-                  session.save_current_patch_as(default_save_as_extension(
-                      std::filesystem::path(session.current_patch_path())
-                          .extension()
-                          .string(),
-                      session.save_formats())));
+    announce_save(
+        session,
+        session.save_current_patch_as(patches::default_save_as_extension(
+            std::filesystem::path(session.current_patch_path())
+                .extension()
+                .string(),
+            session.save_formats())));
   }
 #endif
 }

@@ -1,8 +1,8 @@
 #include "patch_save_dialog.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/modal.hpp"
-#include "gui/save_as_dialog.hpp"
 #include "patches/filename_utils.hpp"
+#include "patches/save_as_dialog.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -105,8 +105,8 @@ void render_patch_save_dialog(
       ui::end_combo();
     }
 
-    const auto choices = save_as_folder_choices(workspace.folders());
-    if (save_as_shows_folder_choice(choices)) {
+    const auto choices = patches::save_as_folder_choices(workspace.folders());
+    if (patches::save_as_shows_folder_choice(choices)) {
       std::string folder_preview = state.folder.filename().string();
       for (const auto &folder : choices) {
         if (folder.path == state.folder) {
@@ -135,7 +135,7 @@ void render_patch_save_dialog(
 
     const std::string error = filename_error(state.stem);
     overwrites = error.empty() && !state.folder.empty() &&
-                 std::filesystem::exists(save_as_target_path(
+                 std::filesystem::exists(patches::save_as_target_path(
                      state.folder, state.stem, state.extension));
     warning_line(
         !error.empty() ? std::string_view(error)
