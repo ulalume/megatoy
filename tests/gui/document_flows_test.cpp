@@ -1,0 +1,310 @@
+#include "gui/save_export_actions.hpp"
+#include "gui/ui_document_flows.hpp"
+#include "gui/ui_frame_contexts.hpp"
+#include "gui/window_title.hpp"
+#include "support/headless_imgui.hpp"
+#include "support/library_app.hpp"
+
+#include <chrono>
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace ui::renderer_detail;
+using Answers = ui::ConfirmationDialogContext;
+
+/// Presses one of the buttons of the dialog about unsaved changes.
+void reply(LibraryApp &app,
+           std::function<void(patches::DocumentId)> Answers::*button) {
+  const auto document = app.ui.confirmation_state.pending_document;
+  app.ui.confirmation_state = {};
+  FrameContexts frame(app.context);
+  (frame.confirmation.*button)(document);
+}
+
+/// Runs the Save As that was asked for, as drawing the editor does.
+void draw_save_as(LibraryApp &app) {
+  const HeadlessImGui gui;
+  ImGui::NewFrame();
+  ui::render_save_export_popups(app.session, app.ui.save_export_state);
+  ImGui::EndFrame();
+}
+
+patches::DocumentId drop(LibraryApp &app, const fs::path &file) {
+  auto environment = make_drop_environment(app.context);
+  drop_actions::handle_drop(environment, file);
+  return app.session.active_document_id();
+}
+
+TEST_CASE("closing asks where there are unsaved changes") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.add("patches/b.dmp", 2);
+  app.add("patches/c.dmp", 4);
+  const auto a = app.open("patches/a.dmp");
+  const auto c = app.open("patches/c.dmp");
+  const auto b = app.open("patches/b.dmp");
+  app.edit(5);
+
+  request_close_document(app.context, a);
+  CHECK(app.question() == "");
+  request_close_document(app.context, b);
+  CHECK(app.question() == "Save changes to \"b\" before closing?\n[Save]");
+  app.ui.reveal_document.reset();
+  reply(app, &Answers::keep_open);
+  CHECK(app.ui.reveal_document == b);
+  app.expect(R"(
+patches/a.dmp 1
+patches/b.dmp 2
+patches/c.dmp 4
+open "c" 4 patches/c.dmp
+active "b" 5 modified patches/b.dmp
+)");
+
+  request_close_document(app.context, b);
+  reply(app, &Answers::discard_and_close);
+  CHECK(app.ui.reveal_document == c);
+  request_close_document(app.context, c);
+  request_close_document(app.context, app.session.active_document_id());
+  CHECK(app.question() == "");
+  app.expect(R"(
+patches/a.dmp 1
+patches/b.dmp 2
+patches/c.dmp 4
+active "Untitled" 3
+)");
+}
+
+TEST_CASE("saving before a close keeps open what was not saved") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.add_bank("patches/bank.opm", {1, 2});
+  add_patch(app.root / "disk/out.dmp", 1);
+  const auto a = app.open("patches/a.dmp");
+  app.edit(5);
+  const auto out = drop(app, app.root / "disk/out.dmp");
+  app.edit(6);
+  const auto instrument = app.open("patches/bank.opm/1_v2");
+  app.edit(7);
+
+  request_close_document(app.context, a);
+  reply(app, &Answers::save_and_close);
+  fs::remove_all(app.root / "disk");
+  request_close_document(app.context, out);
+  reply(app, &Answers::save_and_close);
+  CHECK(app.session.active_document_id() == out);
+  // An instrument of a bank is saved as a file of its own.
+  request_close_document(app.context, instrument);
+  reply(app, &Answers::save_and_close);
+  draw_save_as(app);
+  CHECK(fake_desktop.offered == app.folder / "v2.dmp");
+  app.expect(R"(
+patches/a.dmp 5
+patches/bank.opm 1 2
+open "out" 6 modified /disk/out.dmp
+active "v2" 7 modified patches/bank.opm/1_v2
+success: Saved patches/a.dmp
+error: Failed to write disk/out.dmp
+)");
+
+  megatoy::status::clear();
+  fake_desktop.choose(app.folder / "solo.dmp");
+  request_close_document(app.context, instrument);
+  reply(app, &Answers::save_and_close);
+  draw_save_as(app);
+  app.expect(R"(
+patches/a.dmp 5
+patches/bank.opm 1 2
+patches/solo.dmp 7
+open "out" 6 modified /disk/out.dmp
+active "solo" 7 patches/solo.dmp
+success: Saved patches/solo.dmp
+)");
+}
+
+TEST_CASE("a patch in a read only folder is saved elsewhere") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.add_workspace_folder(app.root / "other");
+  set_read_only(app.services.preference_manager.workspace(), app.folder);
+  app.repository.refresh();
+  const auto a = app.open("patches/a.dmp");
+  app.edit(5);
+  fake_desktop.choose(app.root / "other/a.dmp");
+  save_and_close_document(app.context, a);
+  draw_save_as(app);
+  app.expect(R"(
+other/a.dmp 5
+patches/a.dmp 1
+active "a" 5 other/a.dmp
+success: Saved other/a.dmp
+)");
+}
+
+/// The question an exit asks; none when the app may close.
+std::string ask_to_exit(LibraryApp &app) {
+  app.services.gui_manager.set_should_close(false);
+  app.ui.confirmation_state = patches::exit_confirmation(app.session);
+  return app.question();
+}
+
+TEST_CASE("the app closes only once everything is saved") {
+  LibraryApp app;
+  const auto &gui = app.services.gui_manager;
+  app.add("patches/a.dmp", 1);
+  add_patch(app.root / "disk/out.dmp", 1);
+  const auto a = app.open("patches/a.dmp");
+  app.edit(5);
+  drop(app, app.root / "disk/out.dmp");
+  app.edit(6);
+
+  CHECK(ask_to_exit(app) == "2 patches have unsaved changes. Do you want to "
+                            "discard them and exit?");
+  save_and_exit(app.context, a);
+  CHECK(!gui.get_should_close());
+
+  fs::remove_all(app.root / "disk");
+  CHECK(ask_to_exit(app) == "Save changes to \"out\" before exiting?\n[Save]");
+  reply(app, &Answers::save_and_exit);
+  CHECK(!gui.get_should_close());
+  app.expect(R"(
+patches/a.dmp 5
+open "a" 5 patches/a.dmp
+active "out" 6 modified /disk/out.dmp
+success: Saved patches/a.dmp
+error: Failed to write disk/out.dmp
+)");
+
+  fs::create_directories(app.root / "disk");
+  ask_to_exit(app);
+  reply(app, &Answers::save_and_exit);
+  CHECK(gui.get_should_close());
+  CHECK(app.session.modified_document_count() == 0);
+}
+
+TEST_CASE("the app stays open while an untitled patch has no file") {
+  LibraryApp app;
+  const auto &gui = app.services.gui_manager;
+  app.edit(5);
+  const auto untitled = app.session.active_document_id();
+  CHECK(ask_to_exit(app) ==
+        "You have unsaved changes. Do you want to discard them and exit?");
+  save_and_exit(app.context, untitled);
+  CHECK(!gui.get_should_close());
+  app.expect("\npatches/\nactive \"Untitled\" 5 modified\n");
+
+  fake_desktop.choose(app.folder / "new.dmp");
+  save_and_exit(app.context, untitled);
+  CHECK(gui.get_should_close());
+
+  app.edit(6);
+  ask_to_exit(app);
+  FrameContexts(app.context).confirmation.confirm_exit();
+  CHECK(gui.get_should_close());
+  app.expect(R"(
+patches/new.dmp 5
+active "new" 6 patches/new.dmp
+success: Saved patches/new.dmp
+)");
+}
+
+TEST_CASE("shortcuts close what has the keyboard and open a patch") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  const HeadlessImGui gui;
+  auto &io = ImGui::GetIO();
+  io.ConfigInputTrickleEventQueue = false;
+  const auto press = [&](ImGuiKey key, const std::string &window) {
+    for (const bool down : {true, false}) {
+      io.AddKeyEvent(ImGuiMod_Ctrl, down);
+      io.AddKeyEvent(key, down);
+      ImGui::NewFrame();
+      ImGui::SetNextWindowFocus();
+      ImGui::Begin(window.c_str());
+      ImGui::End();
+      handle_close_shortcut(app.context);
+      handle_new_shortcut(app.context);
+      ImGui::EndFrame();
+    }
+  };
+  auto &prefs = app.ui.prefs;
+  prefs.show_patch_lab = prefs.show_midi_keyboard = prefs.show_waveform = true;
+  press(ImGuiKey_W, ui::panel_window_id(ui::PATCH_LAB_TITLE));
+  CHECK(!prefs.show_patch_lab);
+  CHECK(prefs.show_midi_keyboard);
+  press(ImGuiKey_W, ui::panel_window_id(ui::SOFT_KEYBOARD_TITLE));
+  CHECK(!prefs.show_midi_keyboard);
+  CHECK(prefs.show_waveform);
+  press(ImGuiKey_W, ui::panel_window_id(ui::WAVEFORM_TITLE));
+  CHECK(!prefs.show_waveform);
+
+  const auto a = app.open("patches/a.dmp");
+  press(ImGuiKey_N, "Preferences");
+  press(ImGuiKey_W, "Preferences");
+  app.expect(R"(
+patches/a.dmp 1
+open "a" 1 patches/a.dmp
+active "Untitled" 3
+)");
+  press(ImGuiKey_W, ui::panel_window_id(ui::LIBRARY_ID));
+  CHECK(app.session.active_document_id() == a);
+  app.edit(5);
+  press(ImGuiKey_W, ui::patch_editor_window_title("a", 1));
+  CHECK(app.question() == "Save changes to \"a\" before closing?\n[Save]");
+}
+
+TEST_CASE("open documents follow what changes outside") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.add("patches/b.dmp", 2);
+  add_patch(app.root / "disk/out.dmp", 1);
+  app.session.pin(drop(app, app.root / "disk/out.dmp"));
+  const auto a = app.open("patches/a.dmp");
+  const auto b = app.open("patches/b.dmp");
+  app.edit(5);
+  auto later = fs::last_write_time(app.folder) + std::chrono::hours(1);
+  const auto write = [&](const char *path, int algorithm) {
+    add_patch(app.root / path, algorithm);
+    fs::last_write_time(app.root / path, later);
+  };
+
+  write("disk/out.dmp", 4);
+  follow_outside_changes(app.context, /*check_outside_files=*/true);
+  write("patches/a.dmp", 6);
+  write("patches/b.dmp", 7);
+  app.add("patches/new.dmp", 0);
+  fs::last_write_time(app.folder, later);
+  follow_outside_changes(app.context, /*check_outside_files=*/false);
+  const auto &on_disk = app.ui.document_ui(b).disk_version;
+  CHECK(on_disk.has_value());
+  CHECK(on_disk->instrument.algorithm == 7);
+  CHECK(!app.ui.document_ui(a).disk_version.has_value());
+  app.expect(R"(
+disk/out.dmp 4
+patches/a.dmp 6
+patches/b.dmp 7
+patches/new.dmp 0
+open "out" 4 /disk/out.dmp
+open "a" 6 patches/a.dmp
+active "b" 5 modified patches/b.dmp
+)");
+  patch_actions::activate_document(app.context, a);
+  app.services.history().undo(app.context);
+  CHECK(app.session.current_patch().instrument.algorithm == 1);
+
+  // What is removed stays in the editor.
+  app.services.history().redo(app.context);
+  fs::remove(app.folder / "a.dmp");
+  fs::remove(app.folder / "b.dmp");
+  fs::last_write_time(app.folder, later + std::chrono::hours(1));
+  follow_outside_changes(app.context, /*check_outside_files=*/false);
+  app.expect(R"(
+disk/out.dmp 4
+patches/new.dmp 0
+open "out" 4 /disk/out.dmp
+active "a" 6 patches/a.dmp
+open "b" 5 modified patches/b.dmp
+)");
+}
+
+} // namespace

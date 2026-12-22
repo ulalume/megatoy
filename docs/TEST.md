@@ -32,5 +32,25 @@ build-release/megatoy_tests -sf="*patch_write*"   # one file
 build-release/megatoy_tests -tc="*sort*"          # by name
 ```
 
+After a change that is meant to be heard, write a new reference for
+`tests/audio/sound_reference_test.cpp`:
+
+```bash
+build-release/megatoy_tests -tc="write a new sound reference" --no-skip
+```
+
 For Clang line coverage, configure with `-DMEGATOY_COVERAGE=ON`, build,
 then run `python3 tools/coverage.py build-cov`. The script runs CTest.
+
+### Comparing what two commits draw
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=8 \
+  python3 tests/tools/drawing/compare.py main HEAD build-release
+```
+
+builds `ui_drawing` at both commits, which uses the app's windows by a script
+without showing them, and lists the steps and windows that are drawn
+differently. The dependencies come from the build folder named last. Each
+commit plays its own script, so change the script in a commit of its own. For
+changes not committed yet, give `$(git stash create)` in place of `HEAD`.
