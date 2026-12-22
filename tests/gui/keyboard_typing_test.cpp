@@ -1,11 +1,13 @@
 #include "gui/input/key_name_utils.hpp"
 #include "gui/input/key_positions.hpp"
 #include "gui/input/keyboard_typing.hpp"
+#include "support/app.hpp"
+#include "support/patches.hpp"
 #include "support/test.hpp"
 
+#include <array>
 #include <map>
 #include <set>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -13,29 +15,20 @@ namespace {
 using Mapping = std::map<SDL_Scancode, ym2612::Note>;
 using ui::TypingKeyboardLayout;
 
-/// Typing fed from keys held here rather than on a keyboard.
+/// Typing on keys held here, and the notes the chip starts and ends by it.
 struct TestEnvironment {
-  InputState input;
+  App app;
+  InputState &input = app.state.input_state;
+  std::vector<ui::TypingKeys> keyboards{{{}, ui::typing_octave_places}};
   std::set<SDL_Scancode> held;
-  std::vector<std::pair<ym2612::Note, uint8_t>> on;
+  std::vector<ym2612::Note> on;
   std::vector<ym2612::Note> off;
-  ui::KeyboardTypingContext context{
-      input, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD,
-      [this](ym2612::Note note, uint8_t velocity) {
-        on.emplace_back(note, velocity);
-      },
-      [this](ym2612::Note note) { off.push_back(note); }};
 
-  TestEnvironment() {
-    context.is_down = [this](SDL_Scancode place) {
-      return held.contains(place);
-    };
-  }
+  TestEnvironment() { CHECK(app.services.audio_manager.initialize(44100)); }
 
   /// Every key is let go, for the next test to start with none held.
   ~TestEnvironment() {
-    context.octave_down_key = SDL_SCANCODE_COMMA;
-    context.octave_up_key = SDL_SCANCODE_PERIOD;
+    keyboards = {{{}, ui::typing_octave_places}};
     Mapping all;
     for (const auto place : held) {
       all[place] = {4, Key::C};
@@ -45,7 +38,25 @@ struct TestEnvironment {
   }
 
   void frame(const Mapping &mapping) {
-    ui::check_keyboard_typing(context, mapping);
+    // SDL's own, as no window gives it keys here.
+    auto *keys = const_cast<bool *>(SDL_GetKeyboardState(nullptr));
+    for (int place = 0; place < SDL_SCANCODE_COUNT; ++place) {
+      keys[place] = held.contains(static_cast<SDL_Scancode>(place));
+    }
+    ui::check_keyboard_typing(app.context, keyboards, mapping);
+
+    app.transport->render_ac_peak(64);
+    const auto now = app.services.audio_manager.voice_activity().voices;
+    for (std::size_t i = 0; i < now.size(); ++i) {
+      const bool started = now[i].sequence != voices_[i].sequence;
+      if (voices_[i].held && (started || !now[i].held)) {
+        off.push_back(ym2612::Note::from_midi_note(voices_[i].midi_note));
+      }
+      if (started) {
+        on.push_back(ym2612::Note::from_midi_note(now[i].midi_note));
+      }
+    }
+    voices_ = now;
   }
 
   void press(SDL_Scancode place, bool down, const Mapping &mapping = {}) {
@@ -56,6 +67,9 @@ struct TestEnvironment {
     }
     frame(mapping);
   }
+
+private:
+  std::array<VoiceActivity, 6> voices_{};
 };
 
 TEST_CASE("auto layout maps semitones and octave rollover") {
@@ -296,8 +310,7 @@ TEST_CASE("a note two keys play sounds from the first down to the last up") {
 
 TEST_CASE("the upper keyboard has octave keys of its own") {
   TestEnvironment env;
-  env.context.upper_octave_down_key = SDL_SCANCODE_1;
-  env.context.upper_octave_up_key = SDL_SCANCODE_MINUS;
+  env.keyboards.push_back({{}, ui::upper_keyboard_octave_places});
   env.input.keyboard_typing_octave = 3;
   env.input.keyboard_typing_upper_octave = 6;
   env.press(SDL_SCANCODE_MINUS, true);
@@ -324,8 +337,7 @@ TEST_CASE("press hold and release emit one pair of events") {
                         {SDL_SCANCODE_S, {4, Key::E}}};
   env.press(SDL_SCANCODE_A, true, mapping);
   CHECK(env.on.size() == 1);
-  CHECK((env.on.front().first == ym2612::Note{4, Key::C}));
-  CHECK(env.on.front().second == 127);
+  CHECK((env.on.front() == ym2612::Note{4, Key::C}));
   CHECK(env.input.active_keyboard_notes.at(SDL_SCANCODE_A) ==
         mapping.at(SDL_SCANCODE_A));
   env.frame(mapping);
@@ -345,6 +357,42 @@ TEST_CASE("press hold and release emit one pair of events") {
   CHECK(env.input.active_keyboard_notes.empty());
 }
 
+TEST_CASE("a typed note is as loud as one at full velocity") {
+  const ym2612::Note note{4, Key::C};
+  const auto peak = [&note](auto play) {
+    TestEnvironment env;
+    auto &session = env.app.services.patch_session;
+    env.app.state.prefs.use_velocity = true;
+    session.current_patch() = make_tone(24);
+    session.apply_patch_to_audio();
+    play(env, session);
+    return env.app.transport->render_ac_peak(4410);
+  };
+  const float typed = peak([&note](TestEnvironment &env, auto &) {
+    env.press(SDL_SCANCODE_A, true, {{SDL_SCANCODE_A, note}});
+  });
+  const auto played = [&](std::uint8_t velocity) {
+    return peak([&](TestEnvironment &env, patches::PatchSession &session) {
+      session.note_on(note, velocity, env.app.state.prefs);
+      env.frame({});
+    });
+  };
+  CHECK(typed == played(127));
+  CHECK(typed > played(100));
+}
+
+TEST_CASE("a held key starts its note once, however it ends") {
+  TestEnvironment env;
+  const ym2612::Note note{4, Key::C};
+  const Mapping mapping{{SDL_SCANCODE_A, note}, {SDL_SCANCODE_S, note}};
+  env.press(SDL_SCANCODE_A, true, mapping);
+  env.app.services.audio_manager.submit(audio::AudioCommand::note_off(note));
+  env.frame(mapping);
+  env.press(SDL_SCANCODE_S, true, mapping);
+  CHECK(env.on.size() == 1);
+  CHECK(env.off.size() == 1);
+}
+
 TEST_CASE("release uses the note started before a remap") {
   TestEnvironment env;
   const Mapping original{{SDL_SCANCODE_A, {3, Key::B}}};
@@ -358,7 +406,7 @@ TEST_CASE("release uses the note started before a remap") {
   CHECK(env.input.active_keyboard_notes.empty());
   env.press(SDL_SCANCODE_A, true, remapped);
   CHECK(env.on.size() == 2);
-  CHECK(env.on.back().first == remapped.at(SDL_SCANCODE_A));
+  CHECK(env.on.back() == remapped.at(SDL_SCANCODE_A));
 }
 
 TEST_CASE("release after key leaves mapping") {
@@ -377,7 +425,7 @@ TEST_CASE("release after key leaves mapping") {
   CHECK(env.off.size() == 1);
   env.press(SDL_SCANCODE_A, true, mapping);
   CHECK(env.on.size() == 2);
-  CHECK(env.on.back().first == mapping.at(SDL_SCANCODE_A));
+  CHECK(env.on.back() == mapping.at(SDL_SCANCODE_A));
   env.press(SDL_SCANCODE_A, false, mapping);
   CHECK(env.off.size() == 2);
 }
@@ -439,12 +487,9 @@ TEST_CASE("a key given while typing is kept quiet plays nothing") {
   CHECK(env.input.keyboard_typing_octave == 5);
 }
 
-TEST_CASE("disabled octave keys and absent callbacks are supported") {
+TEST_CASE("octave keys can be left out") {
   TestEnvironment env;
-  env.context.octave_down_key = SDL_SCANCODE_UNKNOWN;
-  env.context.octave_up_key = SDL_SCANCODE_UNKNOWN;
-  env.context.key_on = {};
-  env.context.key_off = {};
+  env.keyboards[0].octave = {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN};
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}}};
   env.press(SDL_SCANCODE_PERIOD, true, mapping);
   CHECK(env.input.keyboard_typing_octave == 4);
@@ -452,8 +497,8 @@ TEST_CASE("disabled octave keys and absent callbacks are supported") {
   CHECK(env.input.active_keyboard_notes.size() == 1);
   env.press(SDL_SCANCODE_A, false, mapping);
   CHECK(env.input.active_keyboard_notes.empty());
-  CHECK(env.on.empty());
-  CHECK(env.off.empty());
+  CHECK(env.on.size() == 1);
+  CHECK(env.off.size() == 1);
 }
 
 TEST_CASE("a place is found by the name browsers give it") {

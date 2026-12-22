@@ -245,19 +245,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
     keep_typing_quiet();
   }
   if (!key_mappings.empty()) {
-    KeyboardTypingContext typing_context{
-        input, keyboards[0].octave.first, keyboards[0].octave.second,
-        [&ctx](ym2612::Note note, uint8_t velocity) {
-          ctx.services.patch_session.note_on(note, velocity, ctx.state.prefs);
-        },
-        [&audio_manager](ym2612::Note note) {
-          audio_manager.submit(audio::AudioCommand::note_off(note));
-        }};
-    if (keyboards.size() > 1) {
-      typing_context.upper_octave_down_key = keyboards[1].octave.first;
-      typing_context.upper_octave_up_key = keyboards[1].octave.second;
-    }
-    check_keyboard_typing(typing_context, key_mappings);
+    check_keyboard_typing(ctx, keyboards, key_mappings);
   }
   ui_prefs.midi_keyboard_typing_octave =
       static_cast<int>(input.keyboard_typing_octave);
