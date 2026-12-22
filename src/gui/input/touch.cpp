@@ -83,13 +83,17 @@ ImGuiWindow *scrollable(ImGuiWindow *window) {
 
 /// Whether the press is on something that is dragged by nature: a slider or
 /// a drag field (which claim arrow keys while held), a scrollbar, a window's
-/// resize edge or corner, or a dock's divider.
+/// title bar, resize edge or corner, or a dock's divider. A row that can be
+/// dragged elsewhere is not: it claims every key.
 bool dragging_a_control(const ImGuiContext &g) {
   ImGuiWindow *window = g.ActiveIdWindow;
   if (g.ActiveId == 0 || window == nullptr) {
     return false;
   }
-  if (g.ActiveIdUsingNavDirMask != 0) {
+  if (g.MovingWindow != nullptr) {
+    return true;
+  }
+  if (g.ActiveIdUsingNavDirMask != 0 && !g.ActiveIdUsingAllKeyboardKeys) {
     return true;
   }
   if ((window->Flags & ImGuiWindowFlags_DockNodeHost) != 0) {
