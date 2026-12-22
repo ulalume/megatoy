@@ -69,6 +69,9 @@ void render_new_patch_prompt(UIState::NewPatchPromptState &prompt) {
     char input[512];
     std::strncpy(input, prompt.name.c_str(), sizeof(input) - 1);
     input[sizeof(input) - 1] = '\0';
+    if (ImGui::IsWindowAppearing()) {
+      ImGui::SetKeyboardFocusHere();
+    }
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - combo_width -
                             ImGui::GetStyle().ItemSpacing.x);
     if (ImGui::InputTextWithHint("##NewPatchName", "Name", input,
@@ -261,6 +264,9 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     char input[512];
     std::strncpy(input, prompt.buffer.c_str(), sizeof(input) - 1);
     input[sizeof(input) - 1] = '\0';
+    if (ImGui::IsWindowAppearing()) {
+      ImGui::SetKeyboardFocusHere();
+    }
     // Fills the row, less the label ImGui puts to its right.
     const float label_width = ImGui::CalcTextSize(prompt.label.c_str()).x;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - label_width -

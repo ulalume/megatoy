@@ -1,5 +1,7 @@
 #include "gui/library_undo.hpp"
 #include "gui/ui_file_requests.hpp"
+#include "gui/ui_frame_contexts.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
 #include <chrono>
@@ -302,6 +304,29 @@ error: A patch with that name already exists.
 success: Created "drums".
 error: "drums" already exists.
 )");
+}
+
+TEST_CASE("a name can be typed as soon as its prompt opens") {
+  LibraryApp app;
+  const HeadlessImGui gui;
+  FrameContexts contexts(app.context);
+  const auto type = [&contexts](const char *text) {
+    for (int frame = 0; frame < 6; ++frame) {
+      if (frame == 3) {
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+      }
+      ImGui::NewFrame();
+      ui::render_confirmation_dialog(contexts.confirmation);
+      ImGui::EndFrame();
+    }
+  };
+  request_new_folder(app.context, app.folder);
+  type("drums");
+  CHECK(app.ui.text_prompt_state.buffer == "drums");
+  app.ui.text_prompt_state.clear();
+  request_new_patch(app.context, app.folder);
+  type("bass");
+  CHECK(app.ui.new_patch_prompt_state.name == "bass");
 }
 
 TEST_CASE("a read only folder is not asked about") {
