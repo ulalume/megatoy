@@ -2,57 +2,37 @@
 
 #include "audio/audio_manager.hpp"
 #include "patches/patch_session.hpp"
-#include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "preferences/preference_manager.hpp"
+#include "support/library.hpp"
+#include "support/patches.hpp"
+#include "support/silent_transport.hpp"
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
+#include "system/path_service.hpp"
 
 #include <filesystem>
+#include <memory>
 #include <string>
-#include <vector>
 
 namespace session_tests {
 
-namespace fs = std::filesystem;
-
-inline const patches::PatchEntry *
-find_patch_entry(const std::vector<patches::PatchEntry> &entries,
-                 const fs::path &path) {
-  for (const auto &entry : entries) {
-    if (entry.full_path == path) {
-      return &entry;
-    }
-    if (const auto *found = find_patch_entry(entry.children, path)) {
-      return found;
-    }
-  }
-  return nullptr;
-}
-
-// Everything lives under a temporary root, including the configuration, so a
-// test run can never touch the developer's real preferences or patches.
+/// A session with one workspace folder. Everything lives under a temporary
+/// root, the configuration and the built-in presets too, so a test run can
+/// never touch the developer's real preferences or patches.
 struct Environment {
-  fs::path root;
-  fs::path folder;
+  TempDir root;
+  std::filesystem::path folder = root / "patches";
   platform::StdFileSystem file_system;
-  megatoy::system::PathService directories;
-  PreferenceManager preferences;
-  AudioManager audio;
-  patches::PatchSession session;
+  megatoy::system::PathService directories = own_directories();
+  PreferenceManager preferences{directories};
+  /// Owned by `audio`.
+  SilentTransport *transport = new SilentTransport;
+  AudioManager audio{std::unique_ptr<AudioTransport>(transport)};
+  patches::PatchSession session{directories, preferences, audio};
 
-  static fs::path make_root(const std::string &name) {
-    auto root = fs::temp_directory_path() / ("megatoy_" + name);
-    fs::remove_all(root);
-    fs::create_directories(root / "patches");
-    // The workspace resolves symlinks, and on macOS the temp directory is one;
-    // resolve here too so path comparisons line up.
-    return fs::weakly_canonical(root);
-  }
-
-  explicit Environment(const std::string &name, bool read_only = false)
-      : root(make_root(name)), folder(root / "patches"),
-        directories(file_system, root / "config"), preferences(directories),
-        session(directories, preferences, audio) {
-    CHECK(directories.ensure_directories());
+  explicit Environment(bool read_only = false) {
+    std::filesystem::create_directories(folder);
     CHECK(preferences.add_workspace_folder(folder));
     if (read_only) {
       set_read_only();
@@ -60,36 +40,45 @@ struct Environment {
     session.sync_workspace();
   }
 
-  ~Environment() { fs::remove_all(root); }
-
-  patches::PatchEntry entry(const fs::path &path, bool directory = false) {
+  /// What the repository would list `path` as, whether or not it is there.
+  patches::PatchEntry entry(const std::filesystem::path &path,
+                            bool directory = false) const {
     return {.name = path.stem().string(),
-            .relative_path =
-                session.repository().to_relative_path(path).generic_string(),
+            .relative_path = relative(path),
             .full_path = path,
             .is_directory = directory};
   }
 
-  patches::PatchDocument &open(const fs::path &path) {
-    const auto id = session.open_document({}, path);
-    return *session.find_document(id);
+  patches::PatchEntry entry_at(const std::filesystem::path &path) const {
+    return ::entry_at(session.repository(), path);
   }
 
-  void set_read_only() {
-    // Workspace writability is cached policy; OS permissions differ.
-    auto *owner = const_cast<megatoy::workspace::Folder *>(
-        preferences.workspace().find(folder));
-    CHECK(owner != nullptr);
-    owner->writable = false;
+  std::string relative(const std::filesystem::path &path) const {
+    return relative_of(session.repository(), path);
+  }
+
+  patches::PatchDocument &open(const std::filesystem::path &path) {
+    return *session.find_document(session.open_document({}, path));
+  }
+
+  void set_read_only() { ::set_read_only(preferences.workspace(), folder); }
+
+private:
+  /// The presets beside the executable differ by system; here there is one,
+  /// "init.dmp".
+  megatoy::system::PathService own_directories() {
+    megatoy::system::PathService service(file_system, root / "config");
+    const auto presets = root / "presets";
+    add_patch(presets / "init.dmp");
+    const_cast<megatoy::system::DirectoryPaths &>(service.paths())
+        .builtin_presets_root = presets;
+    return service;
   }
 };
 
-/// A session that opened the patch a fresh launch does, taken from the built-in
-/// presets when they sit beside the executable.
+/// A session that opened the patch a fresh launch does.
 struct LaunchedEnvironment : Environment {
-  explicit LaunchedEnvironment(const std::string &name) : Environment(name) {
-    session.initialize_patch_defaults();
-  }
+  LaunchedEnvironment() { session.initialize_patch_defaults(); }
 };
 
 } // namespace session_tests

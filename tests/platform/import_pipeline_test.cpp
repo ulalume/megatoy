@@ -6,34 +6,17 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/files.hpp"
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <miniz.h>
 #include <string>
 #include <vector>
 
 namespace {
-
-void write_bytes(const std::filesystem::path &path,
-                 const std::vector<std::uint8_t> &bytes) {
-  std::filesystem::create_directories(path.parent_path());
-  std::ofstream output(path, std::ios::binary);
-  CHECK(static_cast<bool>(output));
-  output.write(reinterpret_cast<const char *>(bytes.data()),
-               static_cast<std::streamsize>(bytes.size()));
-  CHECK(static_cast<bool>(output));
-}
-
-void write_text(const std::filesystem::path &path, const std::string &text) {
-  std::filesystem::create_directories(path.parent_path());
-  std::ofstream output(path);
-  CHECK(static_cast<bool>(output));
-  output << text;
-  CHECK(static_cast<bool>(output));
-}
 
 ym2612::Patch sample_patch() {
   ym2612::Patch patch;
@@ -172,11 +155,7 @@ TEST_CASE("import pipeline") {
   namespace fs = std::filesystem;
   namespace pipeline = platform::import_pipeline;
 
-  const auto root = fs::temp_directory_path() / "megatoy_import_pipeline_test";
-  std::error_code ec;
-  fs::remove_all(root, ec);
-  fs::create_directories(root, ec);
-  CHECK(!ec);
+  const TempDir root;
 
   CHECK(pipeline::import_summary("songs", 3, 0) ==
         "Imported 3 files into songs.");
@@ -381,6 +360,4 @@ TEST_CASE("import pipeline") {
   }
   CHECK(!fs::exists(rollback_stage));
   CHECK(!fs::exists(rollback_destination));
-
-  fs::remove_all(root, ec);
 }

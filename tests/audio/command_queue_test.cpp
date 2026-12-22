@@ -8,6 +8,7 @@
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/patches.hpp"
 #include "support/test.hpp"
 #include <atomic>
 #include <cstdint>
@@ -20,17 +21,7 @@ namespace {
 
 constexpr uint32_t kSampleRate = 44100;
 
-ym2612::Patch make_patch() {
-  ym2612::Patch patch;
-  patch.instrument.algorithm = 7;
-  for (auto &op : patch.instrument.operators) {
-    op.attack_rate = 31;
-    op.release_rate = 15;
-    op.total_level = 20;
-    op.multiple = 1;
-  }
-  return patch;
-}
+ym2612::Patch make_patch() { return make_tone(20); }
 
 void render_block(AudioEngine &engine, uint32_t frames) {
   std::vector<int16_t> pcm(static_cast<size_t>(frames) * 2, 0);

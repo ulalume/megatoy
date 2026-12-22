@@ -20,10 +20,10 @@ patches::EntryMenuCapabilities all_actions() {
 }
 
 TEST_CASE("current and other patches") {
-  session_tests::Environment env("entry_actions");
+  session_tests::Environment env;
   auto &session = env.session;
   const auto path = env.folder / "lead.dmp";
-  CHECK(patches::write_patch({}, path));
+  add_patch(path);
   auto entry = env.entry(path);
   auto &document = env.open(path);
   CHECK(session.activate(document.id()));
@@ -104,7 +104,7 @@ TEST_CASE("current and other patches") {
 }
 
 TEST_CASE("folders and containers") {
-  session_tests::Environment env("entry_folder_actions");
+  session_tests::Environment env;
   auto &session = env.session;
   auto folder = env.entry(env.folder, true);
   auto available = all_actions();
@@ -177,7 +177,7 @@ TEST_CASE("folders and containers") {
 }
 
 TEST_CASE("read only and outside") {
-  session_tests::Environment env("entry_read_only_actions");
+  session_tests::Environment env;
   auto &session = env.session;
   for (const auto &path :
        {env.directories.paths().builtin_presets_root / "init.dmp",
@@ -215,10 +215,10 @@ TEST_CASE("read only and outside") {
 }
 
 TEST_CASE("read only workspace") {
-  session_tests::Environment env("entry_read_only_workspace", true);
+  session_tests::Environment env(/*read_only=*/true);
   auto &session = env.session;
   const auto path = env.folder / "lead.dmp";
-  CHECK(patches::write_patch({}, path));
+  add_patch(path);
   const auto entry = env.entry(path);
   auto &document = env.open(path);
   CHECK(session.activate(document.id()));

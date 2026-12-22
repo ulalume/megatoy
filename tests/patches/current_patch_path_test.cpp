@@ -1,4 +1,3 @@
-#include "audio/audio_manager.hpp"
 #include "core/status.hpp"
 #include "formats/patch_registry.hpp"
 #include "support/session_test_environment.hpp"
@@ -9,20 +8,16 @@
 namespace {
 
 using session_tests::LaunchedEnvironment;
-using session_tests::find_patch_entry;
 
 TEST_CASE("current patch rename preserves clean identity") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   auto patch = env.session.current_patch();
   patch.name = "embedded old name";
   const auto source_path = env.folder / "session-old.dmp";
   CHECK(patches::write_patch(patch, source_path));
   env.session.repository().refresh();
 
-  const auto *found =
-      find_patch_entry(env.session.repository().tree(), source_path);
-  CHECK(found != nullptr);
-  const auto entry = *found;
+  const auto entry = env.entry_at(source_path);
   ym2612::Patch loaded;
   CHECK(env.session.repository().load_patch(entry, loaded));
   env.session.set_current_patch(loaded, entry.relative_path);
@@ -46,7 +41,7 @@ TEST_CASE("current patch rename preserves clean identity") {
 }
 
 TEST_CASE("current patch path recording") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   env.preferences.set_last_patch_path("patches/remembered.dmp");
   const auto url_patch = env.session.current_patch();
   env.session.set_current_patch(url_patch, {},
@@ -55,9 +50,7 @@ TEST_CASE("current patch path recording") {
 
   const auto source_path = env.folder / "recorded.dmp";
   env.session.set_current_patch_path(source_path);
-  CHECK(
-      env.preferences.last_patch_path() ==
-      env.session.repository().to_relative_path(source_path).generic_string());
+  CHECK(env.preferences.last_patch_path() == env.relative(source_path));
 
   env.session.set_current_patch_path({});
   CHECK(env.preferences.last_patch_path().empty());
@@ -66,41 +59,29 @@ TEST_CASE("current patch path recording") {
 // Renaming a folder that holds the current patch has to carry the patch with
 // it, and renaming an unrelated one has to leave it alone.
 TEST_CASE("folder rename follows the current patch") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   const auto folder = env.folder / "pads";
-  std::filesystem::create_directories(folder);
-  std::filesystem::create_directories(env.folder / "elsewhere");
-
-  auto patch = env.session.current_patch();
   const auto source_path = folder / "warm.dmp";
-  CHECK(patches::write_patch(patch, source_path));
-  // An empty directory does not show up in the tree, so the decoy needs
-  // something in it too.
-  CHECK(patches::write_patch(patch, env.folder / "elsewhere" / "x.dmp"));
+  add_patch(source_path);
+  add_patch(env.folder / "elsewhere" / "x.dmp");
   env.session.repository().refresh();
 
-  const auto *found =
-      find_patch_entry(env.session.repository().tree(), source_path);
-  CHECK(found != nullptr);
+  const auto found = env.entry_at(source_path);
   ym2612::Patch loaded;
-  CHECK(env.session.repository().load_patch(*found, loaded));
-  env.session.set_current_patch(loaded, found->relative_path);
+  CHECK(env.session.repository().load_patch(found, loaded));
+  env.session.set_current_patch(loaded, found.relative_path);
   const auto path_before = env.session.current_patch_path();
   CHECK(!path_before.empty());
 
   // An unrelated folder: the current patch keeps the path it had.
-  const auto *unrelated = find_patch_entry(env.session.repository().tree(),
-                                           env.folder / "elsewhere");
-  CHECK(unrelated != nullptr);
-  CHECK(env.session.rename_patch(*unrelated, "somewhere"));
+  CHECK(env.session.rename_patch(env.entry_at(env.folder / "elsewhere"),
+                                 "somewhere"));
   CHECK(env.session.current_patch_path() == path_before);
 
   // The folder it lives in: the path follows.
-  const auto *pads = find_patch_entry(env.session.repository().tree(), folder);
-  CHECK(pads != nullptr);
-  CHECK(pads->is_directory);
-  const auto pads_entry = *pads;
-  CHECK(env.session.rename_patch(pads_entry, "warm pads"));
+  const auto pads = env.entry_at(folder);
+  CHECK(pads.is_directory);
+  CHECK(env.session.rename_patch(pads, "warm pads"));
 
   CHECK(!std::filesystem::exists(folder));
   CHECK(std::filesystem::exists(env.folder / "warm pads" / "warm.dmp"));
@@ -114,110 +95,77 @@ TEST_CASE("folder rename follows the current patch") {
 // Moving the folder that holds the current patch, or the patch itself, has to
 // carry the editor's path, the browser selection and the remembered path.
 TEST_CASE("move follows the current patch") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   auto &repository = env.session.repository();
   const auto crate = env.folder / "crate";
   const auto shelf = env.folder / "shelf";
-  std::filesystem::create_directories(crate / "strings");
-  std::filesystem::create_directories(shelf);
-  auto patch = env.session.current_patch();
-  CHECK(patches::write_patch(patch, crate / "strings" / "violin.dmp"));
-  CHECK(patches::write_patch(patch, shelf / "filler.dmp"));
+  add_patch(crate / "strings" / "violin.dmp");
+  add_patch(shelf / "filler.dmp");
   CHECK(formats::PatchRegistry::instance()
-            .save_package(".ginpkg", crate / "strings", "cello", patch)
+            .save_package(".ginpkg", crate / "strings", "cello",
+                          env.session.current_patch())
             .has_value());
   repository.refresh();
 
-  const auto *violin =
-      find_patch_entry(repository.tree(), crate / "strings" / "violin.dmp");
-  CHECK(violin != nullptr);
-  CHECK(env.session.load_patch_from_entry(*violin));
+  CHECK(env.session.load_patch_from_entry(
+      env.entry_at(crate / "strings" / "violin.dmp")));
 
-  const auto *strings = find_patch_entry(repository.tree(), crate / "strings");
-  const auto *shelf_entry = find_patch_entry(repository.tree(), shelf);
-  CHECK(strings != nullptr);
-  CHECK(shelf_entry != nullptr);
-  CHECK(env.session.can_move_patch(*strings, *shelf_entry));
-  const auto strings_entry = *strings;
-  const auto shelf_copy = *shelf_entry;
-  CHECK(env.session.move_patch(strings_entry, shelf_copy));
+  const auto strings = env.entry_at(crate / "strings");
+  const auto shelf_entry = env.entry_at(shelf);
+  CHECK(env.session.can_move_patch(strings, shelf_entry));
+  CHECK(env.session.move_patch(strings, shelf_entry));
 
   const auto moved_violin = shelf / "strings" / "violin.dmp";
   CHECK(std::filesystem::exists(moved_violin));
   CHECK(!std::filesystem::exists(crate / "strings"));
-  const auto expected =
-      repository.to_relative_path(moved_violin).generic_string();
+  const auto expected = env.relative(moved_violin);
   CHECK(env.session.current_patch_path() == expected);
   CHECK(env.session.current_patch_selection_path() == expected);
   CHECK(env.preferences.last_patch_path() == expected);
   CHECK(env.session.current_patch().name == "violin");
 
   // The current patch itself, back up to the workspace folder.
-  const auto *moved = find_patch_entry(repository.tree(), moved_violin);
-  const auto *root = find_patch_entry(repository.tree(), env.folder);
-  CHECK(moved != nullptr);
-  CHECK(root != nullptr);
-  const auto file_entry = *moved;
-  const auto root_entry = *root;
-  CHECK(env.session.move_patch(file_entry, root_entry));
-  const auto at_root =
-      repository.to_relative_path(env.folder / "violin.dmp").generic_string();
+  const auto root_entry = env.entry_at(env.folder);
+  CHECK(env.session.move_patch(env.entry_at(moved_violin), root_entry));
+  const auto at_root = env.relative(env.folder / "violin.dmp");
   CHECK(env.session.current_patch_path() == at_root);
   CHECK(env.preferences.last_patch_path() == at_root);
 
   // One version out of a package: the selection keeps naming that version.
-  const auto *package =
-      find_patch_entry(repository.tree(), shelf / "strings" / "cello.ginpkg");
-  CHECK(package != nullptr);
-  CHECK(!package->children.empty());
-  const auto version = package->children.back();
+  const auto package = env.entry_at(shelf / "strings" / "cello.ginpkg");
+  CHECK(!package.children.empty());
+  const auto version = package.children.back();
   CHECK(env.session.load_patch_from_entry(version));
   const auto suffix =
-      version.relative_path.substr(package->relative_path.size());
+      version.relative_path.substr(package.relative_path.size());
   CHECK(env.session.current_patch_selection_path() ==
-        package->relative_path + suffix);
+        package.relative_path + suffix);
 
-  const auto *crate_entry = find_patch_entry(repository.tree(), crate);
-  const auto *strings_now =
-      find_patch_entry(repository.tree(), shelf / "strings");
-  CHECK(crate_entry != nullptr);
-  CHECK(strings_now != nullptr);
-  const auto crate_copy = *crate_entry;
-  const auto strings_copy = *strings_now;
-  CHECK(env.session.move_patch(strings_copy, crate_copy));
-  const auto package_now =
-      repository.to_relative_path(crate / "strings" / "cello.ginpkg")
-          .generic_string();
+  CHECK(env.session.move_patch(env.entry_at(shelf / "strings"),
+                               env.entry_at(crate)));
+  const auto package_now = env.relative(crate / "strings" / "cello.ginpkg");
   CHECK(env.session.current_patch_path() == package_now);
   CHECK(env.session.current_patch_selection_path() == package_now + suffix);
   CHECK(env.preferences.last_patch_path() == package_now);
 
   // A workspace folder is not something to move.
-  const auto *crate_again = find_patch_entry(repository.tree(), crate);
-  CHECK(crate_again != nullptr);
-  CHECK(!env.session.can_move_patch(root_entry, *crate_again));
+  CHECK(!env.session.can_move_patch(root_entry, env.entry_at(crate)));
 }
 
 // A workspace folder is registered by path, so renaming one has to move the
 // registration with it or the folder comes back missing.
 TEST_CASE("removed copies leave their documents unsaved") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   auto &repository = env.session.repository();
   const auto shelf = env.folder / "shelf";
-  std::filesystem::create_directories(env.folder / "strings");
-  std::filesystem::create_directories(shelf);
-  auto patch = env.session.current_patch();
-  CHECK(patches::write_patch(patch, env.folder / "violin.dmp"));
-  CHECK(patches::write_patch(patch, env.folder / "strings" / "cello.dmp"));
-  CHECK(patches::write_patch(patch, shelf / "kept.dmp"));
+  add_patch(env.folder / "violin.dmp");
+  add_patch(env.folder / "strings" / "cello.dmp");
+  add_patch(shelf / "kept.dmp");
   repository.refresh();
 
   const auto copy_into_shelf = [&](const std::filesystem::path &source) {
-    const auto *entry = find_patch_entry(repository.tree(), source);
-    const auto *into = find_patch_entry(repository.tree(), shelf);
-    CHECK(entry != nullptr);
-    CHECK(into != nullptr);
-    const auto copied = repository.copy_patch(*entry, *into, ".dmp");
+    const auto copied = repository.copy_patch(env.entry_at(source),
+                                              env.entry_at(shelf), ".dmp");
     CHECK(copied.has_value());
     return *copied;
   };
@@ -225,12 +173,9 @@ TEST_CASE("removed copies leave their documents unsaved") {
   const auto folder_copy = copy_into_shelf(env.folder / "strings");
 
   // One document on each copy, and one on a file that stays.
-  const auto path_of = [&](const std::filesystem::path &file) {
-    return repository.to_relative_path(file).generic_string();
-  };
-  const auto on_file = env.open(path_of(file_copy)).id();
-  const auto on_folder = env.open(path_of(folder_copy / "cello.dmp")).id();
-  const auto on_kept = env.open(path_of(shelf / "kept.dmp")).id();
+  const auto on_file = env.open(env.relative(file_copy)).id();
+  const auto on_folder = env.open(env.relative(folder_copy / "cello.dmp")).id();
+  const auto on_kept = env.open(env.relative(shelf / "kept.dmp")).id();
 
   CHECK(env.session.remove_copies({file_copy, folder_copy}));
   CHECK(!std::filesystem::exists(file_copy));
@@ -238,20 +183,17 @@ TEST_CASE("removed copies leave their documents unsaved") {
   CHECK(env.session.find_document(on_file)->path().empty());
   CHECK(env.session.find_document(on_folder)->path().empty());
   CHECK(env.session.find_document(on_kept)->path() ==
-        path_of(shelf / "kept.dmp"));
+        env.relative(shelf / "kept.dmp"));
   CHECK(std::filesystem::exists(env.folder / "violin.dmp"));
   CHECK(std::filesystem::exists(env.folder / "strings" / "cello.dmp"));
 }
 
 TEST_CASE("workspace root rename follows the preference") {
-  LaunchedEnvironment env("current_patch_path_test");
-  const auto *root =
-      find_patch_entry(env.session.repository().tree(), env.folder);
-  CHECK(root != nullptr);
-  CHECK(root->is_directory);
+  LaunchedEnvironment env;
+  const auto entry = env.entry_at(env.folder);
+  CHECK(entry.is_directory);
   CHECK(env.preferences.workspace().contains(env.folder));
 
-  const auto entry = *root;
   CHECK(env.session.rename_patch(entry, "sound library"));
 
   const auto renamed = env.root / "sound library";
@@ -263,11 +205,11 @@ TEST_CASE("workspace root rename follows the preference") {
   CHECK(env.preferences.workspace().folders().size() == 1);
 
   // And the repository is looking at the new location.
-  CHECK(find_patch_entry(env.session.repository().tree(), renamed) != nullptr);
+  CHECK(env.session.repository().find_by_full_path(renamed) != nullptr);
 }
 
 TEST_CASE("restore last patch") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   auto patch = env.session.current_patch();
   patch.name = "embedded name";
   patch.instrument.algorithm = 6;
@@ -275,8 +217,7 @@ TEST_CASE("restore last patch") {
   CHECK(patches::write_patch(patch, source_path));
   env.session.repository().refresh();
 
-  const auto relative =
-      env.session.repository().to_relative_path(source_path).generic_string();
+  const auto relative = env.relative(source_path);
   env.preferences.set_last_patch_path(relative);
   CHECK(env.session.restore_patch(env.preferences.last_patch_path()));
   CHECK(env.session.current_patch_path() == relative);
@@ -288,8 +229,7 @@ TEST_CASE("restore last patch") {
   const auto package_path = env.folder / "restored-package.ginpkg";
   CHECK(patches::write_patch(patch, package_path));
   env.session.repository().refresh();
-  const auto package_relative =
-      env.session.repository().to_relative_path(package_path).generic_string();
+  const auto package_relative = env.relative(package_path);
   env.preferences.set_last_patch_path(package_relative);
   CHECK(env.session.restore_patch(env.preferences.last_patch_path()));
   CHECK(env.session.current_patch_path() == package_relative);
@@ -299,8 +239,7 @@ TEST_CASE("restore last patch") {
 }
 
 TEST_CASE("missing last patch falls back silently") {
-  LaunchedEnvironment env("current_patch_path_test");
-  env.session.initialize_patch_defaults();
+  LaunchedEnvironment env;
   const auto fallback = env.session.capture_snapshot();
   const std::string missing = "patches/missing.dmp";
   env.preferences.set_last_patch_path(missing);
@@ -313,7 +252,7 @@ TEST_CASE("missing last patch falls back silently") {
 }
 
 TEST_CASE("patch snapshot roundtrip") {
-  LaunchedEnvironment env("current_patch_path_test");
+  LaunchedEnvironment env;
   auto before = env.session.capture_snapshot();
   env.session.current_patch().name = "modified";
   env.session.restore_snapshot(before);
@@ -321,42 +260,26 @@ TEST_CASE("patch snapshot roundtrip") {
 }
 
 TEST_CASE("session path survives workspace relabel") {
-  const auto root =
-      std::filesystem::temp_directory_path() / "megatoy_path_relabel_test";
-  std::filesystem::remove_all(root);
-  platform::StdFileSystem fs;
-  const auto config = root / "path-relabel-config";
-  const auto first_input = root / "path-relabel-first" / "patches";
-  const auto second_input = root / "path-relabel-second" / "patches";
-  std::filesystem::create_directories(first_input);
-  std::filesystem::create_directories(second_input);
-  const auto first = std::filesystem::weakly_canonical(first_input);
-  const auto second = std::filesystem::weakly_canonical(second_input);
-
-  megatoy::system::PathService paths(fs, config);
-  PreferenceManager preferences(paths);
-  CHECK(preferences.add_workspace_folder(first));
-  CHECK(preferences.add_workspace_folder(second));
-  AudioManager audio;
-  patches::PatchSession session(paths, preferences, audio);
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto second = env.root / "second" / "patches";
+  std::filesystem::create_directories(second);
+  CHECK(env.preferences.add_workspace_folder(second));
   session.sync_workspace();
 
-  ym2612::Patch patch;
-  patch.name = "same name";
   const auto saved = session.repository().save_patch_in(
-      second, patch, patch.name, /*overwrite=*/true, ".dmp");
+      second, {}, "same name", /*overwrite=*/true, ".dmp");
   CHECK(saved.status == patches::SavePatchResult::Status::Success);
   session.set_current_patch_path(saved.path);
   const auto before = session.current_patch_path();
   CHECK(session.repository().to_absolute_path(before) == saved.path);
 
-  CHECK(preferences.remove_workspace_folder(first));
+  CHECK(env.preferences.remove_workspace_folder(env.folder));
   session.sync_workspace();
   CHECK(session.current_patch_path() != before);
   CHECK(!session.current_patch_path().empty());
   CHECK(session.repository().to_absolute_path(session.current_patch_path()) ==
         saved.path);
-  std::filesystem::remove_all(root);
 }
 
 } // namespace

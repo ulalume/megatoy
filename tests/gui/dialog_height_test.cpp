@@ -2,29 +2,14 @@
 // keeps its height through it.
 
 #include "gui/components/confirmation_dialog.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/test.hpp"
 
 #include <filesystem>
-#include <imgui.h>
 #include <imgui_internal.h>
 #include <string>
 
 namespace {
-
-struct Gui {
-  Gui() {
-    ImGui::CreateContext();
-    auto &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2(1600, 900);
-    io.DeltaTime = 1.0f / 60.0f;
-    unsigned char *pixels = nullptr;
-    int width = 0;
-    int height = 0;
-    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-  }
-  ~Gui() { ImGui::DestroyContext(); }
-};
 
 struct Dialogs {
   UIState::ConfirmationState confirmation;
@@ -50,7 +35,7 @@ struct Dialogs {
 };
 
 TEST_CASE("new patch dialog keeps its height") {
-  Gui gui;
+  HeadlessImGui gui;
   Dialogs dialogs;
   dialogs.new_patch.request(std::filesystem::temp_directory_path(),
                             {{".dmp", "DefleMask Preset", false}}, {});
@@ -64,7 +49,7 @@ TEST_CASE("new patch dialog keeps its height") {
 }
 
 TEST_CASE("text prompt keeps its height") {
-  Gui gui;
+  HeadlessImGui gui;
   Dialogs dialogs;
   dialogs.text_prompt.request(
       "Rename", "Name", "lead", "Rename", {}, [](const std::string &value) {

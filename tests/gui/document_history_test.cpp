@@ -1,19 +1,19 @@
 #include "app_context.hpp"
 #include "app_services.hpp"
 #include "app_state.hpp"
-#include "audio/audio_transport.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "history/snapshot_entry.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_services.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/headless_imgui.hpp"
+#include "support/silent_transport.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 
 #include <cstdlib>
 #include <filesystem>
-#include <imgui.h>
 #include <imgui_internal.h>
 #include <memory>
 #include <optional>
@@ -59,13 +59,6 @@ public:
 private:
   std::string variable_;
   std::optional<std::string> previous_;
-};
-
-class SilentTransport final : public AudioTransport {
-public:
-  bool start(std::uint32_t, RenderCallback) override { return false; }
-  void stop() override {}
-  bool is_active() const override { return false; }
 };
 
 class TestPlatform final : public platform::PlatformServicesProvider {
@@ -130,12 +123,8 @@ void change_feedback(history::HistoryManager &manager, AppContext &context,
 TEST_CASE("shortcuts wait for a held control") {
   App app;
   auto &context = app.context;
-  ImGui::CreateContext();
+  const HeadlessImGui gui;
   auto &io = ImGui::GetIO();
-  io.IniFilename = nullptr;
-  io.DisplaySize = ImVec2(400, 300);
-  io.DeltaTime = 1.0f / 60.0f;
-  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
   io.ConfigInputTrickleEventQueue = false;
   const auto press_undo = [&](bool holding) {
     for (const bool down : {true, false}) {
@@ -164,7 +153,6 @@ TEST_CASE("shortcuts wait for a held control") {
   CHECK(context.services.history().undo_label() == "Second");
   press_undo(/*holding=*/false);
   CHECK(feedback == 2);
-  ImGui::DestroyContext();
 }
 
 TEST_CASE("merge undo redo and new edit") {
@@ -285,8 +273,7 @@ TEST_CASE("clear and reset cancel pending work") {
 TEST_CASE("rejected operator paste preserves undo and redo") {
   App app;
   auto &context = app.context;
-  ImGui::CreateContext();
-  ImGui::GetIO().IniFilename = nullptr;
+  const HeadlessImGui gui;
   std::string text = "31 20 10 8 6 40 2 3 1 0\n";
   auto &platform = ImGui::GetPlatformIO();
   platform.Platform_ClipboardUserData = &text;
@@ -325,7 +312,6 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   CHECK(manager.redo_label() == "Paste to OP1");
   manager.redo(context);
   CHECK(session.capture_snapshot() == pasted);
-  ImGui::DestroyContext();
 }
 
 TEST_CASE("each document has its own history") {

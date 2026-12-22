@@ -1,17 +1,10 @@
-#include "audio/audio_manager.hpp"
-#include "audio/audio_transport.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "patches/chosen_workspace_folder.hpp"
-#include "patches/patch_session.hpp"
-#include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
-#include "preferences/preference_manager.hpp"
-#include "support/test.hpp"
-#include "system/path_service.hpp"
+#include "support/files.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -23,88 +16,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-/// Opens and accepts commands; nothing is ever rendered.
-class SilentTransport final : public AudioTransport {
-public:
-  bool start(std::uint32_t, RenderCallback callback) override {
-    callback_ = std::move(callback);
-    active_ = true;
-    return true;
-  }
-  void stop() override {
-    active_ = false;
-    callback_ = {};
-  }
-  bool is_active() const override { return active_; }
-
-private:
-  RenderCallback callback_;
-  bool active_ = false;
-};
-
-struct TestEnvironment {
-  fs::path root;
-  fs::path patches_folder;
-  platform::StdFileSystem file_system;
-  megatoy::system::PathService directories;
-  PreferenceManager preferences;
-  AudioManager audio;
-  patches::PatchSession session;
-
-  static fs::path make_root() {
-    auto path = fs::temp_directory_path() / "megatoy_patch_document_tests";
-    fs::remove_all(path);
-    fs::create_directories(path / "config");
-    fs::create_directories(path / "patches");
-    return fs::weakly_canonical(path);
-  }
-
-  TestEnvironment()
-      : root(make_root()), patches_folder(root / "patches"), file_system(),
-        directories(file_system, root / "config"), preferences(directories),
-        audio(std::make_unique<SilentTransport>()),
-        session(directories, preferences, audio) {
-    preferences.add_workspace_folder(patches_folder);
-    session.sync_workspace();
-    session.initialize_patch_defaults();
-  }
-
-  ~TestEnvironment() { fs::remove_all(root); }
-
-  patches::PatchEntry entry_at(const fs::path &path) const {
-    const auto *found = find(session.repository().tree(), path);
-    CHECK(found != nullptr);
-    return *found;
-  }
-
-  std::string relative(const fs::path &path) const {
-    return session.repository().to_relative_path(path).generic_string();
-  }
-
-private:
-  static const patches::PatchEntry *
-  find(const std::vector<patches::PatchEntry> &entries, const fs::path &path) {
-    for (const auto &entry : entries) {
-      if (entry.full_path == path) {
-        return &entry;
-      }
-      if (const auto *found = find(entry.children, path)) {
-        return found;
-      }
-    }
-    return nullptr;
-  }
-};
-
-ym2612::Patch make_patch(int algorithm) {
-  ym2612::Patch patch;
-  patch.instrument.algorithm =
-      static_cast<decltype(patch.instrument.algorithm)>(algorithm);
-  return patch;
-}
+using session_tests::LaunchedEnvironment;
 
 TEST_CASE("open activate close") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   CHECK(session.documents().size() == 1);
   const auto first = session.active_document_id();
@@ -155,7 +70,7 @@ TEST_CASE("open activate close") {
 }
 
 TEST_CASE("last default document cannot close") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
   CHECK(!session.can_close_document(first));
@@ -176,7 +91,7 @@ TEST_CASE("last default document cannot close") {
 }
 
 TEST_CASE("activation reaches the chip") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   CHECK(env.audio.initialize(44100));
   session.current_patch() = make_patch(1);
@@ -192,12 +107,12 @@ TEST_CASE("activation reaches the chip") {
 }
 
 TEST_CASE("find by selection path") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto warm = env.patches_folder / "warm.dmp";
-  const auto cold = env.patches_folder / "cold.dmp";
-  CHECK(patches::write_patch(make_patch(1), warm));
-  CHECK(patches::write_patch(make_patch(2), cold));
+  const auto warm = env.folder / "warm.dmp";
+  const auto cold = env.folder / "cold.dmp";
+  add_patch(warm, 1);
+  add_patch(cold, 2);
   session.repository().refresh();
 
   const auto warm_id = session.open_entry(env.entry_at(warm));
@@ -217,7 +132,7 @@ TEST_CASE("find by selection path") {
 }
 
 TEST_CASE("modified per document") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
   const auto second = session.open_document(make_patch(2), {});
@@ -240,20 +155,17 @@ TEST_CASE("modified per document") {
 }
 
 TEST_CASE("rename and move follow inactive documents") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto pads = env.patches_folder / "pads";
-  const auto shelf = env.patches_folder / "shelf";
-  fs::create_directories(pads);
-  fs::create_directories(shelf);
-  CHECK(patches::write_patch(make_patch(1), pads / "warm.dmp"));
-  CHECK(patches::write_patch(make_patch(2), shelf / "filler.dmp"));
-  CHECK(patches::write_patch(make_patch(3), env.patches_folder / "lead.dmp"));
+  const auto pads = env.folder / "pads";
+  const auto shelf = env.folder / "shelf";
+  add_patch(pads / "warm.dmp", 1);
+  add_patch(shelf / "filler.dmp", 2);
+  add_patch(env.folder / "lead.dmp", 3);
   session.repository().refresh();
 
   // The active document is somewhere else entirely.
-  CHECK(session.load_patch_from_entry(
-      env.entry_at(env.patches_folder / "lead.dmp")));
+  CHECK(session.load_patch_from_entry(env.entry_at(env.folder / "lead.dmp")));
   const auto active_path = session.current_patch_path();
   CHECK(env.preferences.last_patch_path() == active_path);
 
@@ -261,7 +173,7 @@ TEST_CASE("rename and move follow inactive documents") {
   CHECK(warm.has_value());
 
   CHECK(session.rename_patch(env.entry_at(pads), "warm pads"));
-  const auto renamed = env.patches_folder / "warm pads" / "warm.dmp";
+  const auto renamed = env.folder / "warm pads" / "warm.dmp";
   CHECK(session.find_document(*warm)->path() == env.relative(renamed));
   CHECK(session.find_document(*warm)->selection_path() ==
         env.relative(renamed));
@@ -269,7 +181,7 @@ TEST_CASE("rename and move follow inactive documents") {
   // The remembered path belongs to the active document.
   CHECK(env.preferences.last_patch_path() == active_path);
 
-  CHECK(session.move_patch(env.entry_at(env.patches_folder / "warm pads"),
+  CHECK(session.move_patch(env.entry_at(env.folder / "warm pads"),
                            env.entry_at(shelf)));
   const auto moved = shelf / "warm pads" / "warm.dmp";
   CHECK(fs::exists(moved));
@@ -286,7 +198,7 @@ TEST_CASE("rename and move follow inactive documents") {
   CHECK(session.current_patch().name == "lead");
 
   // A package opens like a folder in the browser and is a file all the same.
-  CHECK(patches::write_patch(make_patch(5), shelf / "drums.ginpkg"));
+  add_patch(shelf / "drums.ginpkg", 5);
   session.repository().refresh();
   const auto drums = env.entry_at(shelf / "drums.ginpkg");
   const auto latest = session.open_entry(drums.children.front());
@@ -300,12 +212,12 @@ TEST_CASE("rename and move follow inactive documents") {
 }
 
 TEST_CASE("delete clears every document showing it") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto doomed = env.patches_folder / "doomed.dmp";
-  const auto kept = env.patches_folder / "kept.dmp";
-  CHECK(patches::write_patch(make_patch(1), doomed));
-  CHECK(patches::write_patch(make_patch(2), kept));
+  const auto doomed = env.folder / "doomed.dmp";
+  const auto kept = env.folder / "kept.dmp";
+  add_patch(doomed, 1);
+  add_patch(kept, 2);
   session.repository().refresh();
 
   CHECK(session.load_patch_from_entry(env.entry_at(kept)));
@@ -326,22 +238,21 @@ TEST_CASE("delete clears every document showing it") {
 }
 
 TEST_CASE("workspace relabel follows inactive documents") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto other_input = env.root / "other" / "patches";
-  fs::create_directories(other_input);
-  const auto other = fs::weakly_canonical(other_input);
+  const auto other = env.root / "other" / "patches";
+  fs::create_directories(other);
   CHECK(env.preferences.add_workspace_folder(other));
   session.sync_workspace();
 
   const auto saved = other / "same.dmp";
-  CHECK(patches::write_patch(make_patch(4), saved));
+  add_patch(saved, 4);
   session.repository().refresh();
   const auto inactive = session.open_entry(env.entry_at(saved));
   CHECK(inactive.has_value());
   const auto before = session.find_document(*inactive)->path();
 
-  CHECK(env.preferences.remove_workspace_folder(env.patches_folder));
+  CHECK(env.preferences.remove_workspace_folder(env.folder));
   session.sync_workspace();
   const auto after = session.find_document(*inactive)->path();
   CHECK(after != before);
@@ -350,7 +261,7 @@ TEST_CASE("workspace relabel follows inactive documents") {
 }
 
 TEST_CASE("snapshot per document") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
   const auto first_before = session.capture_snapshot();
@@ -371,57 +282,51 @@ TEST_CASE("snapshot per document") {
   CHECK(session.capture_snapshot() == first_before);
 }
 
-struct BrowserFixture {
-  TestEnvironment env;
-  fs::path warm;
-  fs::path cold;
-  fs::path lead;
+/// With three patches in the folder.
+struct BrowserFixture : LaunchedEnvironment {
+  fs::path warm = folder / "warm.dmp";
+  fs::path cold = folder / "cold.dmp";
+  fs::path lead = folder / "lead.dmp";
 
   BrowserFixture() {
-    warm = env.patches_folder / "warm.dmp";
-    cold = env.patches_folder / "cold.dmp";
-    lead = env.patches_folder / "lead.dmp";
-    CHECK(patches::write_patch(make_patch(1), warm));
-    CHECK(patches::write_patch(make_patch(2), cold));
-    CHECK(patches::write_patch(make_patch(3), lead));
-    env.session.repository().refresh();
+    add_patch(warm, 1);
+    add_patch(cold, 2);
+    add_patch(lead, 3);
+    session.repository().refresh();
   }
 };
 
 TEST_CASE("preview is reused") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto preview = session.active_document_id();
 
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), false);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(warm == preview);
   CHECK(session.documents().size() == 1);
   CHECK(session.active_document_id() == preview);
-  CHECK(session.current_patch_path() == env.relative(fixture.warm));
+  CHECK(session.current_patch_path() == env.relative(env.warm));
   CHECK(session.current_patch().instrument.algorithm == 1);
   CHECK(!session.active_document().pinned());
-  CHECK(env.preferences.last_patch_path() == env.relative(fixture.warm));
+  CHECK(env.preferences.last_patch_path() == env.relative(env.warm));
 
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), false);
   CHECK(cold == preview);
   CHECK(session.documents().size() == 1);
-  CHECK(session.current_patch_path() == env.relative(fixture.cold));
-  CHECK(session.active_document().selection_path() ==
-        env.relative(fixture.cold));
+  CHECK(session.current_patch_path() == env.relative(env.cold));
+  CHECK(session.active_document().selection_path() == env.relative(env.cold));
   CHECK(session.current_patch().instrument.algorithm == 2);
   CHECK(!session.is_modified());
   CHECK(session.preview_document_id() == preview);
 }
 
 TEST_CASE("open beside preview") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), false);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(warm.has_value());
 
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), true,
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), true,
                                              /*reuse_preview=*/false);
   CHECK(cold.has_value());
   CHECK(*cold != *warm);
@@ -429,7 +334,7 @@ TEST_CASE("open beside preview") {
   CHECK(session.active_document_id() == *cold);
   CHECK(session.find_document(*cold)->pinned());
   CHECK(session.preview_document_id() == warm);
-  CHECK(session.find_document(*warm)->path() == env.relative(fixture.warm));
+  CHECK(session.find_document(*warm)->path() == env.relative(env.warm));
 }
 
 /// Write `patch` over `path` as another program would, later than before.
@@ -440,14 +345,13 @@ void write_outside(const ym2612::Patch &patch, const fs::path &path) {
 }
 
 TEST_CASE("outside write is reported once") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   CHECK(warm.has_value());
   CHECK(session.take_disk_versions().empty());
 
-  write_outside(make_patch(5), fixture.warm);
+  write_outside(make_patch(5), env.warm);
   session.repository().refresh();
   const auto versions = session.take_disk_versions();
   CHECK(versions.size() == 1);
@@ -461,10 +365,9 @@ TEST_CASE("outside write is reported once") {
 }
 
 TEST_CASE("own save is not reported") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  CHECK(session.open_or_activate(env.entry_at(fixture.warm), true));
+  CHECK(session.open_or_activate(env.entry_at(env.warm), true));
   session.current_patch().instrument.algorithm = 4;
   CHECK(session.save_current_patch().is_success());
   session.repository().refresh();
@@ -472,13 +375,12 @@ TEST_CASE("own save is not reported") {
 }
 
 TEST_CASE("keeping edits over an outside write") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   session.current_patch().instrument.algorithm = 6;
 
-  write_outside(make_patch(5), fixture.warm);
+  write_outside(make_patch(5), env.warm);
   session.repository().refresh();
   const auto versions = session.take_disk_versions();
   CHECK(versions.size() == 1);
@@ -492,29 +394,27 @@ TEST_CASE("keeping edits over an outside write") {
 }
 
 TEST_CASE("rating and icon are kept with the entry") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  CHECK(session.set_entry_rating(env.entry_at(fixture.warm), 4));
-  CHECK(session.set_entry_icon(env.entry_at(fixture.warm), "pad"));
+  CHECK(session.set_entry_rating(env.entry_at(env.warm), 4));
+  CHECK(session.set_entry_icon(env.entry_at(env.warm), "pad"));
 
-  const auto entry = env.entry_at(fixture.warm);
+  const auto entry = env.entry_at(env.warm);
   CHECK(entry.metadata.has_value());
   CHECK(entry.metadata->star_rating == 4);
   CHECK(entry.metadata->icon == "pad");
 
-  CHECK(session.set_entry_rating(env.entry_at(fixture.warm), 0));
-  CHECK(env.entry_at(fixture.warm).metadata->star_rating == 0);
-  CHECK(env.entry_at(fixture.warm).metadata->icon == "pad");
+  CHECK(session.set_entry_rating(env.entry_at(env.warm), 0));
+  CHECK(env.entry_at(env.warm).metadata->star_rating == 0);
+  CHECK(env.entry_at(env.warm).metadata->icon == "pad");
 }
 
 TEST_CASE("a nested folder is folded into the outer one") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto bass = env.patches_folder / "bass";
-  fs::create_directories(bass);
+  const auto bass = env.folder / "bass";
   const auto lead = bass / "lead.dmp";
-  CHECK(patches::write_patch(make_patch(3), lead));
+  add_patch(lead, 3);
 
   // Only the inner folder at first, with a rating and an open document.
   env.preferences.workspace().set_paths({bass});
@@ -526,12 +426,11 @@ TEST_CASE("a nested folder is folded into the outer one") {
   const auto inner_path = session.find_document(*opened)->path();
 
   // Saved like this before nesting was turned away: the outer one beside it.
-  env.preferences.workspace().set_paths({bass, env.patches_folder});
+  env.preferences.workspace().set_paths({bass, env.folder});
   session.sync_workspace();
 
   CHECK(env.preferences.workspace().folders().size() == 1);
-  CHECK(env.preferences.workspace().folders().front().path ==
-        env.patches_folder);
+  CHECK(env.preferences.workspace().folders().front().path == env.folder);
   const auto *document = session.find_document(*opened);
   CHECK(document->path() != inner_path);
   CHECK(session.repository().to_absolute_path(document->path()) == lead);
@@ -549,20 +448,18 @@ TEST_CASE("a nested folder is folded into the outer one") {
 }
 
 TEST_CASE("nesting saved earlier is folded when a session starts") {
-  TestEnvironment env;
-  const auto bass = env.patches_folder / "bass";
-  fs::create_directories(bass);
+  LaunchedEnvironment env;
+  const auto bass = env.folder / "bass";
   const auto lead = bass / "lead.dmp";
-  CHECK(patches::write_patch(make_patch(3), lead));
+  add_patch(lead, 3);
   env.preferences.workspace().set_paths({bass});
   env.session.sync_workspace();
   CHECK(env.session.set_entry_rating(env.entry_at(lead), 2));
 
-  env.preferences.workspace().set_paths({bass, env.patches_folder});
+  env.preferences.workspace().set_paths({bass, env.folder});
   patches::PatchSession started(env.directories, env.preferences, env.audio);
   CHECK(env.preferences.workspace().folders().size() == 1);
-  CHECK(env.preferences.workspace().folders().front().path ==
-        env.patches_folder);
+  CHECK(env.preferences.workspace().folders().front().path == env.folder);
   const auto *entry = started.find_entry(
       started.repository().to_relative_path(lead).generic_string());
   CHECK(entry != nullptr);
@@ -571,8 +468,8 @@ TEST_CASE("nesting saved earlier is folded when a session starts") {
 }
 
 TEST_CASE("adding a chosen folder asks before merging") {
-  TestEnvironment env;
-  const auto bass = env.patches_folder / "bass";
+  LaunchedEnvironment env;
+  const auto bass = env.folder / "bass";
   fs::create_directories(bass);
   env.preferences.workspace().set_paths({bass});
 
@@ -582,7 +479,7 @@ TEST_CASE("adding a chosen folder asks before merging") {
     ++asked;
     message = text;
   };
-  patches::add_chosen_workspace_folder(env.preferences, env.patches_folder, {},
+  patches::add_chosen_workspace_folder(env.preferences, env.folder, {},
                                        confirm);
   CHECK(asked == 1);
   CHECK(message.find("\"bass\"") != std::string::npos);
@@ -590,23 +487,23 @@ TEST_CASE("adding a chosen folder asks before merging") {
   CHECK(env.preferences.workspace().paths() == std::vector<fs::path>{bass});
 
   // A folder inside one already there is turned away without asking.
-  env.preferences.workspace().set_paths({env.patches_folder});
+  env.preferences.workspace().set_paths({env.folder});
   patches::add_chosen_workspace_folder(env.preferences, bass, {}, confirm);
   CHECK(asked == 1);
   CHECK(env.preferences.workspace().paths() ==
-        std::vector<fs::path>{env.patches_folder});
+        std::vector<fs::path>{env.folder});
 }
 
 TEST_CASE("a chosen folder joins once its scan is done") {
-  TestEnvironment env;
-  const auto bass = env.patches_folder / "bass";
+  LaunchedEnvironment env;
+  const auto bass = env.folder / "bass";
   fs::create_directories(bass);
   env.preferences.workspace().set_paths({bass});
 
   std::function<void()> proceed;
   int changed = 0;
   patches::add_chosen_workspace_folder(
-      env.preferences, env.patches_folder, [&changed]() { ++changed; },
+      env.preferences, env.folder, [&changed]() { ++changed; },
       [&proceed](const std::string &, std::function<void()> agreed) {
         proceed = std::move(agreed);
       });
@@ -622,17 +519,16 @@ TEST_CASE("a chosen folder joins once its scan is done") {
   }
   CHECK(changed == 1);
   CHECK(env.preferences.workspace().paths() ==
-        (std::vector<fs::path>{bass, env.patches_folder}));
+        (std::vector<fs::path>{bass, env.folder}));
 }
 
 TEST_CASE("display path tells same named folders apart") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto other = env.root / "elsewhere" / "patches";
-  fs::create_directories(other);
   const auto file = other / "lead.dmp";
-  CHECK(patches::write_patch(make_patch(3), file));
-  env.preferences.workspace().set_paths({env.patches_folder, other});
+  add_patch(file, 3);
+  env.preferences.workspace().set_paths({env.folder, other});
   session.sync_workspace();
   const auto relative = env.relative(file);
   CHECK(relative == "patches (2)/lead.dmp");
@@ -646,67 +542,64 @@ TEST_CASE("display path tells same named folders apart") {
 }
 
 TEST_CASE("open entry activates open document") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   CHECK(warm.has_value());
   CHECK(session.find_document(*warm)->pinned());
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), false);
   CHECK(cold.has_value());
   CHECK(*cold != *warm);
   CHECK(session.documents().size() == 2);
   CHECK(session.active_document_id() == *cold);
 
-  CHECK(session.open_or_activate(env.entry_at(fixture.warm), false) == warm);
+  CHECK(session.open_or_activate(env.entry_at(env.warm), false) == warm);
   CHECK(session.active_document_id() == *warm);
   CHECK(session.documents().size() == 2);
   // The preview stays where it is.
   CHECK(session.preview_document_id() == cold);
-  CHECK(session.find_document(*cold)->path() == env.relative(fixture.cold));
+  CHECK(session.find_document(*cold)->path() == env.relative(env.cold));
 }
 
 TEST_CASE("modified preview is kept") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), false);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(warm.has_value());
   session.current_patch().instrument.feedback = 6;
 
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), false);
   CHECK(cold.has_value());
   CHECK(*cold != *warm);
   CHECK(session.documents().size() == 2);
   CHECK(session.find_document(*warm)->pinned());
   CHECK(session.find_document(*warm)->is_modified());
-  CHECK(session.find_document(*warm)->path() == env.relative(fixture.warm));
+  CHECK(session.find_document(*warm)->path() == env.relative(env.warm));
   CHECK(!session.find_document(*cold)->pinned());
   CHECK(session.active_document_id() == *cold);
   CHECK(session.preview_document_id() == cold);
 }
 
 TEST_CASE("pinning") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
 
   // A double click opens and keeps it at once.
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   CHECK(warm.has_value());
   CHECK(session.find_document(*warm)->pinned());
   CHECK(!session.preview_document_id());
 
   // A single click and then a double click on the same entry.
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), false);
   CHECK(cold.has_value());
   CHECK(*cold != *warm);
   CHECK(!session.find_document(*cold)->pinned());
-  CHECK(session.open_or_activate(env.entry_at(fixture.cold), true) == cold);
+  CHECK(session.open_or_activate(env.entry_at(env.cold), true) == cold);
   CHECK(session.find_document(*cold)->pinned());
   CHECK(session.documents().size() == 2);
 
-  const auto lead = session.open_or_activate(env.entry_at(fixture.lead), false);
+  const auto lead = session.open_or_activate(env.entry_at(env.lead), false);
   CHECK(lead.has_value());
   CHECK(*lead != *cold);
   CHECK(*lead != *warm);
@@ -717,16 +610,13 @@ TEST_CASE("pinning") {
 
   // Only one preview at a time: the next one opens beside the kept ones and
   // then keeps being reused.
-  const auto again =
-      session.open_or_activate(env.entry_at(fixture.warm), false);
+  const auto again = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(again == warm);
   CHECK(!session.preview_document_id());
   session.close_document(*warm);
-  const auto preview =
-      session.open_or_activate(env.entry_at(fixture.warm), false);
+  const auto preview = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(preview.has_value());
-  const auto reused = session.open_or_activate(
-      env.entry_at(env.patches_folder / "cold.dmp"), false);
+  const auto reused = session.open_or_activate(env.entry_at(env.cold), false);
   CHECK(reused == cold);
   std::size_t previews = 0;
   for (const auto &document : session.documents()) {
@@ -743,10 +633,9 @@ TEST_CASE("pinning") {
 }
 
 TEST_CASE("closing the last leaves a default preview") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   CHECK(warm.has_value());
   CHECK(session.documents().size() == 1);
 
@@ -760,11 +649,10 @@ TEST_CASE("closing the last leaves a default preview") {
 }
 
 TEST_CASE("dropped patch follows the preview rules") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto outside = env.root / "dropped.dmp";
-  CHECK(patches::write_patch(make_patch(5), outside));
+  add_patch(outside, 5);
 
   const auto first =
       session.open_or_activate_patch(make_patch(5), outside, false);
@@ -783,12 +671,10 @@ TEST_CASE("dropped patch follows the preview rules") {
 }
 
 TEST_CASE("a file outside the workspace saves in place") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto outside = env.root / "desktop" / "dropped.dmp";
-  fs::create_directories(outside.parent_path());
-  CHECK(patches::write_patch(make_patch(5), outside));
+  add_patch(outside, 5);
 
   const auto id = session.open_or_activate_patch(make_patch(5), outside, true);
   CHECK(session.can_save_in_place());
@@ -814,12 +700,10 @@ TEST_CASE("a file outside the workspace saves in place") {
 }
 
 TEST_CASE("a file outside the workspace reports outside writes") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto outside = env.root / "desktop" / "dropped.dmp";
-  fs::create_directories(outside.parent_path());
-  CHECK(patches::write_patch(make_patch(5), outside));
+  add_patch(outside, 5);
   const auto id = session.open_or_activate_patch(
       formats::load_patch_from_file(outside).patches[0], outside, true);
   CHECK(!session.outside_file_changed());
@@ -859,12 +743,10 @@ TEST_CASE("a file outside the workspace reports outside writes") {
 }
 
 TEST_CASE("a file outside the workspace keeps its path through a sync") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto outside = env.root / "desktop" / "dropped.dmp";
-  fs::create_directories(outside.parent_path());
-  CHECK(patches::write_patch(make_patch(5), outside));
+  add_patch(outside, 5);
   session.open_or_activate_patch(
       formats::load_patch_from_file(outside).patches[0], outside, true);
   CHECK(session.current_patch_path() == outside.generic_string());
@@ -874,9 +756,9 @@ TEST_CASE("a file outside the workspace keeps its path through a sync") {
 
   // Folding nested folders is a sync too, and it renames what is open.
   session.remember_open_documents();
-  const auto bass = env.patches_folder / "bass";
+  const auto bass = env.folder / "bass";
   fs::create_directories(bass);
-  env.preferences.workspace().set_paths({bass, env.patches_folder});
+  env.preferences.workspace().set_paths({bass, env.folder});
   session.sync_workspace();
   CHECK(env.preferences.workspace().folders().size() == 1);
   CHECK(session.current_patch_path() == outside.generic_string());
@@ -886,10 +768,10 @@ TEST_CASE("a file outside the workspace keeps its path through a sync") {
 }
 
 TEST_CASE("an open package version survives a sync") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  const auto package = env.patches_folder / "lead.ginpkg";
-  CHECK(patches::write_patch(make_patch(3), package));
+  const auto package = env.folder / "lead.ginpkg";
+  add_patch(package, 3);
   session.open_document(make_patch(3), package);
   auto &document = *session.documents().back();
   CHECK(document.selection_path().ends_with("/latest"));
@@ -904,7 +786,7 @@ TEST_CASE("an open package version survives a sync") {
   // A new label for its folder is followed too.
   const auto other = env.root / "elsewhere" / "patches";
   fs::create_directories(other);
-  env.preferences.workspace().set_paths({other, env.patches_folder});
+  env.preferences.workspace().set_paths({other, env.folder});
   session.sync_workspace();
   CHECK(document.path() == env.relative(package));
   CHECK(document.path() != file_identity);
@@ -912,8 +794,7 @@ TEST_CASE("an open package version survives a sync") {
 }
 
 TEST_CASE("presets and untitled do not save in place") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto preset =
       env.directories.paths().builtin_presets_root / "init.dmp";
@@ -925,23 +806,19 @@ TEST_CASE("presets and untitled do not save in place") {
 }
 
 TEST_CASE("new patch opens pinned") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto before = session.documents().size();
-  const auto result =
-      session.create_patch_in(env.patches_folder, "fresh", ".dmp");
+  const auto result = session.create_patch_in(env.folder, "fresh", ".dmp");
   CHECK(result.is_success());
-  CHECK(session.current_patch_path() ==
-        env.relative(env.patches_folder / "fresh.dmp"));
+  CHECK(session.current_patch_path() == env.relative(env.folder / "fresh.dmp"));
   CHECK(session.active_document().pinned());
   // The unedited preview the session started with was taken over.
   CHECK(session.documents().size() == before);
 }
 
 TEST_CASE("new document is untitled") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   const auto before = session.documents().size();
   const auto id = session.open_new_document();
@@ -961,12 +838,11 @@ TEST_CASE("new document is untitled") {
 }
 
 TEST_CASE("open documents round trip") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
-  const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
-  const auto cold = session.open_or_activate(env.entry_at(fixture.cold), true);
-  const auto lead = session.open_or_activate(env.entry_at(fixture.lead), false);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), true);
+  const auto lead = session.open_or_activate(env.entry_at(env.lead), false);
   CHECK(warm);
   CHECK(cold);
   CHECK(lead);
@@ -991,9 +867,9 @@ TEST_CASE("open documents round trip") {
 
   const auto &documents = restored.documents();
   CHECK(documents.size() == 3);
-  CHECK(documents[0]->path() == env.relative(fixture.warm));
-  CHECK(documents[1]->path() == env.relative(fixture.cold));
-  CHECK(documents[2]->path() == env.relative(fixture.lead));
+  CHECK(documents[0]->path() == env.relative(env.warm));
+  CHECK(documents[1]->path() == env.relative(env.cold));
+  CHECK(documents[2]->path() == env.relative(env.lead));
   CHECK(documents[0]->pinned());
   CHECK(documents[1]->pinned());
   CHECK(!documents[2]->pinned());
@@ -1001,40 +877,40 @@ TEST_CASE("open documents round trip") {
   CHECK(restored.modified_document_count() == 0);
   CHECK(restored.current_patch().instrument.feedback ==
         make_patch(2).instrument.feedback);
-  CHECK(preferences.last_patch_path() == env.relative(fixture.cold));
+  CHECK(preferences.last_patch_path() == env.relative(env.cold));
 
   // A file that is gone is skipped.
-  fs::remove(fixture.warm);
+  fs::remove(env.warm);
   restored.repository().refresh();
   AudioManager audio_again(std::make_unique<SilentTransport>());
   patches::PatchSession again(env.directories, preferences, audio_again);
   again.sync_workspace();
   CHECK(again.restore_open_documents());
   CHECK(again.documents().size() == 2);
-  CHECK(again.current_patch_path() == env.relative(fixture.cold));
+  CHECK(again.current_patch_path() == env.relative(env.cold));
 }
 
 TEST_CASE("nothing to restore") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   CHECK(!env.session.restore_open_documents());
   CHECK(env.session.documents().size() == 1);
 }
 
 TEST_CASE("failed loads preserve unsaved contents and paths") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
-  session.set_current_patch(make_patch(2), env.patches_folder / "original.dmp");
+  session.set_current_patch(make_patch(2), env.folder / "original.dmp");
   session.current_patch().instrument.feedback = 5;
   const auto snapshot = session.capture_snapshot();
   const auto active = session.active_document_id();
   const auto remembered = env.preferences.last_patch_path();
   patches::PatchEntry missing;
-  missing.full_path = env.patches_folder / "missing.dmp";
+  missing.full_path = env.folder / "missing.dmp";
   missing.relative_path = env.relative(missing.full_path);
   CHECK(!session.open_entry(missing));
   CHECK(!session.open_or_activate(missing, false));
   CHECK(!session.load_patch_from_entry(missing));
-  CHECK(!session.open_path(env.patches_folder / "missing.dmp", true));
+  CHECK(!session.open_path(env.folder / "missing.dmp", true));
   CHECK(!session.restore_patch({}));
   CHECK(!session.restore_patch(missing.relative_path));
   CHECK(!session.find_entry(""));
@@ -1047,7 +923,7 @@ TEST_CASE("failed loads preserve unsaved contents and paths") {
 }
 
 TEST_CASE("rejected creation preserves the active document") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 4;
   const auto snapshot = session.capture_snapshot();
@@ -1059,45 +935,41 @@ TEST_CASE("rejected creation preserves the active document") {
   CHECK(!outside.error_message.empty());
   CHECK(session.create_folder_in(env.root / "outside", "bass").is_error());
   for (const std::string stem : {"", "../escape", " bad", "a:b"}) {
-    CHECK(session.create_patch_in(env.patches_folder, stem, ".dmp").is_error());
-    CHECK(session.create_folder_in(env.patches_folder, stem).is_error());
+    CHECK(session.create_patch_in(env.folder, stem, ".dmp").is_error());
+    CHECK(session.create_folder_in(env.folder, stem).is_error());
   }
-  const auto existing = env.patches_folder / "existing.dmp";
-  CHECK(patches::write_patch(make_patch(3), existing));
-  CHECK(session.create_patch_in(env.patches_folder, "existing", ".dmp")
-            .is_error());
+  const auto existing = env.folder / "existing.dmp";
+  add_patch(existing, 3);
+  CHECK(session.create_patch_in(env.folder, "existing", ".dmp").is_error());
   CHECK(formats::load_patch_from_file(existing)
             .patches.front()
             .instrument.algorithm == 3);
-  CHECK(session.create_patch_in(env.patches_folder, "unsupported", ".unknown")
+  CHECK(session.create_patch_in(env.folder, "unsupported", ".unknown")
             .is_error());
-  CHECK(!fs::exists(env.patches_folder / "unsupported.unknown"));
+  CHECK(!fs::exists(env.folder / "unsupported.unknown"));
   CHECK(session.capture_snapshot() == snapshot);
   CHECK(session.active_document_id() == active);
   CHECK(session.documents().size() == 1);
 }
 
 TEST_CASE("creating a folder keeps edits and lists the folder") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 5;
   const auto snapshot = session.capture_snapshot();
-  const auto result =
-      session.create_folder_in(env.patches_folder, "Bass patches");
+  const auto result = session.create_folder_in(env.folder, "Bass patches");
   CHECK(result.is_success());
-  CHECK(result.path == env.patches_folder / "Bass patches");
+  CHECK(result.path == env.folder / "Bass patches");
   CHECK(fs::is_directory(result.path));
   CHECK(env.entry_at(result.path).is_directory);
   CHECK(session.capture_snapshot() == snapshot);
   CHECK(session.is_modified());
-  CHECK(
-      session.create_folder_in(env.patches_folder, "Bass patches").is_error());
+  CHECK(session.create_folder_in(env.folder, "Bass patches").is_error());
   CHECK(session.capture_snapshot() == snapshot);
 }
 
 TEST_CASE("save as writes where the prompt answers") {
-  BrowserFixture fixture;
-  auto &env = fixture.env;
+  BrowserFixture env;
   auto &session = env.session;
   session.open_document(make_patch(4), {});
   session.current_patch().name = "lead";
@@ -1152,17 +1024,15 @@ TEST_CASE("save as writes where the prompt answers") {
 /// patch it was opened from, in a bank or package too.
 TEST_CASE("save as selects what it wrote") {
   for (const std::string extension : {".tfi", ".mml", ".ginpkg"}) {
-    TestEnvironment env;
+    LaunchedEnvironment env;
     auto &session = env.session;
-    CHECK(patches::write_patch(make_patch(4), env.patches_folder / "lead.dmp"));
+    add_patch(env.folder / "lead.dmp", 4);
     session.repository().refresh();
-    patches::PatchMetadata metadata;
-    metadata.star_rating = 4;
     CHECK(session.repository().update_patch_metadata(
-        env.relative(env.patches_folder / "lead.dmp"), metadata));
+        env.relative(env.folder / "lead.dmp"), {.star_rating = 4}));
     session.repository().refresh();
-    CHECK(session.open_or_activate(
-        env.entry_at(env.patches_folder / "lead.dmp"), /*pinned=*/true));
+    CHECK(session.open_or_activate(env.entry_at(env.folder / "lead.dmp"),
+                                   /*pinned=*/true));
 
     const auto saved = session.save_current_patch_as(extension, "copy");
     CHECK(saved.is_success());
@@ -1180,8 +1050,8 @@ TEST_CASE("save as selects what it wrote") {
 }
 
 TEST_CASE("save as with no one to ask writes into the workspace") {
-  BrowserFixture fixture;
-  auto &session = fixture.env.session;
+  BrowserFixture env;
+  auto &session = env.session;
   session.open_document(make_patch(4), {});
   session.current_patch().instrument.feedback = 3;
 
@@ -1194,19 +1064,15 @@ TEST_CASE("save as with no one to ask writes into the workspace") {
   const auto result = session.save_current_patch();
   CHECK(result.is_success());
   CHECK(result.path.filename() == "solo.dmp");
-  CHECK(result.path.parent_path() == fixture.env.patches_folder);
+  CHECK(result.path.parent_path() == env.folder);
   CHECK(!session.is_modified());
 }
 
 TEST_CASE("failed in place save preserves edits and the clean snapshot") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto blocker = env.root / "blocker";
-  {
-    std::ofstream stream(blocker);
-    stream << "not a directory";
-    CHECK(stream.good());
-  }
+  write_text(blocker, "not a directory");
   session.set_current_patch(make_patch(2), blocker / "bass.dmp");
   const auto clean = session.capture_snapshot();
   session.current_patch().instrument.feedback = 6;
@@ -1222,18 +1088,14 @@ TEST_CASE("failed in place save preserves edits and the clean snapshot") {
 }
 
 TEST_CASE("restore skips unreadable records and keeps only one preview") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto first = env.root / "first.dmp";
   const auto second = env.root / "second.dmp";
   const auto invalid = env.root / "invalid.dmp";
-  CHECK(patches::write_patch(make_patch(2), first));
-  CHECK(patches::write_patch(make_patch(4), second));
-  {
-    std::ofstream stream(invalid);
-    stream << "not a patch";
-    CHECK(stream.good());
-  }
+  add_patch(first, 2);
+  add_patch(second, 4);
+  write_text(invalid, "not a patch");
   env.preferences.set_open_patches(
       {{"missing-relative.dmp", true},
        {invalid.generic_string(), true},
@@ -1257,7 +1119,7 @@ TEST_CASE("restore skips unreadable records and keeps only one preview") {
 }
 
 TEST_CASE("invalid document ids do not replace the active patch") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 3;
   const auto snapshot = session.capture_snapshot();
@@ -1271,11 +1133,11 @@ TEST_CASE("invalid document ids do not replace the active patch") {
 }
 
 TEST_CASE("metadata is rejected for directories and unknown entries") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   patches::PatchEntry directory;
   directory.is_directory = true;
-  directory.full_path = env.patches_folder;
+  directory.full_path = env.folder;
   patches::PatchEntry missing;
   missing.full_path = env.root / "missing.dmp";
   missing.relative_path = "unknown/missing.dmp";
@@ -1290,7 +1152,7 @@ TEST_CASE("metadata is rejected for directories and unknown entries") {
 } // namespace
 
 TEST_CASE("find document with sound") {
-  TestEnvironment env;
+  LaunchedEnvironment env;
   auto &session = env.session;
   const auto second = session.open_document(make_patch(5), {});
   const auto third = session.open_document(make_patch(6), {});

@@ -1,8 +1,7 @@
 #include "formats/patch_loader.hpp"
 #include "patches/document_disk_versions.hpp"
-#include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
-#include "support/test.hpp"
+#include "support/library.hpp"
+#include "support/patches.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -12,24 +11,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-struct Fixture {
-  fs::path root;
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  patches::PatchRepository repository{file_system, workspace};
+struct Fixture : Library {
+  patches::PatchRepository repository = Library::open();
   patches::DocumentDiskVersions versions{repository};
   patches::DocumentDiskVersions::Documents documents;
-
-  Fixture() {
-    root = fs::temp_directory_path() / "megatoy_disk_versions_test";
-    fs::remove_all(root);
-    fs::create_directories(root / "workspace");
-    root = fs::weakly_canonical(root);
-    CHECK(workspace.add(root / "workspace"));
-    repository.sync_workspace();
-  }
-
-  ~Fixture() { fs::remove_all(root); }
 
   patches::PatchDocument &open(const fs::path &path) {
     auto loaded = formats::load_patch_from_file(path);
@@ -38,7 +23,7 @@ struct Fixture {
     auto document = std::make_unique<patches::PatchDocument>(
         static_cast<patches::DocumentId>(documents.size() + 1));
     document->patch() = loaded.patches.front();
-    document->set_path(repository.to_relative_path(path).generic_string());
+    document->set_path(relative_of(repository, path));
     document->set_selection_path(document->path());
     document->set_file_identity(path);
     document->mark_as_clean();
@@ -48,24 +33,18 @@ struct Fixture {
   }
 };
 
-void write(const fs::path &path, int algorithm) {
-  ym2612::Patch patch;
-  patch.instrument.algorithm = static_cast<uint8_t>(algorithm);
-  CHECK(patches::write_patch(patch, path));
-}
-
 void rewrite(const fs::path &path, int algorithm) {
   const auto time = fs::last_write_time(path);
-  write(path, algorithm);
+  add_patch(path, algorithm);
   fs::last_write_time(path, time + std::chrono::seconds(1));
 }
 
 TEST_CASE("workspace and outside writes") {
   Fixture env;
-  const auto inside = env.root / "workspace" / "inside.dmp";
+  const auto inside = env.folder / "inside.dmp";
   const auto outside = env.root / "outside.dmp";
-  write(inside, 1);
-  write(outside, 2);
+  add_patch(inside, 1);
+  add_patch(outside, 2);
   env.repository.refresh();
   auto &first = env.open(inside);
   auto &second = env.open(outside);
@@ -101,7 +80,7 @@ TEST_CASE("workspace and outside writes") {
 TEST_CASE("remember save and forget unavailable documents") {
   Fixture env;
   const auto path = env.root / "outside.dmp";
-  write(path, 1);
+  add_patch(path, 1);
   auto &document = env.open(path);
   rewrite(path, 2);
   env.versions.remember(document);
@@ -118,7 +97,7 @@ TEST_CASE("remember save and forget unavailable documents") {
   env.versions.remember(document);
   fs::remove(path);
   env.versions.remember(document);
-  write(path, 4);
+  add_patch(path, 4);
   CHECK(env.versions.take(env.documents).empty());
 
   env.versions.remember(document);

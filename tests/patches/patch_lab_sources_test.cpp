@@ -7,14 +7,13 @@
 namespace {
 
 TEST_CASE("source list") {
-  session_tests::Environment env("lab_sources");
+  session_tests::Environment env;
   auto &session = env.session;
   session.repository().set_show_builtin_presets(false);
   CHECK(ui::build_entry_list(session.repository()).empty());
-  CHECK(patches::write_patch({}, env.folder / "zebra.dmp"));
-  CHECK(patches::write_patch({}, env.folder / "Alpha.dmp"));
-  std::filesystem::create_directories(env.folder / "sub");
-  CHECK(patches::write_patch({}, env.folder / "sub" / "deep.dmp"));
+  add_patch(env.folder / "zebra.dmp");
+  add_patch(env.folder / "Alpha.dmp");
+  add_patch(env.folder / "sub" / "deep.dmp");
   session.repository().refresh();
   const auto entries = ui::build_entry_list(session.repository());
   CHECK(entries.size() == 3);
@@ -70,7 +69,7 @@ TEST_CASE("source list") {
 }
 
 TEST_CASE("source labels") {
-  session_tests::Environment env("lab_source_labels");
+  session_tests::Environment env;
   const auto &repository = env.session.repository();
   patches::PatchEntry entry;
   CHECK(ui::patch_lab_entry_label(repository, entry) == "(unnamed patch)");

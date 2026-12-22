@@ -1,99 +1,19 @@
-#include "audio/audio_transport.hpp"
 #include "audio/load_meter.hpp"
 #include "support/session_test_environment.hpp"
 #include "ym2612/note.hpp"
-
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-#include <memory>
-#include <vector>
 
 namespace {
 
 using session_tests::LaunchedEnvironment;
 
-class TestAudioTransport final : public AudioTransport {
-public:
-  bool start(std::uint32_t, RenderCallback callback) override {
-    if (failed_starts_ < starts_to_fail_) {
-      ++failed_starts_;
-      return false;
-    }
-    callback_ = std::move(callback);
-    active_ = true;
-    ++start_count_;
-    return true;
-  }
-
-  void stop() override {
-    active_ = false;
-    callback_ = {};
-  }
-
-  bool is_active() const override { return active_; }
-
-  void set_buffer_frames(int frames) override { buffer_frames_ = frames; }
-  int buffer_frames() const { return buffer_frames_; }
-  int start_count() const { return start_count_; }
-
-  /// Refuse the next `count` calls to start(), as a device that will not open
-  /// at the requested size does.
-  void refuse_next_starts(int count) {
-    starts_to_fail_ = count;
-    failed_starts_ = 0;
-  }
-
-  float render_ac_peak(uint32_t frames) {
-    CHECK(callback_);
-    std::vector<int16_t> pcm(static_cast<size_t>(frames) * 2, 0);
-    const uint32_t bytes = frames * 2 * static_cast<uint32_t>(sizeof(int16_t));
-    CHECK(callback_(bytes, pcm.data()) == bytes);
-
-    double sum = 0.0;
-    for (int16_t sample : pcm) {
-      sum += sample;
-    }
-    const double mean = sum / static_cast<double>(pcm.size());
-
-    double peak = 0.0;
-    for (int16_t sample : pcm) {
-      peak = std::max(peak, std::abs(static_cast<double>(sample) - mean));
-    }
-    return static_cast<float>(peak / 32768.0);
-  }
-
-private:
-  RenderCallback callback_;
-  bool active_ = false;
-  int buffer_frames_ = 0;
-  int start_count_ = 0;
-  int starts_to_fail_ = 0;
-  int failed_starts_ = 0;
-};
-
-ym2612::Patch make_session_audio_patch(uint8_t total_level) {
-  ym2612::Patch patch;
-  patch.name = "session audio";
-  patch.instrument.algorithm = 7;
-  for (auto &settings : patch.instrument.operators) {
-    settings.attack_rate = 31;
-    settings.release_rate = 15;
-    settings.total_level = total_level;
-    settings.multiple = 1;
-  }
-  return patch;
-}
-
 TEST_CASE("session applies direct patch mutation") {
-  LaunchedEnvironment env("session_audio_test");
-  auto transport = std::make_unique<TestAudioTransport>();
-  auto *test_transport = transport.get();
-  AudioManager audio(std::move(transport));
-  patches::PatchSession session(env.directories, env.preferences, audio);
+  LaunchedEnvironment env;
+  auto *test_transport = env.transport;
+  auto &audio = env.audio;
+  auto &session = env.session;
   CHECK(audio.initialize(44100));
 
-  session.current_patch() = make_session_audio_patch(20);
+  session.current_patch() = make_tone(20);
   CHECK(session.apply_patch_to_audio_if_changed());
   CHECK(!session.apply_patch_to_audio_if_changed());
 
@@ -114,14 +34,13 @@ TEST_CASE("session applies direct patch mutation") {
 }
 
 TEST_CASE("performance commands do not dirty session") {
-  LaunchedEnvironment env("session_audio_test");
-  auto transport = std::make_unique<TestAudioTransport>();
-  auto *test_transport = transport.get();
-  AudioManager audio(std::move(transport));
-  patches::PatchSession session(env.directories, env.preferences, audio);
+  LaunchedEnvironment env;
+  auto *test_transport = env.transport;
+  auto &audio = env.audio;
+  auto &session = env.session;
   CHECK(audio.initialize(44100));
 
-  session.current_patch() = make_session_audio_patch(20);
+  session.current_patch() = make_tone(20);
   session.mark_as_clean();
   session.apply_patch_to_audio();
   test_transport->render_ac_peak(64);
@@ -143,17 +62,16 @@ TEST_CASE("performance commands do not dirty session") {
 // to survive it, nothing may be left keyed on, and the load history cannot
 // carry entries recorded at the previous size.
 TEST_CASE("buffer size change reopens the device") {
-  LaunchedEnvironment env("session_audio_test");
-  auto transport = std::make_unique<TestAudioTransport>();
-  auto *test_transport = transport.get();
-  AudioManager audio(std::move(transport));
-  patches::PatchSession session(env.directories, env.preferences, audio);
+  LaunchedEnvironment env;
+  auto *test_transport = env.transport;
+  auto &audio = env.audio;
+  auto &session = env.session;
   CHECK(audio.initialize(44100, 512));
   CHECK(audio.buffer_frames() == 512);
   CHECK(test_transport->buffer_frames() == 512);
   CHECK(test_transport->start_count() == 1);
 
-  session.current_patch() = make_session_audio_patch(20);
+  session.current_patch() = make_tone(20);
   session.apply_patch_to_audio();
 
   PreferenceManager::UIPreferences prefs{};
@@ -199,7 +117,7 @@ TEST_CASE("buffer size change reopens the device") {
 }
 
 TEST_CASE("note allocation") {
-  LaunchedEnvironment env("session_audio_test");
+  LaunchedEnvironment env;
   PreferenceManager::UIPreferences prefs{};
   prefs.use_velocity = true;
   prefs.steal_oldest_note_when_full = true;

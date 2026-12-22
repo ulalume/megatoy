@@ -4,11 +4,11 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -45,13 +45,6 @@ sample_subtree(const fs::path &container_path,
   child.metadata = metadata;
   container.children.push_back(std::move(child));
   return container;
-}
-
-void write_text(const fs::path &path, const std::string &text) {
-  std::ofstream output(path, std::ios::binary | std::ios::trunc);
-  CHECK(static_cast<bool>(output));
-  output << text;
-  CHECK(static_cast<bool>(output));
 }
 
 void check_subtree(const patches::PatchEntry &actual,

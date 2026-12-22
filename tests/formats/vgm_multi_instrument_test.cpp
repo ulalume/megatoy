@@ -17,12 +17,11 @@
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 
+#include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <miniz.h>
 #include <vector>
@@ -127,15 +126,6 @@ std::vector<uint8_t> gzip_wrap(const std::vector<uint8_t> &plain) {
     }
   }
   return gz;
-}
-
-void write_bytes(const std::filesystem::path &path,
-                 const std::vector<uint8_t> &bytes) {
-  std::ofstream file(path, std::ios::binary);
-  CHECK(static_cast<bool>(file));
-  file.write(reinterpret_cast<const char *>(bytes.data()),
-             static_cast<std::streamsize>(bytes.size()));
-  CHECK(static_cast<bool>(file));
 }
 
 /// Shared assertions for both the .vgm and .vgz load paths: the registry

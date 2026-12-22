@@ -1,16 +1,16 @@
 #include "core/status.hpp"
 #include "gui/components/operator_commands.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/test.hpp"
 #include "ym2612/operator_text.hpp"
 #include "ym2612/patch.hpp"
 
-#include <imgui.h>
 #include <string>
 #include <vector>
 
 namespace {
 
-struct TestEnvironment {
+struct TestEnvironment : HeadlessImGui {
   ym2612::ChannelInstrument instrument;
   ui::OperatorEditState state;
   ym2612::OperatorClipboard clipboard;
@@ -30,8 +30,6 @@ struct TestEnvironment {
                                      }};
 
   TestEnvironment() {
-    ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = nullptr;
     auto &platform = ImGui::GetPlatformIO();
     platform.Platform_ClipboardUserData = this;
     platform.Platform_GetClipboardTextFn = [](ImGuiContext *) -> const char * {
@@ -60,10 +58,7 @@ struct TestEnvironment {
     megatoy::status::clear();
   }
 
-  ~TestEnvironment() {
-    megatoy::status::clear();
-    ImGui::DestroyContext();
-  }
+  ~TestEnvironment() { megatoy::status::clear(); }
 };
 
 void check_notice(megatoy::status::Severity severity, const std::string &text) {

@@ -1,9 +1,10 @@
 #include "patches/folder_watcher.hpp"
+#include "support/files.hpp"
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
 
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -24,13 +25,8 @@ bool reports_within(patches::FolderWatcher &watcher,
   return false;
 }
 
-void write_file(const fs::path &path) {
-  std::ofstream(path) << "x";
-}
-
 TEST_CASE("a change below a watched folder is reported") {
-  const auto root = fs::temp_directory_path() / "megatoy_folder_watcher_test";
-  fs::remove_all(root);
+  const TempDir root;
   fs::create_directories(root / "deep" / "er");
 
   patches::FolderWatcher watcher;
@@ -39,17 +35,15 @@ TEST_CASE("a change below a watched folder is reported") {
   std::this_thread::sleep_for(600ms);
   watcher.take_settled_change(0ms);
 
-  write_file(root / "deep" / "er" / "lead.gin");
+  write_text(root / "deep" / "er" / "lead.gin", "x");
   CHECK(reports_within(watcher, 5s));
   CHECK(!watcher.take_settled_change(0ms));
 
   // Hidden entries, such as Finder's and megatoy's own, are not changes.
-  write_file(root / ".DS_Store");
+  write_text(root / ".DS_Store", "x");
   fs::create_directories(root / "deep" / "er" / ".ym2612");
-  write_file(root / "deep" / "er" / ".ym2612" / "lead.gin.json");
+  write_text(root / "deep" / "er" / ".ym2612" / "lead.gin.json", "x");
   CHECK(!reports_within(watcher, 1500ms));
-
-  fs::remove_all(root);
 }
 
 } // namespace

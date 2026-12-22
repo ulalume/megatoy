@@ -4,6 +4,7 @@
 
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/patch_tree_view.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <functional>
@@ -14,23 +15,6 @@
 namespace {
 
 using session_tests::LaunchedEnvironment;
-
-struct Gui {
-  Gui() {
-    ImGui::CreateContext();
-    auto &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2(1600, 900);
-    io.DeltaTime = 1.0f / 60.0f;
-    io.ConfigInputTrickleEventQueue = false;
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    unsigned char *pixels = nullptr;
-    int width = 0;
-    int height = 0;
-    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-  }
-  ~Gui() { ImGui::DestroyContext(); }
-};
 
 void frame(ui::PatchSelectorContext &context) {
   ImGui::NewFrame();
@@ -78,14 +62,16 @@ bool scan_down(ui::PatchSelectorContext &context, const ImGuiWindow *window,
 }
 
 TEST_CASE("duplicate runs once the tree is drawn") {
-  LaunchedEnvironment env("patch_selector_menu_test");
+  LaunchedEnvironment env;
   const auto file = env.folder / "violin.dmp";
-  CHECK(patches::write_patch(env.session.current_patch(), file));
+  add_patch(file);
   auto &repository = env.session.repository();
   repository.refresh();
   CHECK(!repository.tree().empty());
 
-  Gui gui;
+  HeadlessImGui gui;
+  ImGui::GetIO().ConfigInputTrickleEventQueue = false;
+  ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   PreferenceManager::UIPreferences prefs;
   prefs.show_patch_selector = true;
   ui::PatchSelectorContext context{repository, env.session, prefs};

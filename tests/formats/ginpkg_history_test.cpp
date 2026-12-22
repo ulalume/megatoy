@@ -5,8 +5,9 @@
 #include "formats/ginpkg.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include <filesystem>
+#include <string>
 
 namespace {
 
@@ -20,10 +21,7 @@ ym2612::Patch make_patch(const char *name, uint8_t algorithm) {
 } // namespace
 
 TEST_CASE("ginpkg history") {
-  const auto dir =
-      std::filesystem::temp_directory_path() / "megatoy_ginpkg_history";
-  std::filesystem::remove_all(dir);
-  std::filesystem::create_directories(dir);
+  const TempDir dir;
 
   // First save creates the package with no history.
   auto path = formats::ginpkg::save_patch(dir, make_patch("first", 1), "pkg");
@@ -67,6 +65,4 @@ TEST_CASE("ginpkg history") {
     auto package = formats::ginpkg::load_package(*path);
     CHECK(package->history().size() == 2);
   }
-
-  std::filesystem::remove_all(dir);
 }

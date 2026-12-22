@@ -1,11 +1,10 @@
 #include "platform/std_file_system.hpp"
 #include "preferences/preference_storage.hpp"
+#include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -14,12 +13,6 @@ namespace fs = std::filesystem;
 namespace {
 
 const fs::path fixtures = MEGATOY_TESTS_DIR "/preferences/fixtures";
-
-nlohmann::json read_json(const fs::path &path) {
-  std::ifstream stream(path);
-  CHECK(stream.good());
-  return nlohmann::json::parse(stream);
-}
 
 nlohmann::json current_keys(nlohmann::json value) {
   value.erase("layout");
@@ -77,28 +70,13 @@ TEST_CASE("unknown keys are ignored") {
   input["data_directory"] = "/unused";
   input["legacy_workspace_migration"] = 1;
   input["legacy_metadata_migration"] = 1;
-  {
-    std::ofstream stream(output);
-    stream << input;
-    CHECK(stream.good());
-  }
+  write_text(output, input.dump());
 
   platform::StdFileSystem vfs;
   PreferenceData loaded;
   CHECK(make_json_preference_storage(output, vfs)->load(loaded));
   CHECK(make_json_preference_storage(output, vfs)->save(loaded));
   CHECK(read_json(output) == current_keys(defaults));
-}
-
-std::string read_text(const fs::path &path) {
-  std::ifstream stream(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(stream), {}};
-}
-
-void write_text(const fs::path &path, const std::string &text) {
-  std::ofstream stream(path, std::ios::binary);
-  stream << text;
-  CHECK(stream.good());
 }
 
 /// A value of another type is passed over alone; the rest is read.
@@ -150,7 +128,6 @@ TEST_CASE("an unreadable file is kept") {
     CHECK(read_text(kept) == text);
     CHECK(storage->load(loaded));
   }
-  fs::remove(kept);
 }
 
 TEST_CASE("a failed save leaves the file") {
@@ -165,7 +142,6 @@ TEST_CASE("a failed save leaves the file") {
   platform::StdFileSystem vfs;
   CHECK(!make_json_preference_storage(output, vfs)->save(PreferenceData{}));
   CHECK(read_text(output) == before);
-  fs::remove_all(blocked);
 }
 
 TEST_CASE("older files are read") {

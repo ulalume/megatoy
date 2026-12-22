@@ -8,10 +8,9 @@
 namespace {
 
 using session_tests::LaunchedEnvironment;
-using session_tests::find_patch_entry;
 
 TEST_CASE("workspace folder is visible") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   const auto &folders = env.preferences.workspace().folders();
   CHECK(folders.size() == 1);
   CHECK(folders[0].available);
@@ -31,7 +30,7 @@ TEST_CASE("workspace folder is visible") {
 // Saving must land in the workspace folder, and its metadata must end up in
 // the folder's own sidecar rather than anywhere global.
 TEST_CASE("save and metadata roundtrip") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   env.session.current_patch().name = "workspace test";
   env.session.current_patch().instrument.algorithm = 5;
 
@@ -49,10 +48,8 @@ TEST_CASE("save and metadata roundtrip") {
   CHECK(saved_entry != nullptr);
   const auto relative = saved_entry->relative_path;
 
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 4;
-  metadata.icon = "bass";
-  CHECK(repository.update_patch_metadata(relative, metadata));
+  CHECK(repository.update_patch_metadata(relative,
+                                         {.star_rating = 4, .icon = "bass"}));
 
   // The sidecar lives beside the patch, not in the user's config directory.
   const auto sidecar = patches::sidecar::path_for_patch(
@@ -81,7 +78,7 @@ TEST_CASE("save and metadata roundtrip") {
 }
 
 TEST_CASE("default save format is dmp") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   const auto saved = env.session.repository().save_patch(
       env.session.current_patch(), "default format", /*overwrite=*/true, {});
   CHECK(saved.status == patches::SavePatchResult::Status::Success);
@@ -89,7 +86,7 @@ TEST_CASE("default save format is dmp") {
 }
 
 TEST_CASE("ginpkg versions appear as container items") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   auto patch = env.session.current_patch();
   patch.name = "package patch";
   const auto package_path = env.folder / "versions.ginpkg";
@@ -98,17 +95,8 @@ TEST_CASE("ginpkg versions appear as container items") {
   CHECK(patches::write_patch(patch, package_path));
 
   env.session.repository().refresh();
-  const patches::PatchEntry *container = nullptr;
-  for (const auto &root : env.session.repository().tree()) {
-    auto found = std::find_if(root.children.begin(), root.children.end(),
-                              [&](const patches::PatchEntry &entry) {
-                                return entry.full_path == package_path;
-                              });
-    if (found != root.children.end()) {
-      container = &*found;
-      break;
-    }
-  }
+  const auto *container =
+      env.session.repository().find_by_full_path(package_path);
   CHECK(container != nullptr);
   CHECK(container->is_directory);
   CHECK(container->format == "ginpkg");
@@ -142,7 +130,7 @@ TEST_CASE("ginpkg versions appear as container items") {
 
 // Save must not overwrite a file it cannot safely rewrite.
 TEST_CASE("save in place rules") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   auto &repository = env.session.repository();
   const auto saved = repository.save_patch(
       env.session.current_patch(), "in place", /*overwrite=*/true, ".dmp");
@@ -168,8 +156,10 @@ TEST_CASE("save in place rules") {
 }
 
 TEST_CASE("create patch in folder") {
-  LaunchedEnvironment env("patch_save_test");
+  LaunchedEnvironment env;
   auto &session = env.session;
+  // Without the preset, a new patch starts from megatoy's own defaults.
+  std::filesystem::remove(env.root / "presets" / "init.dmp");
   const auto defaults = session.default_patch();
 
   CHECK(session.can_create_patch_in(env.folder));
@@ -196,12 +186,11 @@ TEST_CASE("create patch in folder") {
   CHECK(session.current_patch().instrument == expected_instrument);
 
   // And it is open and selected exactly as a click in the browser leaves it.
-  const auto relative =
-      session.repository().to_relative_path(created.path).generic_string();
+  const auto relative = env.relative(created.path);
   CHECK(session.current_patch_path() == relative);
   CHECK(session.current_patch_selection_path() == relative);
   CHECK(!session.is_modified());
-  CHECK(find_patch_entry(session.repository().tree(), created.path) != nullptr);
+  CHECK(session.repository().find_by_full_path(created.path) != nullptr);
 
   // The name is taken in the format that claimed it, and free in any other.
   CHECK(session.create_patch_in(env.folder, "brand new", ".dmp").is_error());
@@ -221,13 +210,7 @@ TEST_CASE("create patch in folder") {
   const auto in_nested = session.create_patch_in(nested, "deep", ".dmp");
   CHECK(in_nested.is_success());
   CHECK(in_nested.path == nested / "deep.dmp");
-  CHECK(session.current_patch_selection_path() ==
-        session.repository().to_relative_path(in_nested.path).generic_string());
-
-  std::filesystem::remove(env.folder / "brand new.dmp");
-  std::filesystem::remove(env.folder / "brand new.fui");
-  std::filesystem::remove_all(nested);
-  session.repository().refresh();
+  CHECK(session.current_patch_selection_path() == env.relative(in_nested.path));
 }
 
 } // namespace

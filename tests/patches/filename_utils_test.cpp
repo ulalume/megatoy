@@ -1,9 +1,9 @@
 #include "patches/filename_utils.hpp"
 
+#include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -21,11 +21,8 @@ TEST_CASE("append extension if missing") {
 }
 
 TEST_CASE("new patch name error") {
-  const TempDir root;
+  const TempDir folder;
   using patches::new_patch_name_error;
-
-  const auto folder = root / "folder";
-  fs::create_directories(folder);
 
   CHECK(new_patch_name_error("bass", ".gin", folder).empty());
 
@@ -45,7 +42,7 @@ TEST_CASE("new patch name error") {
 
   // The collision depends on the chosen format: the same stem is taken in one
   // and free in another.
-  std::ofstream(folder / "taken.gin") << "{}";
+  write_text(folder / "taken.gin", "{}");
   CHECK(!new_patch_name_error("taken", ".gin", folder).empty());
   CHECK(new_patch_name_error("taken", ".dmp", folder).empty());
 
@@ -55,8 +52,6 @@ TEST_CASE("new patch name error") {
 
   // An extension without its dot is the same extension.
   CHECK(!new_patch_name_error("taken", "gin", folder).empty());
-
-  fs::remove_all(folder);
 }
 
 TEST_CASE("unused folder name") {
@@ -76,11 +71,8 @@ TEST_CASE("unused folder name") {
 }
 
 TEST_CASE("new folder name error") {
-  const TempDir root;
+  const TempDir parent;
   using patches::new_folder_name_error;
-
-  const auto parent = root / "parent";
-  fs::create_directories(parent);
 
   CHECK(new_folder_name_error("Drums", parent).empty());
   CHECK(new_folder_name_error("", parent) == "Folder name cannot be empty.");
@@ -93,11 +85,9 @@ TEST_CASE("new folder name error") {
   fs::create_directories(parent / "Drums");
   CHECK(new_folder_name_error("Drums", parent) == "\"Drums\" already exists.");
   // A file in the way is taken too.
-  std::ofstream(parent / "lead.gin") << "{}";
+  write_text(parent / "lead.gin", "{}");
   CHECK(new_folder_name_error("lead.gin", parent) ==
         "\"lead.gin\" already exists.");
-
-  fs::remove_all(parent);
 }
 
 } // namespace

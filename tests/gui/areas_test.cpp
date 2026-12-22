@@ -1,15 +1,15 @@
 #include "gui/areas.hpp"
 #include "gui/window_title.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/test.hpp"
 
-#include <imgui.h>
 #include <imgui_internal.h>
 
 namespace {
 
 /// A window laid out as the default layout lays it: the sidebar at the left,
 /// the main area over the footer, and the footer split in two.
-struct TestEnvironment {
+struct TestEnvironment : HeadlessImGui {
   ImGuiID root;
   ImGuiID left;
   ImGuiID right;
@@ -18,8 +18,6 @@ struct TestEnvironment {
   ImGuiID footer_right = 0;
 
   TestEnvironment() {
-    ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     root = ImGui::GetMainViewport()->ID;
     ImGui::DockBuilderAddNode(root);
@@ -37,8 +35,6 @@ struct TestEnvironment {
     ImGui::DockBuilderDockWindow(ui::SOFT_KEYBOARD_TITLE, footer_right);
     ImGui::DockBuilderDockWindow(ui::PATCH_LAB_TITLE, footer_right);
   }
-
-  ~TestEnvironment() { ImGui::DestroyContext(); }
 };
 
 TEST_CASE("editor names require a complete stable id") {

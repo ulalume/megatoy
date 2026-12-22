@@ -9,6 +9,7 @@
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/patches.hpp"
 #include "support/test.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -31,14 +32,7 @@ struct Rig {
 
   Rig() {
     CHECK(engine.initialize(kSampleRate));
-    ym2612::Patch patch;
-    patch.instrument.algorithm = 7;
-    for (auto &op : patch.instrument.operators) {
-      op.attack_rate = 31;
-      op.release_rate = 15;
-      op.total_level = 20;
-      op.multiple = 1;
-    }
+    const auto patch = make_tone(20);
     send(AudioCommand::apply_patch(patch.global, patch.channel,
                                    patch.instrument));
   }

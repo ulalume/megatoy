@@ -1,65 +1,15 @@
 #include "patches/patch_metadata.hpp"
-#include "patches/patch_repository.hpp"
-#include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
-#include "support/temp_dir.hpp"
-#include "support/test.hpp"
-#include "workspace/workspace.hpp"
+#include "support/files.hpp"
+#include "support/library.hpp"
+#include "support/patches.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <nlohmann/json.hpp>
 #include <string>
-#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace {
-
-void write_text(const fs::path &path, const std::string &text) {
-  fs::create_directories(path.parent_path());
-  std::ofstream file(path);
-  file << text;
-}
-
-std::string read_text(const fs::path &path) {
-  std::ifstream file(path);
-  return {std::istreambuf_iterator<char>(file),
-          std::istreambuf_iterator<char>()};
-}
-
-nlohmann::json read_json(const fs::path &path) {
-  return nlohmann::json::parse(read_text(path));
-}
-
-void write_dmp(const fs::path &path) {
-  fs::create_directories(path.parent_path());
-  CHECK(patches::write_patch(ym2612::Patch{}, path));
-}
-
-const patches::PatchEntry *find_entry(const patches::PatchRepository &repo,
-                                      const fs::path &full_path) {
-  const auto search = [&](const auto &self,
-                          const std::vector<patches::PatchEntry> &entries)
-      -> const patches::PatchEntry * {
-    for (const auto &entry : entries) {
-      if (!entry.is_directory && entry.full_path == full_path) {
-        return &entry;
-      }
-      if (const auto *found = self(self, entry.children)) {
-        return found;
-      }
-    }
-    return nullptr;
-  };
-  return search(search, repo.tree());
-}
-
-std::string relative_of(const patches::PatchRepository &repo,
-                        const fs::path &path) {
-  return repo.to_relative_path(path).generic_string();
-}
 
 TEST_CASE("sidecar paths") {
   CHECK(patches::sidecar::path_for("/lib/bass/sub.dmp") ==
@@ -69,27 +19,23 @@ TEST_CASE("sidecar paths") {
 }
 
 TEST_CASE("round trip keeps unknown fields") {
-  const TempDir root;
-  const auto folder = root / "round_trip";
+  Library library;
+  const auto &folder = library.folder;
   const auto patch = folder / "bass" / "sub bass.dmp";
-  write_dmp(patch);
+  add_patch(patch);
   const auto sidecar = folder / "bass" / ".ym2612" / "sub bass.dmp.json";
   write_text(sidecar, R"({"icon": "synth-bass", "gm": [39], "role": "bass",
     "timbre": ["dark"]})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  const auto *entry = find_entry(repository, fs::canonical(patch));
-  CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value());
-  CHECK(entry->metadata->icon == "synth-bass");
-  CHECK(entry->metadata->extra["role"] == "bass");
+  auto repository = library.open();
+  const auto entry = entry_at(repository, patch);
+  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata->icon == "synth-bass");
+  CHECK(entry.metadata->extra["role"] == "bass");
 
-  auto metadata = *entry->metadata;
+  auto metadata = *entry.metadata;
   metadata.star_rating = 3;
-  CHECK(repository.update_patch_metadata(entry->relative_path, metadata));
+  CHECK(repository.update_patch_metadata(entry.relative_path, metadata));
 
   const auto text = read_text(sidecar);
   const auto written = nlohmann::json::parse(text);
@@ -104,30 +50,26 @@ TEST_CASE("round trip keeps unknown fields") {
 }
 
 TEST_CASE("wrong types are ignored and kept") {
-  const TempDir root;
-  const auto folder = root / "wrong_types";
+  Library library;
+  const auto &folder = library.folder;
   const auto patch = folder / "lead.dmp";
-  write_dmp(patch);
+  add_patch(patch);
   const auto sidecar = folder / ".ym2612" / "lead.dmp.json";
   write_text(
       sidecar,
       R"({"icon": 5, "star_rating": 9, "tags": ["a", 1], "notes": "n"})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  const auto *entry = find_entry(repository, fs::canonical(patch));
-  CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value());
-  CHECK(entry->metadata->icon.empty());
-  CHECK(entry->metadata->star_rating == 0);
-  CHECK(entry->metadata->tags.empty());
-  CHECK(entry->metadata->notes == "n");
+  auto repository = library.open();
+  const auto entry = entry_at(repository, patch);
+  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata->icon.empty());
+  CHECK(entry.metadata->star_rating == 0);
+  CHECK(entry.metadata->tags.empty());
+  CHECK(entry.metadata->notes == "n");
 
-  auto metadata = *entry->metadata;
+  auto metadata = *entry.metadata;
   metadata.icon = "organ";
-  CHECK(repository.update_patch_metadata(entry->relative_path, metadata));
+  CHECK(repository.update_patch_metadata(entry.relative_path, metadata));
   const auto written = read_json(sidecar);
   CHECK(written["icon"] == "organ");
   CHECK(written["star_rating"] == 9);
@@ -136,64 +78,49 @@ TEST_CASE("wrong types are ignored and kept") {
 }
 
 TEST_CASE("unreadable sidecar affects one patch") {
-  const TempDir root;
-  const auto folder = root / "unreadable";
-  write_dmp(folder / "a.dmp");
-  write_dmp(folder / "b.dmp");
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "a.dmp");
+  add_patch(folder / "b.dmp");
   const auto broken = folder / ".ym2612" / "a.dmp.json";
   write_text(broken, "{not json");
   write_text(folder / ".ym2612" / "b.dmp.json", R"({"icon": "bell"})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  const auto canonical = fs::canonical(folder);
-  const auto *a = find_entry(repository, canonical / "a.dmp");
-  const auto *b = find_entry(repository, canonical / "b.dmp");
-  CHECK(a != nullptr);
-  CHECK(!a->metadata.has_value());
-  CHECK(b != nullptr);
-  CHECK(b->metadata.has_value());
-  CHECK(b->metadata->icon == "bell");
+  auto repository = library.open();
+  const auto a = entry_at(repository, folder / "a.dmp");
+  const auto b = entry_at(repository, folder / "b.dmp");
+  CHECK(!a.metadata.has_value());
+  CHECK(b.metadata.has_value());
+  CHECK(b.metadata->icon == "bell");
 
   // Not written over: the file may be someone's to fix.
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 2;
-  CHECK(!repository.update_patch_metadata(a->relative_path, metadata));
+  CHECK(!repository.update_patch_metadata(a.relative_path, {.star_rating = 2}));
   CHECK(read_text(broken) == "{not json");
 }
 
 TEST_CASE("empty entry removes file") {
-  const TempDir root;
-  const auto folder = root / "empty";
-  write_dmp(folder / "a.dmp");
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "a.dmp");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  const auto canonical = fs::canonical(folder);
-  const auto relative = relative_of(repository, canonical / "a.dmp");
+  auto repository = library.open();
+  const auto relative = relative_of(repository, folder / "a.dmp");
 
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 4;
-  metadata.hash = "abc";
-  CHECK(repository.update_patch_metadata(relative, metadata));
-  CHECK(fs::exists(canonical / ".ym2612" / "a.dmp.json"));
+  CHECK(repository.update_patch_metadata(relative,
+                                         {.hash = "abc", .star_rating = 4}));
+  CHECK(fs::exists(folder / ".ym2612" / "a.dmp.json"));
 
   // A hash and timestamps alone are not worth a file.
-  metadata.star_rating = 0;
-  CHECK(repository.update_patch_metadata(relative, metadata));
-  CHECK(!fs::exists(canonical / ".ym2612" / "a.dmp.json"));
-  CHECK(!fs::exists(canonical / ".ym2612"));
+  CHECK(repository.update_patch_metadata(relative, {.hash = "abc"}));
+  CHECK(!fs::exists(folder / ".ym2612" / "a.dmp.json"));
+  CHECK(!fs::exists(folder / ".ym2612"));
 }
 
 TEST_CASE("migration") {
-  const TempDir root;
-  const auto folder = root / "migrate";
-  write_dmp(folder / "a.dmp");
-  write_dmp(folder / "sub" / "b.dmp");
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "a.dmp");
+  add_patch(folder / "sub" / "b.dmp");
   write_text(folder / ".megatoy" / "patches.json", R"({
   "patches": {
     "a.dmp": {"star_rating": 2, "icon": "old", "category": "Lead"},
@@ -211,10 +138,7 @@ TEST_CASE("migration") {
   write_text(folder / "sub" / ".ym2612" / "b.dmp.json",
              R"({"star_rating": 1})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
   const auto a = read_json(folder / ".ym2612" / "a.dmp.json");
   CHECK(a["icon"] == "organ");
@@ -227,50 +151,43 @@ TEST_CASE("migration") {
   CHECK(!fs::exists(folder / ".ym2612" / "patches.json"));
   CHECK(!fs::exists(folder / ".megatoy"));
 
-  const auto *entry = find_entry(repository, fs::canonical(folder) / "a.dmp");
-  CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value());
-  CHECK(entry->metadata->icon == "organ");
+  const auto entry = entry_at(repository, folder / "a.dmp");
+  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata->icon == "organ");
 }
 
 TEST_CASE("unreadable legacy file is left") {
-  const TempDir root;
-  const auto folder = root / "broken_legacy";
-  write_dmp(folder / "a.dmp");
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "a.dmp");
   const auto legacy = folder / ".ym2612" / "patches.json";
   write_text(legacy, "{broken");
   write_text(folder / ".ym2612" / "a.dmp.json", R"({"icon": "bass"})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
   CHECK(read_text(legacy) == "{broken");
-  const auto *entry = find_entry(repository, fs::canonical(folder) / "a.dmp");
-  CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value());
-  CHECK(entry->metadata->icon == "bass");
+  const auto entry = entry_at(repository, folder / "a.dmp");
+  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata->icon == "bass");
 }
 
 TEST_CASE("builtin base layer") {
-  const TempDir root;
+  Library library;
+  auto &[root, folder, file_system, workspace] = library;
   const auto builtin = root / "builtin";
   const auto preset = builtin / "keys" / "piano.dmp";
-  write_dmp(preset);
+  add_patch(preset);
   const auto bundled = builtin / "keys" / ".ym2612" / "piano.dmp.json";
   const std::string bundled_text =
       R"({"icon": "grand-piano", "role": "keys", "star_rating": 2})";
   write_text(bundled, bundled_text);
   const auto stored = root / "config" / "builtin_presets.json";
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
   const auto entry_in = [&](const patches::PatchRepository &repository) {
-    const auto *entry = find_entry(repository, preset);
-    CHECK(entry != nullptr);
-    CHECK(entry->metadata.has_value());
-    return *entry;
+    const auto entry = entry_at(repository, preset);
+    CHECK(entry.metadata.has_value());
+    return entry;
   };
   const auto stored_entry = [&]() {
     const auto patches = read_json(stored)["patches"];
@@ -321,48 +238,41 @@ TEST_CASE("builtin base layer") {
 }
 
 TEST_CASE("copy takes metadata without bookkeeping") {
-  const TempDir root;
-  const auto folder = root / "copy";
-  write_dmp(folder / "a.dmp");
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "a.dmp");
   write_text(folder / ".ym2612" / "a.dmp.json",
              R"({"icon": "bell", "role": "keys", "hash": "abc",
                  "created_at": "2020-01-01T00:00:00Z"})");
 
-  platform::StdFileSystem file_system;
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  const auto canonical = fs::canonical(folder);
-  const auto *source = find_entry(repository, canonical / "a.dmp");
-  CHECK(source != nullptr);
-  const auto metadata = source->metadata;
+  auto repository = library.open();
+  const auto metadata = entry_at(repository, folder / "a.dmp").metadata;
 
-  write_dmp(canonical / "b.dmp");
-  repository.copy_patch_metadata(metadata, canonical / "b.dmp");
-  const auto copied = read_json(canonical / ".ym2612" / "b.dmp.json");
+  add_patch(folder / "b.dmp");
+  repository.copy_patch_metadata(metadata, folder / "b.dmp");
+  const auto copied = read_json(folder / ".ym2612" / "b.dmp.json");
   CHECK(copied["icon"] == "bell");
   CHECK(copied["role"] == "keys");
   CHECK(!copied.contains("hash"));
   CHECK(copied["created_at"] != "2020-01-01T00:00:00Z");
 
   // A copy of a patch with nothing recorded has nothing either.
-  repository.copy_patch_metadata(std::nullopt, canonical / "b.dmp");
-  CHECK(!fs::exists(canonical / ".ym2612" / "b.dmp.json"));
+  repository.copy_patch_metadata(std::nullopt, folder / "b.dmp");
+  CHECK(!fs::exists(folder / ".ym2612" / "b.dmp.json"));
 
   // In a bank or package the metadata is that of the patch it lists.
   for (const std::string name : {"c.mml", "d.ginpkg"}) {
     ym2612::Patch patch;
     patch.name = "lead/pad";
-    CHECK(patches::write_patch(patch, canonical / name));
-    repository.copy_patch_metadata(metadata, canonical / name);
+    CHECK(patches::write_patch(patch, folder / name));
+    repository.copy_patch_metadata(metadata, folder / name);
     repository.refresh();
-    const auto *container = repository.find_by_full_path(canonical / name);
-    CHECK(container != nullptr);
-    CHECK(container->children.size() == 1);
-    const auto &listed = container->children.front();
+    const auto container = entry_at(repository, folder / name);
+    CHECK(container.children.size() == 1);
+    const auto &listed = container.children.front();
     CHECK(listed.metadata.has_value());
     CHECK(listed.metadata->icon == "bell");
-    CHECK(!fs::exists(canonical / ".ym2612" / (name + ".json")));
+    CHECK(!fs::exists(folder / ".ym2612" / (name + ".json")));
   }
 }
 

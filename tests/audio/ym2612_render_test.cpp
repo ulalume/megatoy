@@ -12,6 +12,7 @@
 #include "ym2612/patch.hpp"
 #include "ym2612/ymfm_chip.hpp"
 
+#include "support/patches.hpp"
 #include "support/test.hpp"
 #include <algorithm>
 #include <cmath>
@@ -54,49 +55,16 @@ ym2612::Patch make_percussive_patch() {
   return patch;
 }
 
-ym2612::Patch make_all_carrier_patch(uint8_t total_level) {
-  ym2612::Patch patch;
-  patch.name = "all carriers";
-  patch.instrument.algorithm = 7;
-  for (auto &settings : patch.instrument.operators) {
-    settings.attack_rate = 31;
-    settings.decay_rate = 0;
-    settings.sustain_rate = 0;
-    settings.sustain_level = 0;
-    settings.release_rate = 15;
-    settings.total_level = total_level;
-    settings.multiple = 1;
-  }
-  return patch;
-}
-
 void submit_patch(AudioEngine &engine, const ym2612::Patch &patch) {
   CHECK(engine.submit(audio::AudioCommand::apply_patch(
       patch.global, patch.channel, patch.instrument)));
 }
 
-// Peak deviation from the signal's own mean.
-//
-// The YM2612's DAC is discontinuous around zero (the "ladder effect"), which
-// ymfm reproduces; an idle chip therefore emits a small constant offset
-// rather than a stream of zeroes. Measuring against the mean ignores that
-// offset and reports the audible amplitude.
 float render_ac_peak(AudioEngine &engine, uint32_t frames) {
   std::vector<int16_t> pcm(static_cast<size_t>(frames) * 2, 0);
   const uint32_t bytes = frames * 2 * static_cast<uint32_t>(sizeof(int16_t));
   engine.render(bytes, pcm.data());
-
-  double sum = 0.0;
-  for (int16_t sample : pcm) {
-    sum += sample;
-  }
-  const double mean = sum / static_cast<double>(pcm.size());
-
-  double peak = 0.0;
-  for (int16_t sample : pcm) {
-    peak = std::max(peak, std::abs(static_cast<double>(sample) - mean));
-  }
-  return static_cast<float>(peak / 32768.0);
+  return ac_peak(pcm);
 }
 
 TEST_CASE("raw idle dc by chip type") {
@@ -162,7 +130,7 @@ TEST_CASE("nuked idle stretch holds its level") {
   device.set_core_type(ym2612::CoreType::Nuked);
   CHECK(device.core_type() == ym2612::CoreType::Nuked);
 
-  const auto patch = make_all_carrier_patch(20);
+  const auto patch = make_tone(20);
   auto channel = device.channel(ym2612::ChannelIndex::Fm1);
   channel.write_settings(patch.channel);
   channel.write_instrument(patch.instrument);
@@ -310,12 +278,12 @@ TEST_CASE("apply patch reaches sustaining note") {
   CHECK(engine.initialize(kSampleRate));
 
   const auto note = ym2612::Note::from_midi_note(60);
-  const auto loud_patch = make_all_carrier_patch(20);
+  const auto loud_patch = make_tone(20);
   submit_patch(engine, loud_patch);
   CHECK(engine.submit(audio::AudioCommand::note_on(note, 127)));
   const float loud = render_ac_peak(engine, kSampleRate / 10);
 
-  const auto quiet_patch = make_all_carrier_patch(110);
+  const auto quiet_patch = make_tone(110);
   submit_patch(engine, quiet_patch);
   render_ac_peak(engine, kSampleRate / 20);
   const float quiet = render_ac_peak(engine, kSampleRate / 10);
@@ -329,14 +297,14 @@ TEST_CASE("apply patch updates instrument for future notes") {
   CHECK(engine.initialize(kSampleRate));
 
   const auto first_note = ym2612::Note::from_midi_note(60);
-  submit_patch(engine, make_all_carrier_patch(20));
+  submit_patch(engine, make_tone(20));
   CHECK(engine.submit(audio::AudioCommand::note_on(first_note, 127)));
   const float first_peak = render_ac_peak(engine, kSampleRate / 10);
   CHECK(engine.submit(audio::AudioCommand::note_off(first_note)));
   render_ac_peak(engine, kSampleRate / 10);
 
   const auto second_note = ym2612::Note::from_midi_note(64);
-  submit_patch(engine, make_all_carrier_patch(100));
+  submit_patch(engine, make_tone(100));
   CHECK(engine.submit(audio::AudioCommand::note_on(second_note, 127)));
   const float second_peak = render_ac_peak(engine, kSampleRate / 10);
 
@@ -349,7 +317,7 @@ TEST_CASE("apply patch preserves sustaining note velocity") {
   CHECK(engine.initialize(kSampleRate));
   engine.set_note_options(true, 100, true);
 
-  auto patch = make_all_carrier_patch(20);
+  auto patch = make_tone(20);
   submit_patch(engine, patch);
   CHECK(engine.submit(
       audio::AudioCommand::note_on(ym2612::Note::from_midi_note(60), 40)));
@@ -368,7 +336,7 @@ TEST_CASE("switching chip type releases notes and keeps audio working") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
-  const auto patch = make_all_carrier_patch(20);
+  const auto patch = make_tone(20);
   submit_patch(engine, patch);
   const auto first_note = ym2612::Note::from_midi_note(60);
   CHECK(engine.submit(audio::AudioCommand::note_on(first_note, 127)));
@@ -402,7 +370,7 @@ TEST_CASE("switching core releases notes and keeps audio working") {
   CHECK(engine.initialize(kSampleRate));
   CHECK(engine.device().core_type() == ym2612::CoreType::Ymfm);
 
-  const auto patch = make_all_carrier_patch(20);
+  const auto patch = make_tone(20);
   submit_patch(engine, patch);
   const auto first_note = ym2612::Note::from_midi_note(60);
   CHECK(engine.submit(audio::AudioCommand::note_on(first_note, 127)));

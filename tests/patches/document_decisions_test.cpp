@@ -69,7 +69,7 @@ void check_document(session_tests::Environment &env,
 }
 
 TEST_CASE("document flows") {
-  session_tests::Environment env("document_decisions");
+  session_tests::Environment env;
   auto &session = env.session;
   CHECK(patches::close_document_decision(nullptr).action ==
         patches::CloseDocumentAction::Ignore);

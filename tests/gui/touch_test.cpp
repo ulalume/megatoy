@@ -2,10 +2,10 @@
 // slider.
 
 #include "gui/input/touch.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/test.hpp"
 
 #include <chrono>
-#include <imgui.h>
 #include <imgui_internal.h>
 
 namespace {
@@ -16,7 +16,7 @@ using std::chrono::milliseconds;
 constexpr milliseconds kFrame{20};
 std::chrono::steady_clock::time_point now;
 
-struct Screen {
+struct Screen : HeadlessImGui {
   ImVec2 row;
   ImVec2 slider;
   float value = 0.0f;
@@ -27,19 +27,13 @@ struct Screen {
 
   Screen() {
     touch::clock_now = [] { return now; };
-    ImGui::CreateContext();
     auto &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(400, 300);
     io.ConfigWindowsMoveFromTitleBarOnly = true;
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     frame();
     frame();
   }
-  ~Screen() {
-    ImGui::DestroyContext();
-    touch::clock_now = std::chrono::steady_clock::now;
-  }
+  ~Screen() { touch::clock_now = std::chrono::steady_clock::now; }
 
   void frame() {
     now += kFrame;

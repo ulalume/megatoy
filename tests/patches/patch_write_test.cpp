@@ -7,6 +7,7 @@
 #include "patches/patch_write.hpp"
 #include "ym2612/patch.hpp"
 
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <filesystem>
 #include <iterator>
@@ -44,9 +45,7 @@ TEST_CASE("patch write") {
   CHECK(!can_overwrite_in_place("noextension"));
 
   // write_patch round-trips through the extension-selected format.
-  const auto dir = std::filesystem::temp_directory_path() / "megatoy_write";
-  std::filesystem::remove_all(dir);
-  std::filesystem::create_directories(dir);
+  const TempDir dir;
 
   ym2612::Patch patch;
   patch.name = "write-test";
@@ -108,6 +107,4 @@ TEST_CASE("patch write") {
         std::filesystem::path("lead.dmp"));
   CHECK(patches::with_save_extension("lead.txt", formats, ".dmp") ==
         std::filesystem::path("lead.txt.dmp"));
-
-  std::filesystem::remove_all(dir);
 }

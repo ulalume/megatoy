@@ -1,12 +1,11 @@
 #include "platform/std_file_system.hpp"
 #include "preferences/preference_manager.hpp"
+#include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include "system/path_service.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -21,10 +20,7 @@ struct TestEnvironment {
 
   explicit TestEnvironment(const fs::path &path)
       : root(path), directories(file_system, root / "config") {
-    fs::create_directories(root / "config");
-    std::ofstream stream(directories.paths().preferences_file);
-    stream << "{}";
-    CHECK(stream.good());
+    write_text(directories.paths().preferences_file, "{}");
   }
 };
 
@@ -128,11 +124,7 @@ TEST_CASE("malformed reload and failed save preserve current settings") {
   ui.ui_scale = 2.0f;
   preferences.set_ui_preferences(ui);
   const auto file = env.directories.paths().preferences_file;
-  {
-    std::ofstream stream(file);
-    stream << "{broken JSON";
-    CHECK(stream.good());
-  }
+  write_text(file, "{broken JSON");
   CHECK(!preferences.load_preferences());
   CHECK(preferences.last_seen_version() == "v1.0.0");
   CHECK(preferences.ui_preferences() == ui);
@@ -168,11 +160,7 @@ TEST_CASE("failed preferences load can be repaired") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "corrupt-preferences-config";
-  std::filesystem::create_directories(config);
-  {
-    std::ofstream output(config / "preferences.json");
-    output << R"({"workspace_folders":[)";
-  }
+  write_text(config / "preferences.json", R"({"workspace_folders":[)");
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -181,20 +169,13 @@ TEST_CASE("failed preferences load can be repaired") {
     CHECK(preferences.save_preferences());
   }
 
-  nlohmann::json repaired;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> repaired;
-  }
-  CHECK(repaired.at("workspace_folders").empty());
+  CHECK(read_json(config / "preferences.json").at("workspace_folders").empty());
 }
 
 TEST_CASE("velocity sensitivity preference round trip") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "velocity-preference-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -205,11 +186,7 @@ TEST_CASE("velocity sensitivity preference round trip") {
     preferences.set_ui_preferences(ui);
   }
 
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
+  auto stored = read_json(config / "preferences.json");
   CHECK(stored.at("ui").at("velocity_sensitivity_depth").get<int>() == 37);
 
   {
@@ -223,8 +200,6 @@ TEST_CASE("chip type preference round trip") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "chip-type-preference-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -235,11 +210,7 @@ TEST_CASE("chip type preference round trip") {
     preferences.set_ui_preferences(ui);
   }
 
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
+  auto stored = read_json(config / "preferences.json");
   CHECK(stored.at("ui").at("ym2612_chip_type").get<int>() == 1);
 
   {
@@ -249,10 +220,7 @@ TEST_CASE("chip type preference round trip") {
   }
 
   stored["ui"]["ym2612_chip_type"] = -7;
-  {
-    std::ofstream output(config / "preferences.json");
-    output << stored.dump(2);
-  }
+  write_text(config / "preferences.json", stored.dump(2));
   {
     megatoy::system::PathService paths(fs, config);
     PreferenceManager preferences(paths);
@@ -260,10 +228,7 @@ TEST_CASE("chip type preference round trip") {
   }
 
   stored["ui"]["ym2612_chip_type"] = 8;
-  {
-    std::ofstream output(config / "preferences.json");
-    output << stored.dump(2);
-  }
+  write_text(config / "preferences.json", stored.dump(2));
   {
     megatoy::system::PathService paths(fs, config);
     PreferenceManager preferences(paths);
@@ -275,8 +240,6 @@ TEST_CASE("core preference round trip") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "core-preference-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -287,11 +250,7 @@ TEST_CASE("core preference round trip") {
     preferences.set_ui_preferences(ui);
   }
 
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
+  auto stored = read_json(config / "preferences.json");
   CHECK(stored.at("ui").at("ym2612_core").get<int>() ==
         static_cast<int>(ym2612::CoreType::Nuked));
 
@@ -304,10 +263,7 @@ TEST_CASE("core preference round trip") {
 
   // Out of range falls back to the default.
   stored["ui"]["ym2612_core"] = 9;
-  {
-    std::ofstream output(config / "preferences.json");
-    output << stored.dump(2);
-  }
+  write_text(config / "preferences.json", stored.dump(2));
   {
     megatoy::system::PathService paths(fs, config);
     PreferenceManager preferences(paths);
@@ -320,8 +276,6 @@ TEST_CASE("envelope reference note preference round trip") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "envelope-reference-note-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -332,11 +286,7 @@ TEST_CASE("envelope reference note preference round trip") {
     preferences.set_ui_preferences(ui);
   }
 
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
+  auto stored = read_json(config / "preferences.json");
   CHECK(stored.at("ui").at("envelope_reference_midi_note").get<int>() == 72);
 
   {
@@ -350,8 +300,6 @@ TEST_CASE("last patch preference round trip") {
   const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "last-patch-preference-config";
-  std::filesystem::remove_all(config);
-  std::filesystem::create_directories(config);
 
   {
     megatoy::system::PathService paths(fs, config);
@@ -360,11 +308,7 @@ TEST_CASE("last patch preference round trip") {
     preferences.set_last_patch_path("patches/bass.gin");
   }
 
-  nlohmann::json stored;
-  {
-    std::ifstream input(config / "preferences.json");
-    input >> stored;
-  }
+  auto stored = read_json(config / "preferences.json");
   CHECK(stored.at("last_patch_path").get<std::string>() == "patches/bass.gin");
 
   {

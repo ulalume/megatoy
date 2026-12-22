@@ -3,12 +3,12 @@
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/patch_write.hpp"
+#include "support/files.hpp"
+#include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -64,12 +64,6 @@ void check_core_matches(const ym2612::Patch &expected,
   }
 }
 
-void clean_dir(const std::filesystem::path &dir) {
-  std::error_code ec;
-  std::filesystem::remove_all(dir, ec);
-  std::filesystem::create_directories(dir, ec);
-}
-
 // Formats that carry the full megatoy patch, so equality must hold exactly.
 bool is_lossless(const std::string &extension) {
   return extension == ".ginpkg" || extension == ".dmp" || extension == ".fui" ||
@@ -79,9 +73,7 @@ bool is_lossless(const std::string &extension) {
 } // namespace
 
 TEST_CASE("patch io roundtrip") {
-  const std::filesystem::path tmp =
-      std::filesystem::temp_directory_path() / "megatoy_format_roundtrip";
-  clean_dir(tmp);
+  const TempDir tmp;
 
   const auto patch = make_sample_patch();
   auto &registry = formats::PatchRegistry::instance();
@@ -182,11 +174,7 @@ TEST_CASE("patch io roundtrip") {
   CHECK(dmp.has_value());
   dmp->resize(40);
   const auto truncated_dmp_path = tmp / "truncated.dmp";
-  {
-    std::ofstream output(truncated_dmp_path, std::ios::binary);
-    output.write(reinterpret_cast<const char *>(dmp->data()),
-                 static_cast<std::streamsize>(dmp->size()));
-  }
+  write_bytes(truncated_dmp_path, *dmp);
   const auto truncated = formats::load_patch_from_file(truncated_dmp_path);
   CHECK(truncated.status == formats::PatchLoadStatus::Success);
   CHECK(truncated.patches.size() == 1);
