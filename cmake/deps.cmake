@@ -20,9 +20,12 @@ if(NOT EMSCRIPTEN)
   FetchContent_Declare(
     nfd
     GIT_REPOSITORY https://github.com/btzy/nativefiledialog-extended
-    GIT_TAG        v1.3.0
+    GIT_TAG        v1.4.1
+    GIT_SUBMODULES ""
   )
   set(NFD_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  # Only used to give a dialog a parent window, and needs the submodule.
+  set(NFD_WAYLAND OFF CACHE BOOL "" FORCE)
   FetchContent_MakeAvailable(nfd)
 endif()
 
@@ -30,7 +33,7 @@ endif()
 FetchContent_Declare(
   SDL3
   GIT_REPOSITORY https://github.com/libsdl-org/SDL
-  GIT_TAG        release-3.4.12
+  GIT_TAG        release-3.4.22
 )
 FetchContent_MakeAvailable(SDL3)
 
@@ -41,7 +44,7 @@ FetchContent_Declare(
   # The docking feature lives on its own branch; -docking tags are its
   # releases. Pinned rather than tracking the branch so a build is
   # reproducible and an upstream change cannot break CI unannounced.
-  GIT_TAG        v1.92.9-docking
+  GIT_TAG        v1.93.1-docking
 )
 FetchContent_MakeAvailable(imgui)
 
@@ -51,7 +54,7 @@ FetchContent_MakeAvailable(imgui)
 FetchContent_Declare(
   ymfm
   GIT_REPOSITORY https://github.com/aaronsgiles/ymfm
-  GIT_TAG        17decfae857b92ab55fbb30ade2287ace095a381
+  GIT_TAG        7c14828549bcfc0fde5347aa32518eb25386d68b
 )
 if(POLICY CMP0169)
   cmake_policy(SET CMP0169 OLD)
@@ -80,7 +83,7 @@ if(NOT EMSCRIPTEN)
   FetchContent_Declare(
     rtmidi
     GIT_REPOSITORY https://github.com/thestk/rtmidi
-    GIT_TAG        6.0.0
+    GIT_TAG        6.1.0
   )
   set(RTMIDI_BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
   set(RTMIDI_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -93,7 +96,7 @@ if(NOT EMSCRIPTEN)
   FetchContent_Declare(
     efsw
     GIT_REPOSITORY https://github.com/SpartanJ/efsw
-    GIT_TAG        1.7.3
+    GIT_TAG        1.7.5
   )
   # Its options are plain variables here, inside a function so they do not
   # reach the projects added after it.
@@ -106,15 +109,6 @@ if(NOT EMSCRIPTEN)
   endfunction()
   megatoy_add_efsw()
 endif()
-
-# stb single-header image loader
-FetchContent_Declare(
-  stb
-  GIT_REPOSITORY https://github.com/nothings/stb.git
-  # stb publishes no releases; pinned to a known-good commit.
-  GIT_TAG        31c1ad37456438565541f4919958214b6e762fb4
-)
-FetchContent_MakeAvailable(stb)
 
 # chord_detector
 FetchContent_Declare(

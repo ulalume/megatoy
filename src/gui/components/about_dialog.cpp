@@ -60,7 +60,6 @@ constexpr License kLicenses[] = {
     {"nativefiledialog-extended", "zlib", "nativefiledialog-extended-zlib.txt"},
     {"RtMidi", "MIT", "rtmidi-MIT.txt"},
     {"nlohmann/json", "MIT", "nlohmann-json-MIT.txt"},
-    {"stb", "MIT / PD", "stb-license.txt"},
     {"kissfft", "BSD-3-Clause", "kissfft-BSD-3-Clause.txt"},
     {"efsw", "MIT", "efsw-MIT.txt"},
     {"miniz", "MIT", "miniz-MIT.txt"},

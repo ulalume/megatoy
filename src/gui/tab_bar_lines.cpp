@@ -91,7 +91,7 @@ void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
     }
     // The shown tab keeps its colour under the pointer; its close button
     // lights up instead, as ImGui draws it.
-    const bool shown = tab.ID != 0 && tab.ID == bar.VisibleTabId;
+    const bool shown = tab.ID != 0 && tab.ID == bar.VisibleTabContentsId;
     const bool pointed = !shown && is_pointed_at(tab.ID);
     // A button among the tabs keeps a fill of its own, such as a folded
     // view's at the left; one at the right, an action's, and one left
