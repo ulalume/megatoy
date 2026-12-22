@@ -279,6 +279,19 @@ void test_rename_and_move_follow_inactive_documents() {
   CHECK(session.find_document(*warm)->patch().name == "warmer");
   CHECK(!session.find_document(*warm)->is_modified());
   CHECK(session.current_patch().name == "lead");
+
+  // A package opens like a folder in the browser and is a file all the same.
+  CHECK(patches::write_patch(make_patch(5), shelf / "drums.ginpkg"));
+  session.repository().refresh();
+  const auto drums = env.entry_at(shelf / "drums.ginpkg");
+  const auto latest = session.open_entry(drums.children.front());
+  CHECK(latest.has_value());
+  CHECK(session.rename_patch(drums, "kit"));
+  const auto kit = shelf / "kit.ginpkg";
+  CHECK(fs::exists(kit));
+  CHECK(session.find_document(*latest)->path() == env.relative(kit));
+  CHECK(session.find_document(*latest)->selection_path() ==
+        env.relative(kit) + "/latest");
 }
 
 void test_delete_clears_every_document_showing_it() {

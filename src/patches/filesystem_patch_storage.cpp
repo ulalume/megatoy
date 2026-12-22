@@ -273,13 +273,7 @@ bool FilesystemPatchStorage::rename_patch(const PatchEntry &entry,
     return false;
   }
 
-  // A directory's name is its whole name; only a file has an extension to
-  // keep. "drums.old" is a folder called that, not one called "drums".
-  const bool is_directory = vfs_.is_directory(entry.full_path);
-  const auto target =
-      entry.full_path.parent_path() /
-      (is_directory ? new_stem
-                    : new_stem + entry.full_path.extension().string());
+  const auto target = renamed_path(entry, new_stem);
   if (target == entry.full_path) {
     return true;
   }

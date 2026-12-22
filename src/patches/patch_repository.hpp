@@ -53,6 +53,28 @@ inline const std::string &source_path_of(const PatchEntry &entry) {
                                             : entry.source_relative_path;
 }
 
+/// Whether an entry is a folder, and not a bank or package, which opens like
+/// one and is a file.
+inline bool is_folder(const PatchEntry &entry) {
+  return entry.is_directory && entry.format.empty();
+}
+
+/// The part of an entry's file name a rename changes: a folder's name is its
+/// whole name, and only a file keeps an extension.
+inline std::string renamable_name(const PatchEntry &entry) {
+  return (is_folder(entry) ? entry.full_path.filename()
+                           : entry.full_path.stem())
+      .string();
+}
+
+/// Where an entry is once renamed to `name`.
+inline std::filesystem::path renamed_path(const PatchEntry &entry,
+                                          const std::string &name) {
+  return entry.full_path.parent_path() /
+         (is_folder(entry) ? name
+                           : name + entry.full_path.extension().string());
+}
+
 /// The instrument icon an entry carries, or "" for none or for no entry.
 inline std::string_view icon_of(const PatchEntry *entry) {
   return entry != nullptr && entry->metadata

@@ -153,12 +153,7 @@ void PatchSession::follow_relocation(const Relocation &relocation,
 
 bool PatchSession::rename_patch(const PatchEntry &entry,
                                 const std::string &new_stem) {
-  const auto &old_path = entry.full_path;
-  auto relocation = prepare_relocation(
-      entry,
-      old_path.parent_path() /
-          (entry.is_directory ? new_stem
-                              : new_stem + old_path.extension().string()));
+  auto relocation = prepare_relocation(entry, renamed_path(entry, new_stem));
   if (!relocation || !repository_->rename_patch(entry, new_stem)) {
     return false;
   }
