@@ -4,6 +4,7 @@
 #include "app_state.hpp"
 #include "audio/audio_transport.hpp"
 #include "gui/components/operator_commands.hpp"
+#include "gui/input/history_shortcuts.hpp"
 #include "history/snapshot_entry.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_services.hpp"
@@ -11,6 +12,8 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <imgui.h>
+#include <imgui_internal.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -107,6 +110,46 @@ void change_feedback(history::HistoryManager &manager, AppContext &context,
       });
   patch.instrument.feedback = static_cast<uint8_t>(value);
   manager.commit_transaction(context);
+}
+
+/// Undo pressed while a control is held leaves the change it is making, which
+/// becomes a step as it is let go of.
+void test_shortcuts_wait_for_a_held_control(AppContext &context) {
+  ImGui::CreateContext();
+  auto &io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.DisplaySize = ImVec2(400, 300);
+  io.DeltaTime = 1.0f / 60.0f;
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+  io.ConfigInputTrickleEventQueue = false;
+  const auto press_undo = [&](bool holding) {
+    for (const bool down : {true, false}) {
+      io.AddKeyEvent(ImGuiMod_Ctrl, down);
+      io.AddKeyEvent(ImGuiKey_Z, down);
+      ImGui::NewFrame();
+      if (holding) {
+        ImGui::SetActiveID(1, ImGui::GetCurrentWindow());
+      }
+      ui::handle_history_shortcuts(context);
+      ImGui::ClearActiveID();
+      ImGui::EndFrame();
+    }
+  };
+
+  auto &feedback =
+      context.services.patch_session.current_patch().instrument.feedback;
+  feedback = 1;
+  edit(context, "First",
+       [](ym2612::Patch &patch) { patch.instrument.feedback = 2; });
+  patch_actions::begin_change(context, "Second", "Second");
+  feedback = 3;
+  press_undo(/*holding=*/true);
+  CHECK(feedback == 3);
+  patch_actions::commit_change(context);
+  CHECK(context.services.history().undo_label() == "Second");
+  press_undo(/*holding=*/false);
+  CHECK(feedback == 2);
+  ImGui::DestroyContext();
 }
 
 void test_merge_undo_redo_and_new_edit(AppContext &context) {
@@ -324,6 +367,7 @@ void run(const fs::path &root) {
   CHECK(ui.documents.size() == 1);
   CHECK(ui.documents.count(first) == 1);
 
+  test_shortcuts_wait_for_a_held_control(context);
   test_merge_undo_redo_and_new_edit(context);
   test_empty_and_cancelled_transactions_preserve_redo(context);
   test_history_capacity_keeps_the_most_recent_edits(context);

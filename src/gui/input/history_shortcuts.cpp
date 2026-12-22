@@ -8,7 +8,8 @@ namespace ui {
 void handle_history_shortcuts(AppContext &app_context) {
   auto &history = app_context.services.history();
   auto &io = ImGui::GetIO();
-  if (io.WantTextInput) {
+  // A control still held is making a change that is not a step to undo yet.
+  if (io.WantTextInput || ImGui::IsAnyItemActive()) {
     return;
   }
 
