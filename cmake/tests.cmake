@@ -1,7 +1,7 @@
 file(GLOB_RECURSE MEGATOY_TEST_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_SOURCE_DIR}/tests/*_test.cpp)
 set(MEGATOY_GUI_TEST_SOURCES ${MEGATOY_TEST_SOURCES})
-list(FILTER MEGATOY_GUI_TEST_SOURCES INCLUDE REGEX "/tests/gui/")
+list(FILTER MEGATOY_GUI_TEST_SOURCES INCLUDE REGEX "/tests/(app|gui)/")
 # On its own: it waits for the system to report changes to files.
 set(MEGATOY_FOLDER_WATCHER_TEST_SOURCES
   ${CMAKE_SOURCE_DIR}/tests/patches/folder_watcher_test.cpp)

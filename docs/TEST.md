@@ -16,8 +16,9 @@ cmake --build build-release --target check --parallel
 
 This builds the test executables and runs `ctest --output-on-failure`:
 
-- `megatoy_tests`: everything that needs no GUI.
-- `megatoy_gui_tests`: `tests/gui`.
+- `megatoy_tests`: everything below `src/app`.
+- `megatoy_gui_tests`: `tests/app` and `tests/gui`, with stand-ins for the
+  system's Trash, dialogs and browser.
 - `folder_watcher_test`
 
 A new `*_test.cpp` under `tests` is picked up by the next build.
