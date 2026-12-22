@@ -1,4 +1,4 @@
-#include "changelog.hpp"
+#include "update/changelog.hpp"
 
 #include <span>
 

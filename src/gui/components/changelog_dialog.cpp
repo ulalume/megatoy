@@ -1,10 +1,10 @@
 #include "changelog_dialog.hpp"
 
-#include "changelog.hpp"
 #include "common.hpp"
 #include "gui/components/section_header.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "modal.hpp"
+#include "update/changelog.hpp"
 
 #include <deque>
 #include <imgui.h>

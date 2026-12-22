@@ -56,7 +56,6 @@ target_include_directories(nuked_opn2_core PUBLIC ${nuked_opn2_SOURCE_DIR})
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
 
 set(MEGATOY_LOGIC_SOURCES
-  src/changelog_gate.cpp
   src/audio/channel_allocator.cpp
   src/audio/audio_engine.cpp
   src/audio/scope_buffer.cpp
@@ -108,6 +107,8 @@ set(MEGATOY_LOGIC_SOURCES
   src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp
+  src/update/changelog.cpp
+  src/update/changelog_gate.cpp
   src/update/update_checker.cpp
   src/update/release_provider.cpp
   src/update/version.cpp
@@ -124,7 +125,6 @@ set(MEGATOY_LOGIC_SOURCES
 set(MEGATOY_CORE_SOURCES
   src/app_services.cpp
   src/app_state.cpp
-  src/changelog.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp

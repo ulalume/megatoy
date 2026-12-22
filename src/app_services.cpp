@@ -1,13 +1,13 @@
 #include "app_services.hpp"
 
 #include "app_state.hpp"
-#include "changelog_gate.hpp"
 #include "core/status.hpp"
 #include "gui/components/changelog_dialog.hpp"
 #include "gui/file_prompts.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
+#include "update/changelog_gate.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_patch_url.hpp"
 #endif

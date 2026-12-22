@@ -1,5 +1,5 @@
-#include "changelog_gate.hpp"
 #include "support/test.hpp"
+#include "update/changelog_gate.hpp"
 
 namespace {
 
@@ -19,7 +19,8 @@ TEST_CASE("an upgrade is announced") {
 }
 
 TEST_CASE("the same version says nothing") {
-  CHECK(decide_changelog_action("v0.8.1", "v0.8.1") == ChangelogAction::Nothing);
+  CHECK(decide_changelog_action("v0.8.1", "v0.8.1") ==
+        ChangelogAction::Nothing);
 }
 
 // Running an older build after a newer one must not claim an update.
@@ -54,4 +55,3 @@ TEST_CASE("a prerelease upgrading to its release is announced") {
 }
 
 } // namespace
-

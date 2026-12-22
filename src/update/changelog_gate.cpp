@@ -1,4 +1,4 @@
-#include "changelog_gate.hpp"
+#include "update/changelog_gate.hpp"
 #include "update/version.hpp"
 
 namespace megatoy {
