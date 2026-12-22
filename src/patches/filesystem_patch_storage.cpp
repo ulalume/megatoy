@@ -403,6 +403,25 @@ std::optional<std::filesystem::path> FilesystemPatchStorage::to_absolute_path(
   return std::nullopt;
 }
 
+namespace {
+
+/// Whether the link at `link` leads to one of the folders it lies in, from
+/// `root` down.
+bool leads_back(const std::filesystem::path &link,
+                const std::filesystem::path &root) {
+  auto folder = link;
+  while (folder != root && folder.has_relative_path()) {
+    folder = folder.parent_path();
+    std::error_code ec;
+    if (std::filesystem::equivalent(link, folder, ec) && !ec) {
+      return true;
+    }
+  }
+  return false;
+}
+
+} // namespace
+
 bool FilesystemPatchStorage::scan_directory(
     const std::filesystem::path &dir_path, std::vector<PatchEntry> &tree,
     const std::string &relative_path) const {
@@ -454,6 +473,9 @@ bool FilesystemPatchStorage::scan_directory(
         relative_path.empty() ? filename : relative_path + "/" + filename;
 
     if (entry.is_directory) {
+      if (entry.is_symlink && leads_back(path, root_)) {
+        continue;
+      }
       info.is_directory = true;
       info.format = "";
       info.holds_nothing =

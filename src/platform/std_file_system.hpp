@@ -14,6 +14,8 @@ struct DirectoryEntry {
   std::filesystem::path path;
   bool is_directory = false;
   bool is_regular_file = false;
+  /// Reached through a symbolic link; the two above are of what it leads to.
+  bool is_symlink = false;
 };
 
 // A std::filesystem-backed file system used by native and web builds.

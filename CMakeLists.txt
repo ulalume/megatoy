@@ -188,6 +188,10 @@ add_executable(patch_repository_rename_test
 target_include_directories(patch_repository_rename_test PRIVATE src)
 target_link_libraries(patch_repository_rename_test PRIVATE megatoy_core)
 add_test(NAME patch_repository_rename_test COMMAND patch_repository_rename_test)
+add_executable(patch_repository_links_test
+  tests/patches/patch_repository_links_test.cpp)
+target_link_libraries(patch_repository_links_test PRIVATE megatoy_logic)
+add_test(NAME patch_repository_links_test COMMAND patch_repository_links_test)
 add_executable(patch_repository_move_test
   tests/patches/patch_repository_move_test.cpp)
 target_include_directories(patch_repository_move_test PRIVATE src)
