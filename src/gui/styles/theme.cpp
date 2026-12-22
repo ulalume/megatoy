@@ -1,36 +1,54 @@
 #include "theme.hpp"
 #include "gui/app_window.hpp"
-#include "imgui_dark.hpp"
-#include "imgui_light.hpp"
 #include "megatoy_dark.hpp"
 
 #include <imgui.h>
 
 namespace ui::styles {
+namespace {
+
 ThemeId g_current_theme = ThemeId::Megatoy;
 
-void apply_theme(ThemeId id) {
-  g_current_theme = id;
-  if (ImGui::GetCurrentContext() == nullptr) {
-    return;
-  }
-
-  switch (id) {
-  case ThemeId::Megatoy:
-    ui::styles::megatoy_dark::apply();
-    break;
-  case ThemeId::ImGuiDark:
-    ui::styles::imgui_dark::apply();
-    break;
-  case ThemeId::ImGuiLight:
-    ui::styles::imgui_light::apply();
-    break;
-  }
+/// ImGui's own light or dark colors, and megatoy's to go with them.
+void apply_imgui_colors(bool light) {
+  light ? ImGui::StyleColorsLight() : ImGui::StyleColorsDark();
+  const ImVec4 *imgui = ImGui::GetStyle().Colors;
+  const auto set = [light](MegatoyCol col, const ImVec4 &in_dark,
+                           const ImVec4 &in_light) {
+    mutable_style().colors[static_cast<int>(col)] = light ? in_light : in_dark;
+  };
+  set(MegatoyCol::StatusSuccess, {0.34f, 0.76f, 0.38f, 1.0f},
+      {0.16f, 0.55f, 0.20f, 1.0f});
+  set(MegatoyCol::StatusError, {0.92f, 0.32f, 0.32f, 1.0f},
+      {0.75f, 0.20f, 0.20f, 1.0f});
+  set(MegatoyCol::StatusWarning, {0.98f, 0.65f, 0.22f, 1.0f},
+      {0.95f, 0.55f, 0.15f, 1.0f});
+  set(MegatoyCol::TextMuted, {0.60f, 0.60f, 0.60f, 1.0f},
+      {0.35f, 0.35f, 0.40f, 1.0f});
+  set(MegatoyCol::TextHighlight, {0.98f, 0.85f, 0.30f, 1.0f},
+      {0.20f, 0.40f, 0.70f, 1.0f});
+  set(MegatoyCol::TextOnWhiteKey, {0.18f, 0.20f, 0.23f, 1.0f},
+      {0.10f, 0.12f, 0.20f, 1.0f});
+  set(MegatoyCol::TextOnBlackKey, {0.96f, 0.96f, 0.96f, 1.0f},
+      {0.95f, 0.97f, 1.00f, 1.0f});
+  set(MegatoyCol::PianoKeyBorder, {0.0f, 0.0f, 0.0f, 1.0f},
+      imgui[ImGuiCol_Border]);
+  set(MegatoyCol::PianoWhiteKey, {0.86f, 0.88f, 0.92f, 1.0f},
+      {0.97f, 0.98f, 0.99f, 1.0f});
+  set(MegatoyCol::PianoBlackKey, imgui[ImGuiCol_FrameBg],
+      {0.10f, 0.12f, 0.20f, 1.0f});
+  const ImVec4 &pressed = imgui[ImGuiCol_FrameBgActive];
+  set(MegatoyCol::PianoWhiteKeyPressed, pressed, pressed);
+  set(MegatoyCol::PianoBlackKeyPressed, pressed, pressed);
+  set(MegatoyCol::ModalBg, imgui[ImGuiCol_PopupBg], imgui[ImGuiCol_PopupBg]);
+  derive_widget_colors();
 }
 
+} // namespace
+
 void apply_style(ThemeId id, float scale) {
+  g_current_theme = id;
   if (ImGui::GetCurrentContext() == nullptr) {
-    apply_theme(id);
     return;
   }
 
@@ -51,7 +69,11 @@ void apply_style(ThemeId id, float scale) {
   // every theme.
   style.DisabledAlpha = 0.2f;
 
-  apply_theme(id);
+  if (id == ThemeId::Megatoy) {
+    megatoy_dark::apply();
+  } else {
+    apply_imgui_colors(id == ThemeId::ImGuiLight);
+  }
 
   style.ScaleAllSizes(scale);
   style.FontScaleMain = scale;

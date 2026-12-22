@@ -4,7 +4,6 @@
 
 namespace ui::styles {
 
-void apply_theme(ThemeId id);
 ThemeId current_theme();
 
 /**

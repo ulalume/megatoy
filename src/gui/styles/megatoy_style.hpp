@@ -98,7 +98,6 @@ struct MegatoyStyle {
 };
 
 MegatoyStyle &mutable_style();
-const MegatoyStyle &style();
 
 /// Sets the operator, badge and envelope colors from the ImGui colors and
 /// TextHighlight a theme has set so far. A theme calls it before setting any
