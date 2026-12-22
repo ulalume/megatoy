@@ -2,9 +2,7 @@
 
 #include "app_services.hpp"
 #include "core/status.hpp"
-#include "core/utf8_utils.hpp"
 #include "gui/components/common.hpp"
-#include "gui/components/file_manager.hpp"
 #include "gui/file_prompts.hpp"
 #include "gui/library_undo.hpp"
 #include "gui/patch_save_dialog.hpp"
@@ -16,6 +14,7 @@
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
+#include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
 #include "platform/web/web_folder_delete.hpp"
@@ -262,13 +261,14 @@ static void perform_patch_deletion(AppContext &ctx,
     const std::string trash = platform::trash::name();
     kept = session.trash_patch(entry, &detached);
     if (!kept) {
-      megatoy::status::post(
-          megatoy::status::Severity::Error,
-          "Could not move \"" + entry.name + "\" to the " + trash + ".",
-          megatoy::status::lasts::kUntilClosed,
-          {ui::reveal_in_file_manager_label(), [path = entry.full_path]() {
-             ui::reveal_in_file_manager(megatoy::utf8::from_path(path));
-           }});
+      megatoy::status::post(megatoy::status::Severity::Error,
+                            "Could not move \"" + entry.name + "\" to the " +
+                                trash + ".",
+                            megatoy::status::lasts::kUntilClosed,
+                            {megatoy::system::reveal_in_file_manager_label(),
+                             [path = entry.full_path]() {
+                               megatoy::system::reveal_in_file_manager(path);
+                             }});
       return;
     }
     message = "Moved \"" + entry.name + "\" to the " + trash + ".";

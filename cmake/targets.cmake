@@ -113,6 +113,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/theme.cpp
   src/platform/std_file_system.cpp
   src/platform/import_pipeline.cpp
+  src/system/file_manager.cpp
   src/system/path_service.cpp
   src/update/update_checker.cpp
   src/update/release_provider.cpp

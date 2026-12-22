@@ -4,7 +4,6 @@
 #include "gui/components/menu_rows.hpp"
 
 #include "common.hpp"
-#include "file_manager.hpp"
 #include "gui/save_export_actions.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
@@ -14,6 +13,7 @@
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "star_rating.hpp"
+#include "system/file_manager.hpp"
 
 #include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
@@ -150,7 +150,7 @@ void entry_context_menu(PatchSelectorContext &context,
   // Whether a file manager exists is the composition root's call -- the
   // callback is simply absent on platforms without one.
   if (begin_group(actions.reveal)) {
-    if (ImGui::MenuItem(ui::reveal_in_file_manager_label())) {
+    if (ImGui::MenuItem(megatoy::system::reveal_in_file_manager_label())) {
       // An instrument inside a bank shows the bank, the file it is in.
       context.reveal_in_file_manager(entry.full_path);
     }
