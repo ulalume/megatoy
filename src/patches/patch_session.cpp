@@ -302,6 +302,9 @@ void PatchSession::remember_disk_time(const PatchDocument &document) {
 }
 
 std::vector<PatchSession::DiskVersion> PatchSession::take_disk_versions() {
+  for (auto &document : documents_) {
+    document->set_file_missing(disk_versions_.file_missing(*document));
+  }
   return disk_versions_.take(documents_);
 }
 
@@ -389,6 +392,18 @@ void PatchSession::restore_snapshot(DocumentId id,
   document->restore_contents(snapshot);
   set_document_path(*document, snapshot.path);
   set_document_selection_path(*document, snapshot.selection_path);
+  if (is_active(*document)) {
+    apply_patch_to_audio();
+  }
+}
+
+void PatchSession::restore_contents(DocumentId id, ym2612::Patch patch) {
+  auto *document = find_document(id);
+  if (document == nullptr) {
+    return;
+  }
+  patch.name = document->patch().name;
+  document->patch() = std::move(patch);
   if (is_active(*document)) {
     apply_patch_to_audio();
   }

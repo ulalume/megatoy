@@ -141,13 +141,14 @@ public:
   /**
    * The open documents whose file has been written since megatoy last read
    * or saved it, and now holds something other than the document's saved
-   * contents. Each write is reported once.
+   * contents. Each write is reported once. A document whose file is gone
+   * counts as modified until the file is back.
    */
   std::vector<DiskVersion> take_disk_versions();
   /**
-   * Whether a file open from outside the workspace has been written since
-   * take_disk_versions() last looked. Those files have no folder being
-   * watched, so this asks each of them.
+   * Whether a file open from outside the workspace has been written or
+   * removed since take_disk_versions() last looked. Those files have no folder
+   * being watched, so this asks each of them.
    */
   bool outside_file_changed() const;
   /// Take `patch` as what the document's file holds, and show it in place of
@@ -332,6 +333,8 @@ public:
   void restore_snapshot(const PatchSnapshot &snapshot);
   /// Restore into one document; nothing happens once it has been closed.
   void restore_snapshot(DocumentId id, const PatchSnapshot &snapshot);
+  /// Puts `patch` in the document, which keeps its file and its name.
+  void restore_contents(DocumentId id, ym2612::Patch patch);
 
   /**
    * True when Save writes straight back to the current file. False means the

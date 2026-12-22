@@ -26,6 +26,8 @@ public:
   /// Report each write once, excluding the document's saved contents.
   std::vector<DiskVersion> take(const Documents &documents);
   bool outside_file_changed(const Documents &documents) const;
+  /// Whether the file remembered for the document is no longer there.
+  bool file_missing(const PatchDocument &document) const;
 
 private:
   PatchRepository &repository_;

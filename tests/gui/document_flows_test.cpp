@@ -1,5 +1,6 @@
 #include "gui/save_export_actions.hpp"
 #include "gui/ui_document_flows.hpp"
+#include "gui/ui_file_requests.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "gui/window_title.hpp"
 #include "support/headless_imgui.hpp"
@@ -291,19 +292,90 @@ active "b" 5 modified patches/b.dmp
   patch_actions::activate_document(app.context, a);
   app.services.history().undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
+}
 
-  // What is removed stays in the editor.
-  app.services.history().redo(app.context);
-  fs::remove(app.folder / "a.dmp");
-  fs::remove(app.folder / "b.dmp");
-  fs::last_write_time(app.folder, later + std::chrono::hours(1));
-  follow_outside_changes(app.context, /*check_outside_files=*/false);
+TEST_CASE("undoing an edit leaves the patch the file it has now") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  app.open("patches/lead.dmp");
+  app.edit(5);
+  request_patch_rename(app.context, app.entry("patches/lead.dmp"));
+  app.answer("solo");
+  CHECK(app.session.save_current_patch().is_success());
+  megatoy::status::clear();
+  const std::string saved = R"(
+patches/solo.dmp 5
+active "solo" 5 patches/solo.dmp
+)";
+  app.expect(saved);
+  auto &history = app.services.history();
+  history.undo(app.context);
   app.expect(R"(
-disk/out.dmp 4
-patches/new.dmp 0
-open "out" 4 /disk/out.dmp
-active "a" 6 patches/a.dmp
-open "b" 5 modified patches/b.dmp
+patches/solo.dmp 5
+active "solo" 4 modified patches/solo.dmp
+)");
+  history.redo(app.context);
+  app.expect(saved);
+
+  // A step that parted the two brings them together again.
+  patch_actions::begin_change(app.context, "Random", {});
+  app.session.current_patch().name.clear();
+  app.session.set_current_patch_path({});
+  patch_actions::commit_change(app.context);
+  app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
+  history.undo(app.context);
+  app.expect(saved);
+}
+
+TEST_CASE("a patch counts as unsaved while its file is gone") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.add("patches/b.dmp", 2);
+  add_patch(app.root / "disk/out.dmp", 4);
+  app.session.pin(drop(app, app.root / "disk/out.dmp"));
+  const auto a = app.open("patches/a.dmp");
+  app.open("patches/b.dmp");
+  auto later = fs::last_write_time(app.folder);
+  const auto follow = [&] {
+    later += std::chrono::hours(1);
+    fs::last_write_time(app.folder, later);
+    follow_outside_changes(app.context, /*check_outside_files=*/true);
+  };
+
+  fs::remove(app.root / "disk/out.dmp");
+  CHECK(app.session.outside_file_changed());
+  fs::rename(app.folder / "a.dmp", app.root / "a.dmp");
+  fs::remove(app.folder / "b.dmp");
+  follow();
+  CHECK(!app.session.outside_file_changed());
+  app.expect(R"(
+a.dmp 1
+disk/
+patches/
+open "out" 4 modified /disk/out.dmp
+open "a" 1 modified patches/a.dmp
+active "b" 2 modified patches/b.dmp
+)");
+  CHECK(ask_to_exit(app) == "3 patches have unsaved changes. Do you want to "
+                            "discard them and exit?");
+  app.ui.confirmation_state = {};
+  request_close_document(app.context, a);
+  CHECK(app.question() == "Save changes to \"a\" before closing?\n[Save]");
+  app.ui.confirmation_state = {};
+
+  // Back as it was, written again by a save, and back with other contents.
+  fs::rename(app.root / "a.dmp", app.folder / "a.dmp");
+  CHECK(app.session.save_current_patch().is_success());
+  add_patch(app.root / "disk/out.dmp", 6);
+  fs::last_write_time(app.root / "disk/out.dmp", later);
+  follow();
+  app.expect(R"(
+disk/out.dmp 6
+patches/a.dmp 1
+patches/b.dmp 2
+open "out" 6 /disk/out.dmp
+open "a" 1 patches/a.dmp
+active "b" 2 patches/b.dmp
 )");
 }
 

@@ -4,6 +4,7 @@
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
+#include "platform/platform_config.hpp"
 #include <algorithm>
 #include <utility>
 
@@ -95,11 +96,22 @@ bool DocumentDiskVersions::outside_file_changed(
     }
     std::error_code error;
     const auto time = std::filesystem::last_write_time(document->path(), error);
-    if (!error && time != recorded->second) {
+    if ((!error && time != recorded->second) ||
+        file_missing(*document) != document->file_missing()) {
       return true;
     }
   }
   return false;
+}
+
+bool DocumentDiskVersions::file_missing(const PatchDocument &document) const {
+  // In the browser only megatoy removes files.
+  if (megatoy::platform::is_web() || !disk_times_.contains(document.id())) {
+    return false;
+  }
+  const auto path = repository_.to_absolute_path(document.path());
+  std::error_code error;
+  return path.is_absolute() && !std::filesystem::exists(path, error) && !error;
 }
 
 } // namespace patches

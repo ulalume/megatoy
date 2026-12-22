@@ -23,15 +23,22 @@ inline void sync_patch_url(AppContext &context) {
 
 using Snapshot = patches::PatchSession::PatchSnapshot;
 
-/// An undo step that restores into the document it was recorded in.
+/// An undo step that restores into the document it was recorded in: the
+/// contents, and the file where the step gave the document another or none.
 inline std::unique_ptr<history::HistoryEntry>
 make_entry(const std::string &label, const std::string &merge_key,
            patches::DocumentId document, const Snapshot &before,
            const Snapshot &after) {
   return history::make_snapshot_entry<Snapshot>(
       label, merge_key, before, after,
-      [document](AppContext &ctx, const Snapshot &snapshot) {
-        ctx.services.patch_session.restore_snapshot(document, snapshot);
+      [document, file_changed = before.path != after.path](
+          AppContext &ctx, const Snapshot &snapshot) {
+        auto &session = ctx.services.patch_session;
+        if (file_changed) {
+          session.restore_snapshot(document, snapshot);
+        } else {
+          session.restore_contents(document, snapshot.patch);
+        }
         sync_patch_url(ctx);
       });
 }
@@ -155,7 +162,6 @@ inline void reload_from_disk(AppContext &context, patches::DocumentId document,
     context.services.history().cancel_transaction();
   }
   auto before = open->capture_snapshot();
-  before.original_patch = patch;
   auto &history = context.services.histories[document];
   history.begin_transaction(
       "Reload from Disk", {},
