@@ -1,11 +1,6 @@
 #pragma once
 
-#include "gui/components/footer_bar.hpp"
-#include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_editor.hpp"
-#include "gui/components/patch_lab_window.hpp"
-#include "gui/components/preferences.hpp"
-#include "gui/components/waveform.hpp"
 
 namespace ui {
 struct UiContext;
@@ -20,12 +15,7 @@ struct FrameContexts {
   FrameContexts &operator=(const FrameContexts &) = delete;
 
   UiContext *owner;
-  FooterBarContext footer_bar;
   PatchEditorContext patch_editor;
-  PreferencesContext preferences;
-  MidiKeyboardContext midi_keyboard;
-  PatchLabContext patch_lab;
-  WaveformContext waveform;
 };
 
 } // namespace ui::renderer_detail

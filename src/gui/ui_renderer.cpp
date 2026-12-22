@@ -8,11 +8,16 @@
 #include "app/services.hpp"
 #include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/folder_scan_dialog.hpp"
+#include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"
+#include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_drop.hpp"
+#include "gui/components/patch_lab_window.hpp"
 #include "gui/components/patch_selector.hpp"
+#include "gui/components/preferences.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
+#include "gui/components/waveform.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/input/document_shortcuts.hpp"
 #include "gui/layouts.hpp"
@@ -23,7 +28,6 @@
 #include "gui/web_storage_dialogs.hpp"
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
-#include "midi/midi_backend.hpp"
 #include "ui_frame_contexts.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
@@ -31,7 +35,6 @@
 #include <cassert>
 #include <imgui.h>
 #include <string>
-#include <utility>
 
 namespace ui {
 namespace {
@@ -64,24 +67,12 @@ void render_all(UiContext &ctx) {
     return ctx.services.patch_session.find_document(id) != nullptr;
   });
 
-  // Per-frame values; everything else in the contexts is stable references.
-  {
-    MidiBackend::StatusInfo status =
-        ctx.midi
-            ? ctx.midi->status()
-            : MidiBackend::StatusInfo{.message = "MIDI backend unavailable."};
-    contexts.preferences.midi_status_message = std::move(status.message);
-    contexts.preferences.show_web_midi_button = status.show_enable_button;
-    contexts.preferences.web_midi_button_disabled =
-        status.enable_button_disabled;
-  }
-
 #if defined(MEGATOY_PLATFORM_WEB)
   platform::web::deliver_staged_files();
 #endif
   os_file_drop::submit_source();
   render_main_menu(ctx);
-  render_footer_bar(contexts.footer_bar);
+  render_footer_bar(ctx);
   render_patch_drop_feedback(ctx);
   render_confirmation_dialog(ctx);
   render_patch_duplicate_dialog(ctx);
@@ -114,10 +105,10 @@ void render_all(UiContext &ctx) {
   window_chrome::keep_leading_room();
   render_patch_selector(library.get(), ctx);
   // Preferences keeps its icon alone, at the window's top right.
-  render_preferences_window(preferences.icon.c_str(), contexts.preferences);
-  render_midi_keyboard(soft_keyboard.get(), contexts.midi_keyboard);
-  render_patch_lab(patch_lab.get(), contexts.patch_lab, ctx.view.patch_lab);
-  render_waveform(waveform.get(), contexts.waveform);
+  render_preferences_window(preferences.icon.c_str(), ctx);
+  render_midi_keyboard(soft_keyboard.get(), ctx);
+  render_patch_lab(patch_lab.get(), ctx);
+  render_waveform(waveform.get(), ctx);
   render_patch_editor_tab_buttons(contexts.patch_editor);
   window_chrome::keep_trailing_room();
   if (const auto drop = take_view_patch_drop()) {

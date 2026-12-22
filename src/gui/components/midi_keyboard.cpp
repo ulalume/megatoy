@@ -1,6 +1,7 @@
 #include "midi_keyboard.hpp"
 #include "gui/app_window.hpp"
 
+#include "app/services.hpp"
 #include "core/types.hpp"
 #include "gui/areas.hpp"
 #include "gui/components/menu_rows.hpp"
@@ -9,6 +10,7 @@
 #include "gui/input/keyboard_typing.hpp"
 #include "gui/input/touch.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "util.hpp"
 #include <algorithm>
@@ -124,14 +126,13 @@ bool scale_combo(const char *id, Scale &scale) {
 
 /// Lets go of the keys the mouse and fingers hold, for a frame the keys are
 /// not drawn in and so cannot see them lift.
-void release_held_keys(MidiKeyboardContext &context) {
-  for (const auto &note : context.state.held_notes) {
-    if (context.key_off) {
-      context.key_off(note);
-    }
+void release_held_keys(UiContext &ctx) {
+  auto &state = ctx.view.midi_keyboard;
+  for (const auto &note : state.held_notes) {
+    ctx.services.audio_manager.submit(audio::AudioCommand::note_off(note));
   }
-  context.state.held_notes.clear();
-  context.state.fingers_on_keyboard.clear();
+  state.held_notes.clear();
+  state.fingers_on_keyboard.clear();
 }
 
 bool refresh_state(MidiKeyboardState &state, const InputState &input,
@@ -188,7 +189,7 @@ bool refresh_state(MidiKeyboardState &state, const InputState &input,
 
 } // namespace
 
-void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
+void render_midi_keyboard(const char *title, UiContext &ctx) {
   const ImU32 black_key_col =
       styles::color_u32(styles::MegatoyCol::PianoBlackKey);
   const ImU32 black_key_pressed_col =
@@ -204,9 +205,11 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   const ImU32 key_border_col =
       styles::color_u32(styles::MegatoyCol::PianoKeyBorder);
 
-  auto &input = context.input_state;
+  auto &state = ctx.view.midi_keyboard;
+  auto &audio_manager = ctx.services.audio_manager;
+  auto &input = ctx.state.input_state;
   auto &keyboard_settings = input.midi_keyboard_settings;
-  auto &ui_prefs = context.ui_prefs;
+  auto &ui_prefs = ctx.state.prefs;
   const auto keyboards = typing_keyboards(ui_prefs);
 
   const auto clamp_scale = [](int value) {
@@ -216,11 +219,10 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     return std::clamp(value, 0, static_cast<int>(Key::B));
   };
   const Scale pref_scale =
-      static_cast<Scale>(clamp_scale(context.ui_prefs.midi_keyboard_scale));
-  const Key pref_key =
-      static_cast<Key>(clamp_key(context.ui_prefs.midi_keyboard_key));
+      static_cast<Scale>(clamp_scale(ui_prefs.midi_keyboard_scale));
+  const Key pref_key = static_cast<Key>(clamp_key(ui_prefs.midi_keyboard_key));
   const int pref_octave =
-      std::clamp(context.ui_prefs.midi_keyboard_typing_octave, 0, 7);
+      std::clamp(ui_prefs.midi_keyboard_typing_octave, 0, 7);
 
   if (keyboard_settings.scale != pref_scale) {
     keyboard_settings.scale = pref_scale;
@@ -230,10 +232,10 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   }
   input.keyboard_typing_octave = static_cast<uint8_t>(pref_octave);
   input.keyboard_typing_upper_octave = static_cast<uint8_t>(
-      std::clamp(context.ui_prefs.midi_keyboard_typing_upper_octave, 0, 7));
+      std::clamp(ui_prefs.midi_keyboard_typing_upper_octave, 0, 7));
 
-  refresh_state(context.state, input, keyboards);
-  const auto &key_mappings = context.state.key_mappings;
+  refresh_state(state, input, keyboards);
+  const auto &key_mappings = state.key_mappings;
 
   // A key pressed with Command, Control or Option is a shortcut's, such as
   // Command+S, and one pressed in a text field is text: neither plays. The
@@ -244,25 +246,26 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   }
   if (!key_mappings.empty()) {
     KeyboardTypingContext typing_context{
-        context.input_state, keyboards[0].octave.first,
-        keyboards[0].octave.second,
-        [&context](ym2612::Note note, uint8_t velocity) {
-          context.key_on(note, velocity);
+        input, keyboards[0].octave.first, keyboards[0].octave.second,
+        [&ctx](ym2612::Note note, uint8_t velocity) {
+          ctx.services.patch_session.note_on(note, velocity, ctx.state.prefs);
         },
-        [&context](ym2612::Note note) { context.key_off(note); }};
+        [&audio_manager](ym2612::Note note) {
+          audio_manager.submit(audio::AudioCommand::note_off(note));
+        }};
     if (keyboards.size() > 1) {
       typing_context.upper_octave_down_key = keyboards[1].octave.first;
       typing_context.upper_octave_up_key = keyboards[1].octave.second;
     }
     check_keyboard_typing(typing_context, key_mappings);
   }
-  context.ui_prefs.midi_keyboard_typing_octave =
+  ui_prefs.midi_keyboard_typing_octave =
       static_cast<int>(input.keyboard_typing_octave);
-  context.ui_prefs.midi_keyboard_typing_upper_octave =
+  ui_prefs.midi_keyboard_typing_upper_octave =
       static_cast<int>(input.keyboard_typing_upper_octave);
 
   if (!ui_prefs.show_midi_keyboard) {
-    release_held_keys(context);
+    release_held_keys(ctx);
     return;
   }
 
@@ -275,7 +278,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   const bool visible = ui::begin_window(title, nullptr);
   ImGui::PopStyleVar();
   if (!visible) {
-    release_held_keys(context);
+    release_held_keys(ctx);
     ImGui::End();
     return;
   }
@@ -286,21 +289,20 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   ImGui::SetNextItemWidth(ui::scale::px(40.0f));
   if (ui::combo("##Key", &current_key, key_names, IM_ARRAYSIZE(key_names))) {
     keyboard_settings.key = static_cast<Key>(current_key);
-    context.ui_prefs.midi_keyboard_key = current_key;
-    refresh_state(context.state, input, keyboards);
+    ui_prefs.midi_keyboard_key = current_key;
+    refresh_state(state, input, keyboards);
   }
   ImGui::EndDisabled();
 
   ImGui::SameLine(0, ui::scale::px(1.0f));
   ImGui::SetNextItemWidth(ui::scale::px(150.0f));
   if (scale_combo("##Scale", keyboard_settings.scale)) {
-    context.ui_prefs.midi_keyboard_scale =
-        static_cast<int>(keyboard_settings.scale);
+    ui_prefs.midi_keyboard_scale = static_cast<int>(keyboard_settings.scale);
     if (keyboard_settings.scale == Scale::CHROMATIC) {
       keyboard_settings.key = Key::C;
-      context.ui_prefs.midi_keyboard_key = static_cast<int>(Key::C);
+      ui_prefs.midi_keyboard_key = static_cast<int>(Key::C);
     }
-    refresh_state(context.state, input, keyboards);
+    refresh_state(state, input, keyboards);
   }
 
   // Each typed keyboard's octave, the lowest keyboard's first: a slider with
@@ -308,10 +310,9 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
   // apart. They follow on the row, or take a row of their own when too
   // little is left.
   const std::array<std::pair<uint8_t *, int *>, 2> octaves{
-      {{&input.keyboard_typing_octave,
-        &context.ui_prefs.midi_keyboard_typing_octave},
+      {{&input.keyboard_typing_octave, &ui_prefs.midi_keyboard_typing_octave},
        {&input.keyboard_typing_upper_octave,
-        &context.ui_prefs.midi_keyboard_typing_upper_octave}}};
+        &ui_prefs.midi_keyboard_typing_upper_octave}}};
   const auto groups = static_cast<float>(keyboards.size());
   const float octave_gap = ui::scale::px(1.0f);
   const float group_gap = ImGui::GetStyle().ItemSpacing.x;
@@ -333,7 +334,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     if (i > 0) {
       ImGui::SameLine(0, group_gap);
     }
-    const auto &typed = context.state.typed_keyboards;
+    const auto &typed = state.typed_keyboards;
     const char *range = i < typed.size() && !typed[i].range.empty()
                             ? typed[i].range.c_str()
                             : "Keys";
@@ -368,7 +369,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     if (wanted != octave) {
       *octaves[i].first = static_cast<uint8_t>(wanted);
       *octaves[i].second = wanted;
-      refresh_state(context.state, input, keyboards);
+      refresh_state(state, input, keyboards);
     }
   }
 
@@ -379,7 +380,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
 
   if (ImGui::BeginChild("KeyboardScroll", ImVec2(0, available_region.y), false,
                         ImGuiWindowFlags_HorizontalScrollbar)) {
-    const auto &notes = context.state.display_notes;
+    const auto &notes = state.display_notes;
     ImDrawList *draw_list = ImGui::GetWindowDrawList();
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     const float key_height = ImGui::GetContentRegionAvail().y;
@@ -477,7 +478,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     // run into one another have their bars one over another, the lowest
     // keyboard's undermost, as its row is on the computer's keyboard;
     // keyboards apart have theirs in one line.
-    const auto &typed_keyboards = context.state.typed_keyboards;
+    const auto &typed_keyboards = state.typed_keyboards;
     bool bars_stacked = false;
     for (std::size_t i = 0; i < typed_keyboards.size(); ++i) {
       for (std::size_t j = i + 1; j < typed_keyboards.size(); ++j) {
@@ -507,8 +508,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
         const ImVec2 key_max = key.rect.Max;
         const float key_width = key_max.x - key_min.x;
         const bool is_white = key.white;
-        const bool is_pressed =
-            context.key_is_pressed ? context.key_is_pressed(note) : false;
+        const bool is_pressed = audio_manager.note_sounding(note);
         const ImU32 col =
             is_white ? (is_pressed ? white_key_pressed_col : white_key_col)
                      : (is_pressed ? black_key_pressed_col : black_key_col);
@@ -597,8 +597,8 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     // Once the keys typing plays move, the keyboard scrolls to centre them
     // unless all of them are in view already.
     ImGuiWindow *keys_window = ImGui::GetCurrentWindow();
-    if (context.state.typing_range_moved && typed_min < typed_max) {
-      context.state.typing_range_moved = false;
+    if (state.typing_range_moved && typed_min < typed_max) {
+      state.typing_range_moved = false;
       const ImRect &shown = keys_window->InnerRect;
       if (typed_min < shown.Min.x || typed_max > shown.Max.x) {
         ImGui::SetScrollFromPosX(
@@ -612,7 +612,7 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
       wanted.push_back(*under_pointer);
     }
     const ImRect visible = keys_window->InnerClipRect;
-    auto &on_keyboard = context.state.fingers_on_keyboard;
+    auto &on_keyboard = state.fingers_on_keyboard;
     std::erase_if(on_keyboard, [](const auto &entry) {
       const auto fingers = touch::fingers();
       return std::none_of(fingers.begin(), fingers.end(),
@@ -655,27 +655,24 @@ void render_midi_keyboard(const char *title, MidiKeyboardContext &context) {
     // Only what this keyboard turned on, and each of those let go for sure:
     // the chip's own list of sounding notes lags a frame behind, so a quick
     // slide would find a note it had just started not sounding yet.
-    auto &held = context.state.held_notes;
+    auto &held = state.held_notes;
     std::erase_if(held, [&](const ym2612::Note &note) {
       if (std::find(wanted.begin(), wanted.end(), note) != wanted.end()) {
         return false;
       }
-      if (context.key_off) {
-        context.key_off(note);
-      }
+      audio_manager.submit(audio::AudioCommand::note_off(note));
       return true;
     });
     for (const auto &note : wanted) {
       // Not one another keyboard is already holding.
       if (std::find(held.begin(), held.end(), note) == held.end() &&
-          !(context.key_is_pressed && context.key_is_pressed(note)) &&
-          context.key_on) {
-        context.key_on(note, 127);
+          !audio_manager.note_sounding(note)) {
+        ctx.services.patch_session.note_on(note, 127, ui_prefs);
         held.push_back(note);
       }
     }
   } else {
-    release_held_keys(context);
+    release_held_keys(ctx);
   }
   ImGui::EndChild();
 

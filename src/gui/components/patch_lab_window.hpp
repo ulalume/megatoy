@@ -1,31 +1,15 @@
 #pragma once
 
-#include "app/state.hpp"
 #include "patches/patch_lab_sources.hpp"
-#include "patches/patch_repository.hpp"
-#include "patches/patch_session.hpp"
-#include "preferences/preference_manager.hpp"
 #include "ym2612/patch.hpp"
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace ui {
 
-struct PatchLabContext {
-  patches::PatchSession &session;
-  PreferenceManager::UIPreferences &prefs;
-  std::function<void(const std::string &label, const std::string &merge_key)>
-      begin_history;
-  std::function<void()> commit_history;
-  /// Load a file dropped from outside into one place, asking which
-  /// instrument where it holds several.
-  std::function<void(const std::filesystem::path &,
-                     AppState::DropState::ApplyPatch)>
-      load_dropped_file;
-};
+struct UiContext;
 
 /// A patch picked for Mix or Morph: a browser entry, read when the operation
 /// runs, or an open document's patch as it was when picked. The document may
@@ -103,7 +87,6 @@ struct PatchLabState {
   std::string picker_filter;
 };
 
-void render_patch_lab(const char *title, PatchLabContext &context,
-                      PatchLabState &state);
+void render_patch_lab(const char *title, UiContext &ctx);
 
 } // namespace ui

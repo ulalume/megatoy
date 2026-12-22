@@ -1,6 +1,9 @@
 #include "patch_lab_window.hpp"
 #include "gui/app_window.hpp"
 
+#include "app/document_actions.hpp"
+#include "app/drop_actions.hpp"
+#include "app/services.hpp"
 #include "common.hpp"
 #include "gui/areas.hpp"
 #include "gui/components/centred_glyph.hpp"
@@ -10,6 +13,7 @@
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/os_file_drop.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 #include "imgui_internal.h"
@@ -175,11 +179,11 @@ float centred_start(float left, float right, float icon_width,
 
 /// A slot for one source: a click lists what it can take, and a patch
 /// dragged from the browser drops into it.
-void render_source_slot(const char *id, const PatchLabContext &context,
+void render_source_slot(const char *id, AppContext &ctx,
                         const std::vector<EntryDisplay> &entries,
                         PatchLabSource &source, std::string &filter_text,
                         float width) {
-  const patches::PatchSession &session = context.session;
+  const patches::PatchSession &session = ctx.services.patch_session;
   std::string name;
   std::string icon;
   if (!source.empty() &&
@@ -207,15 +211,15 @@ void render_source_slot(const char *id, const PatchLabContext &context,
       }
     } else if (payload != nullptr &&
                payload->IsDataType(os_file_drop::kPayload) &&
-               context.load_dropped_file &&
                ImGui::AcceptDragDropPayload(os_file_drop::kPayload) !=
                    nullptr) {
       // A file from outside: its patch as it is now, the first file of
       // several.
       if (const auto files = os_file_drop::take(); !files.empty()) {
-        context.load_dropped_file(
-            files.front(), [&source](const ym2612::Patch &patch,
-                                     const std::filesystem::path &path) {
+        app::handle_drop_into(
+            ctx, files.front(),
+            [&source](const ym2612::Patch &patch,
+                      const std::filesystem::path &path) {
               source = {.patch = patch,
                         .label = patch.name.empty() ? path.stem().string()
                                                     : patch.name};
@@ -294,42 +298,41 @@ void render_source_slot(const char *id, const PatchLabContext &context,
 }
 
 /// The two patches, side by side.
-void render_source_slots(PatchLabContext &context, PatchLabState &state,
+void render_source_slots(AppContext &ctx, PatchLabState &state,
                          const std::vector<EntryDisplay> &entries) {
   const float spacing = ImGui::GetStyle().ItemSpacing.x;
   const float width = (ImGui::GetContentRegionAvail().x - spacing) * 0.5f;
-  render_source_slot("a", context, entries, state.mix.source_a,
-                     state.picker_filter, width);
+  render_source_slot("a", ctx, entries, state.mix.source_a, state.picker_filter,
+                     width);
   ImGui::SameLine();
-  render_source_slot("b", context, entries, state.mix.source_b,
-                     state.picker_filter, width);
+  render_source_slot("b", ctx, entries, state.mix.source_b, state.picker_filter,
+                     width);
 }
 
 /// Both sources' patches, or why they cannot be had.
-std::optional<std::string> load_sources(const PatchLabContext &context,
+std::optional<std::string> load_sources(const patches::PatchSession &session,
                                         const PatchLabState &state,
                                         ym2612::Patch &patch_a,
                                         ym2612::Patch &patch_b) {
-  if (!resolve_source(context.session, state.mix.source_a, nullptr, &patch_a) ||
-      !resolve_source(context.session, state.mix.source_b, nullptr, &patch_b)) {
+  if (!resolve_source(session, state.mix.source_a, nullptr, &patch_a) ||
+      !resolve_source(session, state.mix.source_b, nullptr, &patch_b)) {
     return "Failed to load one or both patches.";
   }
   return std::nullopt;
 }
 
-void apply_patch_result(PatchLabContext &context,
-                        const std::string &history_label,
+void apply_patch_result(AppContext &ctx, const std::string &history_label,
                         const std::string &history_key,
                         const ym2612::Patch &new_patch) {
-  auto &session = context.session;
-  context.begin_history(history_label, history_key);
+  auto &session = ctx.services.patch_session;
+  app::begin_change(ctx, history_label, history_key);
 
   session.current_patch() = new_patch;
   session.current_patch().name.clear();
   session.set_current_patch_path({});
   session.apply_patch_to_audio();
 
-  context.commit_history();
+  app::commit_change(ctx);
 }
 
 /**
@@ -403,7 +406,7 @@ bool named_percent_slider(const char *label, float &share) {
   return true;
 }
 
-void render_random_section(PatchLabContext &context, PatchLabState &state) {
+void render_random_section(AppContext &ctx, PatchLabState &state) {
   ImGui::TextWrapped("Makes a new patch from scratch.");
   ImGui::Spacing();
 
@@ -417,11 +420,11 @@ void render_random_section(PatchLabContext &context, PatchLabState &state) {
     auto result = patch_lab::random_patch(options);
     const auto key = "patch_lab.random: " + std::to_string(result.seed);
     remember_result(state, PatchLabState::Page::Random, {}, result.patch);
-    apply_patch_result(context, "Patch Lab Random", key, result.patch);
+    apply_patch_result(ctx, "Patch Lab Random", key, result.patch);
   }
 }
 
-void render_mutate_section(PatchLabContext &context, PatchLabState &state) {
+void render_mutate_section(AppContext &ctx, PatchLabState &state) {
   ImGui::TextWrapped("Varies the current patch at random.");
   ImGui::Spacing();
 
@@ -441,13 +444,13 @@ void render_mutate_section(PatchLabContext &context, PatchLabState &state) {
     options.probability = state.mutate.probability;
     options.allow_algorithm_variation = state.mutate.allow_algorithm_change;
 
-    auto before = context.session.current_patch();
+    auto before = ctx.services.patch_session.current_patch();
     patch_lab::mutate_in_place(before, options);
     remember_result(state, PatchLabState::Page::Mutate,
                     "Depth " + std::to_string(state.mutate.amount) + ", " +
                         std::to_string(percent(state.mutate.probability)) + "%",
                     before);
-    apply_patch_result(context, "Patch Lab Mutate", before.hash(), before);
+    apply_patch_result(ctx, "Patch Lab Mutate", before.hash(), before);
   }
 }
 
@@ -473,12 +476,12 @@ ym2612::Patch mixed(const PatchLabState &state, const ym2612::Patch &a,
   return patch_lab::morph(a, b, options).patch;
 }
 
-void render_mix_section(PatchLabContext &context, PatchLabState &state,
+void render_mix_section(AppContext &ctx, PatchLabState &state,
                         const std::vector<EntryDisplay> &entries) {
   ImGui::TextWrapped("Makes a patch from two others.");
   ImGui::Spacing();
 
-  render_source_slots(context, state, entries);
+  render_source_slots(ctx, state, entries);
   ImGui::Spacing();
 
   using MixMode = PatchLabState::MixMode;
@@ -506,7 +509,8 @@ void render_mix_section(PatchLabContext &context, PatchLabState &state,
   if (generate_button()) {
     ym2612::Patch patch_a;
     ym2612::Patch patch_b;
-    if (auto error = load_sources(context, state, patch_a, patch_b)) {
+    if (auto error =
+            load_sources(ctx.services.patch_session, state, patch_a, patch_b)) {
       state.mix_error = std::move(*error);
     } else {
       const auto patch = mixed(state, patch_a, patch_b);
@@ -515,7 +519,7 @@ void render_mix_section(PatchLabContext &context, PatchLabState &state,
               ? "Pick"
               : "Blend " + std::to_string(percent(state.mix.blend)) + "%";
       remember_result(state, PatchLabState::Page::Mix, settings, patch);
-      apply_patch_result(context, "Patch Lab Mix", patch.hash(), patch);
+      apply_patch_result(ctx, "Patch Lab Mix", patch.hash(), patch);
       state.mix_error.clear();
     }
   }
@@ -533,7 +537,7 @@ constexpr const char *kPageIcons[] = {ICON_MEGATOY_DICE, ICON_MEGATOY_VIRUS,
 constexpr const char *kPageNames[] = {"Random", "Mutate", "Mix"};
 
 /// Puts back the page and settings `result` was made with, and its patch.
-void choose_result(PatchLabContext &context, PatchLabState &state,
+void choose_result(AppContext &ctx, PatchLabState &state,
                    const PatchLabState::SessionResult &result) {
   state.page = result.page;
   state.chosen_result = result.id;
@@ -542,7 +546,7 @@ void choose_result(PatchLabContext &context, PatchLabState &state,
   } else if (result.page == PatchLabState::Page::Mix) {
     state.mix = result.mix;
   }
-  apply_patch_result(context, "Apply Patch Lab Result",
+  apply_patch_result(ctx, "Apply Patch Lab Result",
                      "patch_lab.result:" + std::to_string(result.id),
                      result.patch);
 }
@@ -591,7 +595,7 @@ bool lab_list_row(const char *icon, bool muted_icon, const char *text,
 /// The pages down the left, and under them the results made on them, each
 /// with its page's icon, what it was made with and when; choosing one puts
 /// back its page and settings.
-void render_lab_list(PatchLabContext &context, PatchLabState &state) {
+void render_lab_list(AppContext &ctx, PatchLabState &state) {
   if (begin_side_list("##patch_lab_list", lab_list_width())) {
     begin_side_list_rows();
     // The pages and the results each in their own ID scope: a result's id
@@ -635,7 +639,7 @@ void render_lab_list(PatchLabContext &context, PatchLabState &state) {
     ImGui::PopID();
     end_side_list_rows();
     if (chosen != nullptr) {
-      choose_result(context, state, *chosen);
+      choose_result(ctx, state, *chosen);
     }
   }
   end_side_list();
@@ -643,11 +647,11 @@ void render_lab_list(PatchLabContext &context, PatchLabState &state) {
 
 } // namespace
 
-void render_patch_lab(const char *title, PatchLabContext &context,
-                      PatchLabState &state) {
-  if (!context.prefs.show_patch_lab) {
+void render_patch_lab(const char *title, UiContext &ctx) {
+  if (!ctx.state.prefs.show_patch_lab) {
     return;
   }
+  auto &state = ctx.view.patch_lab;
 
   ImGui::SetNextWindowSize(ui::scale::px(ImVec2(700, 320)),
                            ImGuiCond_FirstUseEver);
@@ -659,20 +663,21 @@ void render_patch_lab(const char *title, PatchLabContext &context,
     return;
   }
 
-  render_lab_list(context, state);
+  render_lab_list(ctx, state);
   // One child per page, so each keeps its own scroll.
   ImGui::PushID(static_cast<int>(state.page));
   if (ImGui::BeginChild("##PatchLabControls", ImVec2(0, 0), false)) {
     switch (state.page) {
     case PatchLabState::Page::Random:
-      render_random_section(context, state);
+      render_random_section(ctx, state);
       break;
     case PatchLabState::Page::Mutate:
-      render_mutate_section(context, state);
+      render_mutate_section(ctx, state);
       break;
     case PatchLabState::Page::Mix:
-      render_mix_section(context, state,
-                         current_entries(state, context.session.repository()));
+      render_mix_section(
+          ctx, state,
+          current_entries(state, ctx.services.patch_session.repository()));
       break;
     }
   }

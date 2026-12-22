@@ -1,10 +1,12 @@
 #include "waveform.hpp"
 #include "gui/app_window.hpp"
 
+#include "app/services.hpp"
 #include "audio/scope_trigger.hpp"
 #include "gui/areas.hpp"
 #include "gui/components/panel.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 
@@ -282,11 +284,13 @@ void draw_chord(const std::string &chord, float left, float right, float top) {
 
 } // namespace
 
-void render_waveform(const char *title, WaveformContext &context) {
-  auto &ui_prefs = context.ui_prefs;
-  if (!ui_prefs.show_waveform) {
+void render_waveform(const char *title, UiContext &ctx) {
+  if (!ctx.state.prefs.show_waveform) {
     return;
   }
+  const auto &audio_manager = ctx.services.audio_manager;
+  const auto &scope = audio_manager.scope_buffer();
+  auto &spectrum = ctx.services.spectrum_analyzer;
 
   areas::keep_in_area(areas::Area::FooterLeft, title,
                       ImGuiDockNodeFlags_NoTabBar);
@@ -310,15 +314,15 @@ void render_waveform(const char *title, WaveformContext &context) {
   static std::vector<float> right;
   static std::vector<float> mono;
 
-  context.scope.snapshot(kCaptureFrames, left, right);
+  scope.snapshot(kCaptureFrames, left, right);
 
   mono.resize(left.size());
   for (std::size_t i = 0; i < left.size(); ++i) {
     mono[i] = (left[i] + right[i]) * 0.5f;
   }
-  context.spectrum.analyze(mono.data(), mono.size(), kSpectrumSmoothing);
+  spectrum.analyze(mono.data(), mono.size(), kSpectrumSmoothing);
 
-  const bool clipped = context.scope.clipped_within(kClipHoldFrames);
+  const bool clipped = scope.clipped_within(kClipHoldFrames);
 
   // Side by side in a wide area, one above the other in a tall one.
   const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -348,12 +352,10 @@ void render_waveform(const char *title, WaveformContext &context) {
 
   const Panel spectrum_panel =
       begin_panel(panel_size, "##spectrum", background, border);
-  draw_spectrum(spectrum_panel, context.spectrum, context.sample_rate);
+  draw_spectrum(spectrum_panel, spectrum, audio_manager.sample_rate());
   end_panel(spectrum_panel);
 
-  draw_chord(chord_of(context.active_notes ? context.active_notes()
-                                           : std::vector<ym2612::Note>{}),
-             scope_panel.min.x,
+  draw_chord(chord_of(audio_manager.sounding_notes()), scope_panel.min.x,
              stacked ? scope_panel.max.x : spectrum_panel.max.x,
              scope_panel.min.y);
 
