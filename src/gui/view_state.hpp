@@ -1,7 +1,6 @@
 #pragma once
 
 #include "gui/components/midi_keyboard.hpp"
-#include "gui/components/operator_commands.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "patches/patch_document.hpp"
 #include "ym2612/patch.hpp"
@@ -55,7 +54,19 @@ struct EnvelopeState {
 /// What the patch editor keeps for each open document.
 struct DocumentUi {
   EnvelopeState envelope_states[4];
-  OperatorEditState operator_edit;
+  /// The height the operators' frames share, and the tallest drawn so far
+  /// this frame, which is the next one's.
+  float operator_height = 0.0f;
+  float next_operator_height = 0.0f;
+  /// An operator took this frame's click. To ImGui its background is as
+  /// empty as the window behind it.
+  bool operator_click_claimed = false;
+  /// The operator whose frame background was pressed, which a drag from
+  /// there picks up; -1 when none.
+  int background_press_slot = -1;
+  /// The operator whose name or background was pressed; released without a
+  /// drag, the editor scrolls it fully into view. -1 when none.
+  int reveal_press_slot = -1;
   /// The editor window showing the document; 0 until it has one.
   int window_slot = 0;
   /// Whether that window had the focus last frame.

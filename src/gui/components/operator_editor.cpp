@@ -1,7 +1,7 @@
 #include "operator_editor.hpp"
 #include "app/document_actions.hpp"
+#include "app/operator_commands.hpp"
 #include "app/services.hpp"
-#include "core/status.hpp"
 #include "envelope_image.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/named_slider.hpp"
@@ -101,11 +101,9 @@ ImU32 operator_fill_color(bool selected, bool hovered) {
 }
 
 /// The frame's fill, under the pointer or not.
-void draw_operator_fill(const OperatorEditState &state, int slot,
-                        const ImVec2 &frame_min, const ImVec2 &frame_max,
-                        bool hovered) {
-  const ImU32 fill =
-      operator_fill_color(state.selection.contains(slot), hovered);
+void draw_operator_fill(const ImVec2 &frame_min, const ImVec2 &frame_max,
+                        bool selected, bool hovered) {
+  const ImU32 fill = operator_fill_color(selected, hovered);
   if ((fill & IM_COL32_A_MASK) == 0) {
     return;
   }
@@ -200,7 +198,7 @@ void operator_slider(
     const char *id, const ImVec2 *vertical_size, const char *value_format,
     EnvelopeState::SliderState *slider_state,
     EnvelopeState::SliderState handle_lit = EnvelopeState::SliderState::None) {
-  auto &state = drawn.ui.operator_edit;
+  auto &selection = drawn.operators.selection;
   auto &instrument = drawn.document.patch().instrument;
   const auto &op = ym2612::operator_at(instrument, slot);
   const int maximum = ym2612::operator_field_maximum(field);
@@ -232,20 +230,21 @@ void operator_slider(
   // Order matters on the frame a drag starts: the selection settles, then
   // the baseline is captured, and only then is the new value written.
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, slot);
-    ym2612::capture_operator_baseline(state.baseline, instrument, field, slot);
+    note_operator_edit(selection, slot);
+    ym2612::capture_operator_baseline(drawn.operators.baseline, instrument,
+                                      field, slot);
   }
 
-  track_patch_history(drawn, history_label(state.selection, slot, labels.name),
+  track_patch_history(drawn, history_label(selection, slot, labels.name),
                       history_key(slot, labels.key));
 
   if (changed) {
-    ym2612::apply_operator_field_edit(instrument, state.selection.selected,
-                                      state.baseline, field, slot, value,
-                                      multi_edit_mode(drawn.ctx.state.prefs));
+    ym2612::apply_operator_field_edit(
+        instrument, selection.selected, drawn.operators.baseline, field, slot,
+        value, multi_edit_mode(drawn.ctx.state.prefs));
   }
   if (ImGui::IsItemDeactivated()) {
-    state.baseline.clear();
+    drawn.operators.baseline.clear();
   }
 
   if (vertical_size && ImGui::IsItemHovered()) {
@@ -351,8 +350,8 @@ void write_handle_value(const DrawnDocument &drawn, int slot,
     return;
   }
   ym2612::apply_operator_field_edit(
-      instrument, drawn.ui.operator_edit.selection.selected, baseline, field,
-      slot, value, multi_edit_mode(drawn.ctx.state.prefs));
+      instrument, drawn.operators.selection.selected, baseline, field, slot,
+      value, multi_edit_mode(drawn.ctx.state.prefs));
   ImGui::MarkItemEdited(ImGui::GetItemID());
 }
 
@@ -388,7 +387,7 @@ HandleTouch operator_handle(const DrawnDocument &drawn, int slot,
     return idle;
   }
 
-  auto &state = drawn.ui.operator_edit;
+  auto &selection = drawn.operators.selection;
   auto &instrument = drawn.document.patch().instrument;
   HandleDrag &drag = handle_drag();
   const HandleAxes axes = axes_of(spec.handle);
@@ -407,7 +406,7 @@ HandleTouch operator_handle(const DrawnDocument &drawn, int slot,
   // The order a slider keeps on the frame a drag starts: the selection
   // settles, then the baselines, and only then is anything written.
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, slot);
+    note_operator_edit(selection, slot);
     drag = HandleDrag{};
     drag.id = id;
     drag.grab_mouse = ImGui::GetIO().MousePos;
@@ -422,7 +421,7 @@ HandleTouch operator_handle(const DrawnDocument &drawn, int slot,
     }
   }
 
-  track_patch_history(drawn, history_label(state.selection, slot, spec.name),
+  track_patch_history(drawn, history_label(selection, slot, spec.name),
                       history_key(slot, spec.key));
 
   if (ImGui::IsItemActive() && drag.id == id) {
@@ -526,20 +525,20 @@ bool render_envelope_handles(const DrawnDocument &drawn, int slot,
  */
 void operator_checkbox(const DrawnDocument &drawn, int slot, const char *id,
                        const char *name, bool ym2612::OperatorSettings::*flag) {
-  auto &state = drawn.ui.operator_edit;
+  auto &selection = drawn.operators.selection;
   auto &instrument = drawn.document.patch().instrument;
   bool value = ym2612::operator_at(instrument, slot).*flag;
   const bool changed = ImGui::Checkbox(id, &value);
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, slot);
+    note_operator_edit(selection, slot);
   }
   // Not track_patch_history(): a checkbox writes on the frame it is released,
   // so the step has to close after that. No merge key: two toggles are two
   // steps.
   if (changed) {
     app::begin_change(drawn.ctx, drawn.document.id(),
-                      history_label(state.selection, slot, name), {});
-    ym2612::apply_operator_flag_edit(instrument, state.selection.selected, flag,
+                      history_label(selection, slot, name), {});
+    ym2612::apply_operator_flag_edit(instrument, selection.selected, flag,
                                      value);
     app::commit_change(drawn.ctx);
   }
@@ -592,18 +591,17 @@ bool operator_name_drag_source(patches::DocumentId document, int slot) {
 /// A press on the frame's own background, once the pointer moves, drags the
 /// operator. The envelope graph is a child window, so a press there is not
 /// on the frame itself.
-void drag_from_background(OperatorEditState &state,
-                          patches::DocumentId document, int slot,
-                          bool pressed_on_background) {
+void drag_from_background(DocumentUi &ui, patches::DocumentId document,
+                          int slot, bool pressed_on_background) {
   if (pressed_on_background &&
       GImGui->HoveredWindow == ImGui::GetCurrentWindow()) {
-    state.background_press_slot = slot;
+    ui.background_press_slot = slot;
   }
-  if (state.background_press_slot != slot) {
+  if (ui.background_press_slot != slot) {
     return;
   }
   if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    state.background_press_slot = -1;
+    ui.background_press_slot = -1;
     return;
   }
   if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
@@ -660,32 +658,11 @@ bool operator_drop_target(const DrawnDocument &drawn, int slot,
                             ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
   const bool receiving = payload != nullptr && payload->IsPreview();
   if (payload != nullptr && payload->IsDelivery()) {
-    const int source =
-        static_cast<const OperatorPayload *>(payload->Data)->slot;
-    const bool copy = from_other_patch || ImGui::GetIO().KeyAlt;
-    const std::string from =
-        app::operator_slot_label(source) +
-        (from_other_patch ? " of " + source_document->patch().name : "");
-    const std::string to = app::operator_slot_label(slot);
-    const std::string label =
-        copy ? "Copy " + from + " to " + to
-             : "Swap " + app::operator_slot_label(std::min(source, slot)) +
-                   " and " + app::operator_slot_label(std::max(source, slot));
-    auto &instrument = drawn.document.patch().instrument;
-    const auto copied = ym2612::copy_operator(
-        from_other_patch ? source_document->patch().instrument : instrument,
-        source);
-    app::begin_change(drawn.ctx, drawn.document.id(), label, {});
-    if (copy) {
-      ym2612::paste_operator(instrument, slot, copied);
-    } else {
-      ym2612::swap_operators(instrument, source, slot);
-    }
-    app::commit_change(drawn.ctx);
+    app::drop_operator(
+        drawn.ctx, from_other_patch ? *source_document : drawn.document,
+        dragged.slot, drawn.document, slot, ImGui::GetIO().KeyAlt);
     // The change happened here, so the keys (Undo among them) follow it.
     ImGui::SetWindowFocus();
-    megatoy::status::success(copy ? "Copied " + from + " to " + to + "."
-                                  : label + ".");
   }
   ImGui::EndDragDropTarget();
   return receiving;
@@ -737,7 +714,7 @@ void render_envelope_sliders(const DrawnDocument &drawn, int slot) {
 /// `folded`.
 void render_operator_contents(const DrawnDocument &drawn, int slot,
                               const EnvelopeVoices &voices, bool folded) {
-  auto &state = drawn.ui.operator_edit;
+  auto &selection = drawn.operators.selection;
   auto &envelope_state = drawn.ui.envelope_states[slot];
   auto &instrument = drawn.document.patch().instrument;
   const auto &op = ym2612::operator_at(instrument, slot);
@@ -785,7 +762,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
     int feedback = instrument.feedback;
     const bool feedback_changed = named_slider_int("Feedback", &feedback, 0, 7);
     if (ImGui::IsItemActivated()) {
-      note_operator_edit(state.selection, 0);
+      note_operator_edit(selection, 0);
     }
     track_patch_history(drawn, "OP1 Feedback", "instrument.feedback");
     if (feedback_changed) {
@@ -806,7 +783,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
                           envelope_graph_height());
   const ui::envelope::EnvelopeHandles handles =
       render_envelope_image(op, envelope_state, graph_size, voices, carrier,
-                            state.selection.contains(slot));
+                            selection.contains(slot));
   // Inside the graph's own window, which render_envelope_image leaves open:
   // an item anywhere else could not be hovered over the graph.
   envelope_state.handles = EnvelopeState::HandleLit{};
@@ -909,7 +886,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
 
 void render_operator_editor(const DrawnDocument &drawn, int slot,
                             const EnvelopeVoices &voices, bool stacked) {
-  auto &state = drawn.ui.operator_edit;
+  auto &selection = drawn.operators.selection;
 
   ImGui::PushID(slot);
 
@@ -947,7 +924,7 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
   ImGui::BeginGroup();
   // Stacked, an operator not being edited shows its graph alone.
   render_operator_contents(drawn, slot, voices,
-                           stacked && !state.selection.contains(slot));
+                           stacked && !selection.contains(slot));
   ImGui::EndGroup();
 
   const float content_height =
@@ -955,10 +932,11 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
   // Side by side, all four drawn to the tallest one's height so the borders
   // line up. From the previous frame; measuring and applying in one would
   // need two passes. Stacked, each is as tall as it needs.
-  state.pending_frame_height =
-      std::max(state.pending_frame_height, content_height);
+  drawn.ui.next_operator_height =
+      std::max(drawn.ui.next_operator_height, content_height);
   const float frame_height =
-      stacked ? content_height : std::max(content_height, state.frame_height);
+      stacked ? content_height
+              : std::max(content_height, drawn.ui.operator_height);
   const ImVec2 frame_max(frame_min.x + frame_width, frame_min.y + frame_height);
   // Claim the full block so the columns row and the scroll extent account
   // for the header, the padding and any borrowed height.
@@ -980,24 +958,25 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
   const bool background_hovered = on_background && !ImGui::IsAnyItemActive();
   layers.SetCurrentChannel(draw_list, 0);
   if (sounds) {
-    draw_operator_fill(state, slot, frame_min, frame_max, background_hovered);
+    draw_operator_fill(frame_min, frame_max, selection.contains(slot),
+                       background_hovered);
   }
   layers.Merge(draw_list);
 
   if (header.name_clicked ||
       (on_background && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
-    note_operator_click(state.selection, slot);
-    state.click_claimed = true;
-    state.reveal_press_slot = slot;
+    note_operator_click(selection, slot);
+    drawn.ui.operator_click_claimed = true;
+    drawn.ui.reveal_press_slot = slot;
   }
-  if (state.reveal_press_slot == slot &&
+  if (drawn.ui.reveal_press_slot == slot &&
       ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-    state.reveal_press_slot = -1;
+    drawn.ui.reveal_press_slot = -1;
     if (!was_dragged()) {
       scroll_reveal::request(block_min.y, frame_max.y);
     }
   }
-  drag_from_background(state, drawn.document.id(), slot,
+  drag_from_background(drawn.ui, drawn.document.id(), slot,
                        on_background &&
                            ImGui::IsMouseClicked(ImGuiMouseButton_Left));
 
@@ -1006,15 +985,15 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
 
   // Anywhere in the frame, including on a slider, which ignores right-click.
   if (frame_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-    if (!state.selection.contains(slot)) {
-      state.selection.select_only(slot);
+    if (!selection.contains(slot)) {
+      selection.select_only(slot);
     }
-    state.click_claimed = true;
+    drawn.ui.operator_click_claimed = true;
     ImGui::OpenPopup("##operator_menu");
   }
   if (ui::begin_popup("##operator_menu")) {
-    auto commands = operator_commands(drawn);
-    render_operator_command_items(commands);
+    ImGuiMenuBuilder menu;
+    operator_command_items(menu, drawn.ctx, drawn.document);
     // Whether the operator is heard, as the operators' menu sets it.
     ImGui::Separator();
     if (ImGui::MenuItem(("Mute " + app::operator_slot_label(slot)).c_str(),
@@ -1025,12 +1004,12 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
     ui::end_popup();
   }
 
-  draw_operator_frame(frame_min, frame_max, gap_from_x, gap_to_x,
-                      receiving ? ImGui::GetColorU32(ImGuiCol_DragDropTarget)
-                                : operator_frame_color(
-                                      sounds && state.selection.contains(slot),
-                                      sounds && state.selection.primary == slot,
-                                      background_hovered));
+  draw_operator_frame(
+      frame_min, frame_max, gap_from_x, gap_to_x,
+      receiving ? ImGui::GetColorU32(ImGuiCol_DragDropTarget)
+                : operator_frame_color(sounds && selection.contains(slot),
+                                       sounds && selection.primary == slot,
+                                       background_hovered));
 
   ImGui::PopID();
 }
@@ -1047,7 +1026,7 @@ void echo_selection_highlights(const DrawnDocument &drawn) {
   };
   static_assert(std::size(kOwn) == std::size(kLit));
 
-  const app::OperatorSelection &selection = drawn.ui.operator_edit.selection;
+  const auto &selection = drawn.operators.selection;
   Lit lit[4];
   for (int slot = 0; slot < 4; ++slot) {
     const auto &state = drawn.ui.envelope_states[slot];

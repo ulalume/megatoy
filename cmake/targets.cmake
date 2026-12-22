@@ -63,6 +63,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/app/history.cpp
   src/app/library_actions.cpp
   src/app/library_undo.cpp
+  src/app/operator_commands.cpp
   src/app/operator_selection.cpp
   src/app/save_actions.cpp
   src/app/services.cpp

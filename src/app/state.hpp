@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/input_state.hpp"
+#include "app/operator_selection.hpp"
 #include "formats/patch_registry.hpp"
 #include "patches/document_confirmation.hpp"
 #include "patches/patch_document.hpp"
@@ -11,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -36,6 +38,9 @@ struct AppState {
 
   /// The document whose editor window is brought to the front next frame.
   std::optional<patches::DocumentId> reveal_document;
+  /// The operators picked in each document, as app::operator_edit() gives
+  /// them.
+  std::map<patches::DocumentId, app::OperatorEdit> operator_edits;
   /// Shared by every document, so an operator can be carried across.
   ym2612::OperatorClipboard operator_clipboard;
   std::chrono::steady_clock::time_point next_workspace_check{};

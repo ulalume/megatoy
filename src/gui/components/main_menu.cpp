@@ -135,19 +135,6 @@ void file_menu_items(MenuBuilder &menu, UiContext &ctx) {
   }
 }
 
-OperatorCommandContext operator_commands(UiContext &ctx) {
-  auto &session = ctx.services.patch_session;
-  return {session.current_patch().instrument,
-          ctx.view.document_ui(session.active_document_id()).operator_edit,
-          ctx.state.operator_clipboard,
-          [&ctx](const std::string &label) {
-            // Empty merge key: two operator commands in a row stay two
-            // separate undo steps.
-            app::begin_change(ctx, label, {});
-          },
-          [&ctx]() { app::commit_change(ctx); }};
-}
-
 void edit_menu_items(MenuBuilder &menu, UiContext &ctx) {
   auto &history = ctx.services.history();
   const ImGuiIO &io = ImGui::GetIO();
@@ -178,8 +165,8 @@ void edit_menu_items(MenuBuilder &menu, UiContext &ctx) {
 
   // The items name their target the way the undo entries above do, which
   // saves the menu a section heading.
-  auto commands = operator_commands(ctx);
-  operator_command_items(menu, commands);
+  operator_command_items(menu, ctx,
+                         ctx.services.patch_session.active_document());
 }
 
 void view_menu_items(MenuBuilder &menu, UiContext &ctx) {

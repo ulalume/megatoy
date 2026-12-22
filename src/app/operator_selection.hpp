@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ym2612/operator_edit.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -42,6 +43,15 @@ struct OperatorSelection {
   /// An edit inside the selection: keep the group, move only the lead.
   /// Without it, dragging one of two selected operators would drop the other.
   void touch(int slot);
+};
+
+/// What is picked in one document's editor.
+struct OperatorEdit {
+  OperatorSelection selection;
+  /// What the edit being made is measured from.
+  ym2612::OperatorEditBaseline baseline;
+  /// The patch the selection was made in.
+  std::string patch_path;
 };
 
 /// "OP1".."OP4".

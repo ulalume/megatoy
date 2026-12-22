@@ -1,5 +1,6 @@
 #include "patch_editor.hpp"
 #include "app/document_actions.hpp"
+#include "app/operator_commands.hpp"
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "gui/app_window.hpp"
@@ -500,7 +501,7 @@ void render_document_header(const DrawnDocument &drawn, bool is_active) {
 
 void render_operator_section(const DrawnDocument &drawn,
                              const EnvelopeVoices &voices) {
-  auto &edit = drawn.ui.operator_edit;
+  auto &ui = drawn.ui;
   const auto avail_width = ImGui::GetContentRegionAvail().x;
   const float column_min_width = ui::scale::px(250.0f);
   const int columns = avail_width > column_min_width * 4   ? 4
@@ -510,8 +511,8 @@ void render_operator_section(const DrawnDocument &drawn,
 
   // The four frames share one height so their borders line up; each operator
   // reports what it needed and the tallest wins the next frame.
-  edit.pending_frame_height = 0.0f;
-  edit.click_claimed = false;
+  ui.next_operator_height = 0.0f;
+  ui.operator_click_claimed = false;
   echo_selection_highlights(drawn);
   for (int slot = 0; slot < 4; slot++) {
     render_operator_editor(drawn, slot, voices, columns == 1);
@@ -519,7 +520,7 @@ void render_operator_section(const DrawnDocument &drawn,
     ImGui::Spacing();
     ImGui::NextColumn();
   }
-  edit.frame_height = edit.pending_frame_height;
+  ui.operator_height = ui.next_operator_height;
   ImGui::Columns(1);
 }
 
@@ -540,17 +541,16 @@ void handle_operator_shortcuts(const DrawnDocument &drawn) {
     return;
   }
 
-  auto commands = operator_commands(drawn);
   if (io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
-      swap_operators_command(commands);
+      app::swap_operators(drawn.ctx, drawn.document);
     }
     return;
   }
   if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-    copy_operator_command(commands);
+    copy_operators(drawn.ctx, drawn.document);
   } else if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
-    paste_operator_command(commands);
+    paste_operators(drawn.ctx, drawn.document);
   }
 }
 
@@ -560,8 +560,8 @@ void handle_operator_shortcuts(const DrawnDocument &drawn) {
  * Called after the operators are drawn so IsAnyItemHovered() already
  * accounts for them: a click inside an operator is a click on something.
  */
-void handle_operator_deselect(OperatorEditState &edit) {
-  auto &selection = edit.selection;
+void handle_operator_deselect(app::OperatorSelection &selection,
+                              bool click_claimed) {
   if (selection.empty()) {
     return;
   }
@@ -577,7 +577,7 @@ void handle_operator_deselect(OperatorEditState &edit) {
   // An operator's own background is not "nothing": the click that selected
   // it looks exactly like a click on the window behind it, so the operators
   // say when one was theirs.
-  if (!edit.click_claimed &&
+  if (!click_claimed &&
       ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
       ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
       !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive()) {
@@ -685,6 +685,9 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
                             EditorFrame &frame) {
   const auto id = document.id();
   auto &ui = ctx.view.document_ui(id);
+  // Asked for while the window is not shown too, so that loading another patch
+  // and coming back to this one drops the selection.
+  auto &operators = app::operator_edit(ctx, document);
   auto &session = ctx.services.patch_session;
 
   const auto title = document_window_title(ctx, document);
@@ -801,7 +804,7 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
   }
 
   if (visible) {
-    const DrawnDocument drawn{ctx, document, ui};
+    const DrawnDocument drawn{ctx, document, ui, operators};
     // Keyed by document, so a window slot that showed another document
     // keeps nothing of it.
     ImGui::PushID(static_cast<int>(id));
@@ -813,7 +816,7 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
     // Only the active document is what the chip is playing.
     render_operator_section(drawn, is_active ? frame.voices : EnvelopeVoices{});
     render_patch_editor_tools(drawn);
-    handle_operator_deselect(ui.operator_edit);
+    handle_operator_deselect(operators.selection, ui.operator_click_claimed);
     handle_operator_shortcuts(drawn);
     scroll_reveal::step();
     ImGui::PopID();
@@ -1082,20 +1085,6 @@ bool patch_editor_has_focus() {
 void render_patch_editors(UiContext &ctx) {
   auto &session = ctx.services.patch_session;
   assign_window_slots(ctx);
-
-  // The selection belongs to the patch it was made in, so loading another
-  // one -- or undoing a load back to the previous one -- drops it. Patch Lab
-  // results keep it: they replace the contents of the same slot, and the
-  // user is still working on the operators they picked. The clipboard is
-  // deliberately untouched, so an operator can be carried across.
-  for (const auto &document : session.documents()) {
-    auto &edit = ctx.view.document_ui(document->id()).operator_edit;
-    if (edit.selection_patch_path != document->selection_path()) {
-      edit.selection_patch_path = document->selection_path();
-      edit.selection.clear();
-      edit.baseline.clear();
-    }
-  }
 
   EditorFrame frame;
   // Read once, so all four graphs draw the same instant -- and so the audio

@@ -1,5 +1,6 @@
 #include "app/document_actions.hpp"
 #include "app/frame.hpp"
+#include "app/operator_commands.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
@@ -74,27 +75,20 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   session.current_patch().instrument.operators[0].attack_rate = 1;
   session.mark_as_clean();
   const auto original = session.capture_snapshot();
-  ui::OperatorEditState state;
-  state.selection.select_only(0);
-  ym2612::OperatorClipboard clipboard;
-  ui::OperatorCommandContext command{
-      session.current_patch().instrument, state, clipboard,
-      [&context](const std::string &label) {
-        app::begin_change(context, label, "");
-      },
-      [&context] { app::commit_change(context); }};
-  ui::paste_operator_command(command);
+  auto &document = session.active_document();
+  app::operator_edit(context, document).selection.select_only(0);
+  ui::paste_operators(context, document);
   const auto pasted = session.capture_snapshot();
   CHECK(pasted != original);
   CHECK(manager.undo_label() == "Paste to OP1");
   text = "1 2 malformed";
-  ui::paste_operator_command(command);
+  ui::paste_operators(context, document);
   CHECK(session.capture_snapshot() == pasted);
   app::undo(context);
   CHECK(session.capture_snapshot() == original);
   CHECK(!session.is_modified());
   CHECK(!manager.can_undo());
-  ui::paste_operator_command(command);
+  ui::paste_operators(context, document);
   CHECK(manager.redo_label() == "Paste to OP1");
   app::redo(context);
   CHECK(session.capture_snapshot() == pasted);
@@ -143,12 +137,16 @@ TEST_CASE("each document has its own history") {
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
 
   // Editor state is kept per document too; the operator clipboard is not.
+  const auto selection =
+      [&](patches::DocumentId id) -> app::OperatorSelection & {
+    return app::operator_edit(context, *session.find_document(id)).selection;
+  };
   ui::ViewState view;
-  view.document_ui(first).operator_edit.selection.select_only(1);
-  view.document_ui(second).operator_edit.selection.select_only(3);
+  selection(first).select_only(1);
+  selection(second).select_only(3);
   view.document_ui(second).envelope_states[2].handle_active = true;
-  CHECK(view.document_ui(first).operator_edit.selection.primary == 1);
-  CHECK(view.document_ui(second).operator_edit.selection.primary == 3);
+  CHECK(selection(first).primary == 1);
+  CHECK(selection(second).primary == 3);
   CHECK(!view.document_ui(first).envelope_states[2].handle_active);
 
   // What a closed document kept goes with it.
@@ -159,6 +157,8 @@ TEST_CASE("each document has its own history") {
   });
   CHECK(services.histories.size() == 1);
   CHECK(services.histories.count(first) == 1);
+  CHECK(app.state.operator_edits.size() == 1);
+  CHECK(app.state.operator_edits.count(first) == 1);
   CHECK(view.documents.size() == 1);
   CHECK(view.documents.count(first) == 1);
 }

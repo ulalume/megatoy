@@ -9,9 +9,11 @@ namespace app {
 
 void begin_frame(AppContext &ctx) {
   auto &session = ctx.services.patch_session;
-  std::erase_if(ctx.services.histories, [&session](const auto &history) {
-    return session.find_document(history.first) == nullptr;
-  });
+  const auto is_closed = [&session](const auto &entry) {
+    return session.find_document(entry.first) == nullptr;
+  };
+  std::erase_if(ctx.services.histories, is_closed);
+  std::erase_if(ctx.state.operator_edits, is_closed);
   session.pin_modified_documents();
 
   const auto now = std::chrono::steady_clock::now();

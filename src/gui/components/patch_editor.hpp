@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/operator_selection.hpp"
 #include "gui/ui_context.hpp"
 #include "patches/patch_document.hpp"
 #include <string>
@@ -12,6 +13,7 @@ struct DrawnDocument {
   UiContext &ctx;
   patches::PatchDocument &document;
   DocumentUi &ui;
+  app::OperatorEdit &operators;
 };
 
 /// Records a drag on the last item as one undo step, opened as the item is
