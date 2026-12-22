@@ -1,50 +1,25 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
-#include "patches/patch_repository.hpp"
-#include "platform/std_file_system.hpp"
-#include "workspace/workspace.hpp"
+#include "support/library.hpp"
+#include "support/patches.hpp"
 
 #include <filesystem>
-#include <iostream>
-#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace {
 
-const patches::PatchEntry *
-find_entry(const std::vector<patches::PatchEntry> &entries,
-           const fs::path &full_path) {
-  for (const auto &entry : entries) {
-    if (entry.full_path == full_path) {
-      return &entry;
-    }
-    if (const auto *found = find_entry(entry.children, full_path)) {
-      return found;
-    }
-  }
-  return nullptr;
-}
+TEST_CASE("repository rename") {
+  Library library;
+  auto repository = library.open();
 
-void test_repository_rename(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto writable = root / "writable";
-  fs::create_directories(writable);
-
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(writable));
-  patches::PatchRepository repository(file_system, workspace);
-
-  ym2612::Patch patch;
+  auto patch = make_patch(4);
   patch.name = "embedded name must be replaced";
-  patch.instrument.algorithm = 4;
   const auto gin_roundtrip = repository.save_patch(patch, "roundtrip-stem",
                                                    /*overwrite=*/true, ".dmp");
   CHECK(gin_roundtrip.status == patches::SavePatchResult::Status::Success);
-  const auto *gin_entry = find_entry(repository.tree(), gin_roundtrip.path);
-  CHECK(gin_entry != nullptr);
   ym2612::Patch roundtrip;
-  CHECK(repository.load_patch(*gin_entry, roundtrip));
+  CHECK(repository.load_patch(entry_at(repository, gin_roundtrip.path),
+                              roundtrip));
   CHECK(roundtrip.name == "roundtrip-stem");
 
   const auto saved = repository.save_patch(patch, "old-name",
@@ -55,33 +30,25 @@ void test_repository_rename(const fs::path &root) {
                                                /*overwrite=*/true, ".ginpkg");
   CHECK(collision.status == patches::SavePatchResult::Status::Success);
 
-  const auto old_relative =
-      repository.to_relative_path(saved.path).generic_string();
-  patches::PatchMetadata exact_metadata;
-  exact_metadata.star_rating = 5;
-  CHECK(repository.update_patch_metadata(old_relative, exact_metadata));
-  patches::PatchMetadata child_metadata;
-  child_metadata.icon = "latest";
+  const auto old_relative = relative_of(repository, saved.path);
+  CHECK(repository.update_patch_metadata(old_relative, {.star_rating = 5}));
   CHECK(repository.update_patch_metadata(old_relative + "/latest",
-                                         child_metadata));
+                                         {.icon = "latest"}));
 
-  const auto *found = find_entry(repository.tree(), saved.path);
-  CHECK(found != nullptr);
-  const auto old_entry = *found;
+  const auto old_entry = entry_at(repository, saved.path);
   CHECK(repository.rename_patch(old_entry, "renamed"));
 
   const auto renamed_path =
       old_entry.full_path.parent_path() / "renamed.ginpkg";
   CHECK(!fs::exists(saved.path));
   CHECK(fs::exists(renamed_path));
-  CHECK(find_entry(repository.tree(), saved.path) == nullptr);
-  const auto *renamed_entry = find_entry(repository.tree(), renamed_path);
-  CHECK(renamed_entry != nullptr);
-  CHECK(renamed_entry->name == "renamed");
-  CHECK(!renamed_entry->children.empty());
+  CHECK(repository.find_by_full_path(saved.path) == nullptr);
+  const auto renamed_entry = entry_at(repository, renamed_path);
+  CHECK(renamed_entry.name == "renamed");
+  CHECK(!renamed_entry.children.empty());
 
   ym2612::Patch loaded;
-  CHECK(repository.load_patch(renamed_entry->children.front(), loaded));
+  CHECK(repository.load_patch(renamed_entry.children.front(), loaded));
   CHECK(loaded.instrument.algorithm == 4);
 
   CHECK(!fs::exists(patches::sidecar::path_for(saved.path)));
@@ -94,129 +61,78 @@ void test_repository_rename(const fs::path &root) {
       patches::sidecar::path_for(renamed_path, "latest"));
   CHECK(renamed_child.has_value());
   CHECK((*renamed_child)["icon"] == "latest");
-  CHECK(renamed_entry->children.front().metadata.has_value());
-  CHECK(renamed_entry->children.front().metadata->icon == "latest");
+  CHECK(renamed_entry.children.front().metadata.has_value());
+  CHECK(renamed_entry.children.front().metadata->icon == "latest");
 
-  const auto refreshed_entry = *renamed_entry;
-  CHECK(!repository.rename_patch(refreshed_entry, "collision"));
+  CHECK(!repository.rename_patch(renamed_entry, "collision"));
   CHECK(fs::exists(renamed_path));
   CHECK(fs::exists(collision.path));
 }
 
 // Renaming a folder is a different operation from renaming a file: the whole
 // directory moves, and everything under it, sidecars included, moves with it.
-void test_directory_rename(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto added = root / "folders";
-  fs::create_directories(added);
+TEST_CASE("directory rename") {
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "bass" / "deep.dmp", 6);
+  auto repository = library.open();
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(added));
-  patches::PatchRepository repository(file_system, workspace);
+  CHECK(repository.update_patch_metadata(
+      relative_of(repository, folder / "bass" / "deep.dmp"),
+      {.star_rating = 3}));
 
-  ym2612::Patch patch;
-  patch.instrument.algorithm = 6;
-  const auto saved = repository.save_patch(patch, "deep",
-                                           /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
-  // Taken from the repository rather than from the path handed to add(): the
-  // root it stores is resolved, and on macOS /var resolves to /private/var.
-  const auto writable = saved.path.parent_path();
+  const auto bass = entry_at(repository, folder / "bass");
+  CHECK(bass.is_directory);
+  CHECK(repository.can_rename_patch(bass));
+  CHECK(repository.rename_patch(bass, "low"));
 
-  fs::create_directories(writable / "bass");
-  fs::rename(saved.path, writable / "bass" / "deep.dmp");
-  repository.refresh();
+  CHECK(!fs::exists(folder / "bass"));
+  CHECK(fs::exists(folder / "low" / "deep.dmp"));
 
-  const auto nested =
-      repository.to_relative_path(writable / "bass" / "deep.dmp")
-          .generic_string();
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 3;
-  CHECK(repository.update_patch_metadata(nested, metadata));
-
-  const auto *folder = find_entry(repository.tree(), writable / "bass");
-  CHECK(folder != nullptr);
-  CHECK(folder->is_directory);
-
-  CHECK(repository.can_rename_patch(*folder));
-
-  const auto folder_entry = *folder;
-  CHECK(repository.rename_patch(folder_entry, "low"));
-
-  CHECK(!fs::exists(writable / "bass"));
-  CHECK(fs::exists(writable / "low" / "deep.dmp"));
-
-  const auto *moved =
-      find_entry(repository.tree(), writable / "low" / "deep.dmp");
-  CHECK(moved != nullptr);
+  const auto moved = entry_at(repository, folder / "low" / "deep.dmp");
   ym2612::Patch loaded;
-  CHECK(repository.load_patch(*moved, loaded));
+  CHECK(repository.load_patch(moved, loaded));
   CHECK(loaded.instrument.algorithm == 6);
 
-  CHECK(moved->metadata.has_value());
-  CHECK(moved->metadata->star_rating == 3);
-  CHECK(fs::exists(writable / "low" / ".ym2612" / "deep.dmp.json"));
+  CHECK(moved.metadata.has_value());
+  CHECK(moved.metadata->star_rating == 3);
+  CHECK(fs::exists(folder / "low" / ".ym2612" / "deep.dmp.json"));
 
   // A folder's name is its whole name: the dot is not an extension to keep.
-  fs::create_directories(writable / "kit.old");
-  fs::copy_file(writable / "low" / "deep.dmp", writable / "kit.old" / "a.dmp");
+  add_patch(folder / "kit.old" / "a.dmp");
   repository.refresh();
-  const auto *dotted = find_entry(repository.tree(), writable / "kit.old");
-  CHECK(dotted != nullptr);
-  const auto dotted_entry = *dotted;
-  CHECK(repository.rename_patch(dotted_entry, "kit"));
-  CHECK(fs::exists(writable / "kit" / "a.dmp"));
-  CHECK(!fs::exists(writable / "kit.old"));
+  CHECK(
+      repository.rename_patch(entry_at(repository, folder / "kit.old"), "kit"));
+  CHECK(fs::exists(folder / "kit" / "a.dmp"));
+  CHECK(!fs::exists(folder / "kit.old"));
 
   // Renaming onto a folder that is already there is refused.
-  fs::create_directories(writable / "taken");
-  fs::copy_file(writable / "low" / "deep.dmp", writable / "taken" / "b.dmp");
+  add_patch(folder / "taken" / "b.dmp");
   repository.refresh();
-  const auto *collide = find_entry(repository.tree(), writable / "low");
-  CHECK(collide != nullptr);
-  const auto collide_entry = *collide;
-  CHECK(!repository.rename_patch(collide_entry, "taken"));
-  CHECK(fs::exists(writable / "low" / "deep.dmp"));
-  CHECK(fs::exists(writable / "taken" / "b.dmp"));
+  CHECK(
+      !repository.rename_patch(entry_at(repository, folder / "low"), "taken"));
+  CHECK(fs::exists(folder / "low" / "deep.dmp"));
+  CHECK(fs::exists(folder / "taken" / "b.dmp"));
 }
 
 // The workspace root is a folder too, and the one whose rename the workspace
 // list has to be told about.
-void test_workspace_root_rename(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto added = root / "library";
-  fs::create_directories(added);
+TEST_CASE("workspace root rename") {
+  Library library;
+  const auto &folder = library.folder;
+  add_patch(folder / "lead.dmp");
+  auto repository = library.open();
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(added));
-  patches::PatchRepository repository(file_system, workspace);
+  CHECK(repository.update_patch_metadata(
+      relative_of(repository, folder / "lead.dmp"), {.star_rating = 4}));
 
-  ym2612::Patch patch;
-  patch.instrument.algorithm = 2;
-  const auto saved = repository.save_patch(patch, "lead",
-                                           /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
-  const auto original = saved.path.parent_path();
+  const auto entry = entry_at(repository, folder);
+  CHECK(repository.can_rename_patch(entry));
+  CHECK(!repository.can_delete_patch(entry));
 
-  const auto relative =
-      repository.to_relative_path(saved.path).generic_string();
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 4;
-  CHECK(repository.update_patch_metadata(relative, metadata));
-
-  const auto *root_entry = find_entry(repository.tree(), original);
-  CHECK(root_entry != nullptr);
-  CHECK(repository.can_rename_patch(*root_entry));
-  CHECK(!repository.can_delete_patch(*root_entry));
-
-  const auto *stored = workspace.find(original);
-  CHECK(stored != nullptr);
-  const auto stored_path = stored->path;
-
-  const auto entry = *root_entry;
   CHECK(repository.rename_patch(entry, "sounds"));
-  const auto renamed = original.parent_path() / "sounds";
-  CHECK(!fs::exists(original));
+  const auto renamed = library.root / "sounds";
+  CHECK(!fs::exists(folder));
   CHECK(fs::exists(renamed / "lead.dmp"));
 
   // The sidecars travel inside the folder.
@@ -226,69 +142,16 @@ void test_workspace_root_rename(const fs::path &root) {
   CHECK((*kept)["star_rating"] == 4);
 
   // Until the workspace is told, it still points at the old path.
-  CHECK(workspace.contains(stored_path));
-  CHECK(workspace.rename(stored_path, renamed));
-  CHECK(!workspace.contains(stored_path));
+  auto &workspace = library.workspace;
+  CHECK(workspace.contains(folder));
+  CHECK(workspace.rename(folder, renamed));
+  CHECK(!workspace.contains(folder));
   CHECK(workspace.contains(renamed));
   CHECK(workspace.folders().size() == 1);
 
   CHECK(repository.sync_workspace());
-  CHECK(find_entry(repository.tree(), renamed / "lead.dmp") != nullptr);
-}
-
-void test_workspace_rename_keeps_position_and_refuses_collisions(
-    const fs::path &root) {
-  const auto first = root / "one";
-  const auto second = root / "two";
-  const auto third = root / "three";
-  fs::create_directories(first);
-  fs::create_directories(second);
-  fs::create_directories(third);
-
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(first));
-  CHECK(workspace.add(second));
-  CHECK(workspace.add(third));
-  const auto revision = workspace.revision();
-
-  const auto *stored = workspace.find(second);
-  CHECK(stored != nullptr);
-  const auto stored_path = stored->path;
-
-  // Onto a path another folder already occupies: refused, nothing moves.
-  CHECK(!workspace.rename(stored_path, third));
-  CHECK(workspace.revision() == revision);
-
-  const auto renamed = root / "second";
-  fs::rename(second, renamed);
-  CHECK(workspace.rename(stored_path, renamed));
-  CHECK(workspace.revision() != revision);
-
-  const auto &folders = workspace.folders();
-  CHECK(folders.size() == 3);
-  CHECK(folders[1].name == "second");
-  CHECK(workspace.contains(renamed));
-  CHECK(workspace.contains(first));
-  CHECK(workspace.contains(third));
-
-  // A path nobody registered is not renamed into the list.
-  CHECK(!workspace.rename(root / "never-added", root / "nope"));
+  CHECK(repository.find_by_full_path(renamed / "lead.dmp") != nullptr);
 }
 
 } // namespace
 
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_patch_repository_rename_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-
-  test_repository_rename(root);
-  test_directory_rename(root);
-  test_workspace_root_rename(root);
-  test_workspace_rename_keeps_position_and_refuses_collisions(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository rename tests passed\n";
-  return 0;
-}

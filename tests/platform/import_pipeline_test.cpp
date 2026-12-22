@@ -6,34 +6,20 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/files.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
+#include "support/vgm.hpp"
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
 #include <miniz.h>
 #include <string>
 #include <vector>
 
 namespace {
 
-void write_bytes(const std::filesystem::path &path,
-                 const std::vector<std::uint8_t> &bytes) {
-  std::filesystem::create_directories(path.parent_path());
-  std::ofstream output(path, std::ios::binary);
-  CHECK(static_cast<bool>(output));
-  output.write(reinterpret_cast<const char *>(bytes.data()),
-               static_cast<std::streamsize>(bytes.size()));
-  CHECK(static_cast<bool>(output));
-}
-
-void write_text(const std::filesystem::path &path, const std::string &text) {
-  std::filesystem::create_directories(path.parent_path());
-  std::ofstream output(path);
-  CHECK(static_cast<bool>(output));
-  output << text;
-  CHECK(static_cast<bool>(output));
-}
+namespace fs = std::filesystem;
+namespace pipeline = platform::import_pipeline;
 
 ym2612::Patch sample_patch() {
   ym2612::Patch patch;
@@ -120,209 +106,137 @@ std::vector<std::uint8_t> make_fur(const ym2612::Patch &patch) {
   return bytes;
 }
 
-std::vector<std::uint8_t> make_vgm() {
-  std::vector<std::uint8_t> commands;
-  for (int slot = 0; slot < 4; ++slot) {
-    const auto base = static_cast<std::uint8_t>(slot * 4);
-    const std::uint8_t writes[][2] = {
-        {static_cast<std::uint8_t>(0x30 + base), 0x01},
-        {static_cast<std::uint8_t>(0x40 + base), 0x10},
-        {static_cast<std::uint8_t>(0x50 + base), 0x1f},
-        {static_cast<std::uint8_t>(0x60 + base), 0x08},
-        {static_cast<std::uint8_t>(0x70 + base), 0x04},
-        {static_cast<std::uint8_t>(0x80 + base), 0x45},
-        {static_cast<std::uint8_t>(0x90 + base), 0x00},
-    };
-    for (const auto &write : writes) {
-      commands.insert(commands.end(), {0x52, write[0], write[1]});
-    }
-  }
-  commands.insert(commands.end(), {0x52, 0xb0, 0x2b, 0x52, 0x28, 0xf0, 0x66});
-  std::vector<std::uint8_t> bytes(0x40, 0);
-  bytes[0] = 'V';
-  bytes[1] = 'g';
-  bytes[2] = 'm';
-  bytes[3] = ' ';
-  put_u32(bytes, 0x08, 0x150);
-  put_u32(bytes, 0x2c, 7670453);
-  put_u32(bytes, 0x34, 0x0c);
-  bytes.insert(bytes.end(), commands.begin(), commands.end());
-  put_u32(bytes, 0x04, static_cast<std::uint32_t>(bytes.size() - 4));
-  return bytes;
+std::vector<std::uint8_t> bytes_of(const std::string &text) {
+  return {text.begin(), text.end()};
 }
 
-std::vector<std::uint8_t> gzip_wrap(const std::vector<std::uint8_t> &plain) {
-  std::size_t deflated_size = 0;
-  void *deflated = tdefl_compress_mem_to_heap(plain.data(), plain.size(),
-                                              &deflated_size, 128);
-  CHECK(deflated != nullptr);
-  std::vector<std::uint8_t> bytes = {0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff};
-  const auto *deflated_bytes = static_cast<const std::uint8_t *>(deflated);
-  bytes.insert(bytes.end(), deflated_bytes, deflated_bytes + deflated_size);
-  mz_free(deflated);
-  append_u32(bytes, static_cast<std::uint32_t>(
-                        mz_crc32(MZ_CRC32_INIT, plain.data(), plain.size())));
-  append_u32(bytes, static_cast<std::uint32_t>(plain.size()));
-  return bytes;
+/// Expects the pipeline to take a file of these bytes.
+void check_accepted(const std::string &name,
+                    const std::vector<std::uint8_t> &bytes) {
+  const TempDir root;
+  write_bytes(root / name, bytes);
+  const auto validation = pipeline::validate_file(root / name);
+  DOCTEST_CAPTURE(name);
+  DOCTEST_CAPTURE(validation.reason);
+  CHECK(validation.valid);
 }
 
-} // namespace
+/// A folder to stage files in, and the one they are to end up in.
+struct Staging {
+  TempDir root;
+  fs::path stage = root / ".import-tmp";
+  fs::path destination = root / "Imported";
+  std::string error;
 
-int main() {
-  namespace fs = std::filesystem;
-  namespace pipeline = platform::import_pipeline;
+  pipeline::ImportStager stager() const { return {stage, destination}; }
+};
 
-  const auto root = fs::temp_directory_path() / "megatoy_import_pipeline_test";
-  std::error_code ec;
-  fs::remove_all(root, ec);
-  fs::create_directories(root, ec);
-  CHECK(!ec);
-
+TEST_CASE("an import is summed up in words") {
   CHECK(pipeline::import_summary("songs", 3, 0) ==
         "Imported 3 files into songs.");
   CHECK(pipeline::import_summary("songs", 3, 4) ==
         "Imported 3 files into songs (4 files skipped.)");
   CHECK(pipeline::import_summary("songs", 1, 1) ==
         "Imported 1 file into songs (1 file skipped.)");
+}
 
-  // The web filter and repository browser must never drift apart.
-  const auto repository_extensions =
-      patches::PatchRepository::supported_extensions();
-  CHECK(repository_extensions == pipeline::supported_extensions());
-  for (const auto &extension : repository_extensions) {
+TEST_CASE("many files or large ones ask for confirmation") {
+  CHECK(!pipeline::needs_confirmation(20, 2 * 1024 * 1024));
+  CHECK(pipeline::needs_confirmation(21, 1));
+  CHECK(pipeline::needs_confirmation(1, 2 * 1024 * 1024 + 1));
+}
+
+// The web filter and repository browser must never drift apart.
+TEST_CASE("the extensions are those of the repository") {
+  const auto extensions = patches::PatchRepository::supported_extensions();
+  CHECK(extensions == pipeline::supported_extensions());
+  for (const auto &extension : extensions) {
     CHECK(pipeline::supports_extension(extension));
     std::string uppercase = extension;
     std::transform(
         uppercase.begin(), uppercase.end(), uppercase.begin(),
         [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     CHECK(pipeline::supports_extension(uppercase));
+  }
+  CHECK(!pipeline::supports_extension(".txt"));
+}
 
-    // Every dispatch branch rejects a missing/corrupted header with a useful
-    // reason, including bank/container extensions that have no serializer.
+// Every dispatch branch rejects a missing/corrupted header with a useful
+// reason, including bank/container extensions that have no serializer.
+TEST_CASE("a corrupt file is rejected with a reason") {
+  const TempDir root;
+  for (const auto &extension : pipeline::supported_extensions()) {
     const auto corrupt = root / ("corrupt" + extension);
     write_bytes(corrupt, {0xff, 0x00, 0xff});
     const auto rejected = pipeline::validate_file(corrupt);
     CHECK(!rejected.valid);
     CHECK(!rejected.reason.empty());
   }
-  CHECK(!pipeline::supports_extension(".txt"));
-  CHECK(!pipeline::needs_confirmation(20, 2 * 1024 * 1024));
-  CHECK(pipeline::needs_confirmation(21, 1));
-  CHECK(pipeline::needs_confirmation(1, 2 * 1024 * 1024 + 1));
+}
 
-  // Every readable+writable library format supplies its own real sample.
+TEST_CASE("a file of every writable format is accepted") {
   const auto patch = sample_patch();
   for (const auto &info : formats::adapter::known_formats()) {
     if (!info.can_read || !info.can_write ||
         info.format == ym2612_format::Format::Ginpkg) {
       continue;
     }
-    const auto path =
-        root / ("valid" + formats::adapter::extension_for(info.format));
+    const auto name = "valid" + formats::adapter::extension_for(info.format);
     if (info.is_text) {
-      auto text = formats::adapter::serialize_text(info.format, patch);
+      const auto text = formats::adapter::serialize_text(info.format, patch);
       CHECK(text.has_value());
-      write_text(path, *text);
+      check_accepted(name, bytes_of(*text));
     } else {
-      auto bytes = formats::adapter::serialize(info.format, patch);
+      const auto bytes = formats::adapter::serialize(info.format, patch);
       CHECK(bytes.has_value());
-      write_bytes(path, *bytes);
-    }
-    const auto accepted = pipeline::validate_file(path);
-    if (!accepted.valid) {
-      std::cerr << path << ": " << accepted.reason << '\n';
-      CHECK(false);
+      check_accepted(name, *bytes);
     }
   }
+}
 
-  // Read-only bank formats get synthesized genuine containers too.
-  const std::vector<std::pair<std::string, std::vector<std::uint8_t>>>
-      read_only_samples = {
-          {"valid.dmf", make_dmf()},
-          {"valid.fur", make_fur(patch)},
-          {"valid.opm",
-           std::vector<std::uint8_t>{
-               '/', '/',  'M', 'i', 'O', 'P',  'M', 'd',  'r', 'v',  '\n', '@',
-               ':', '0',  ' ', 'T', 'e', 's',  't', '\n', 'C', 'H',  ':',  ' ',
-               '1', '9',  '2', ' ', '0', ' ',  '0', ' ',  '3', ' ',  '5',  ' ',
-               '1', '2',  '0', ' ', '0', '\n', 'M', '1',  ':', ' ',  '3',  '1',
-               ' ', '0',  ' ', '0', ' ', '5',  ' ', '2',  ' ', '0',  ' ',  '0',
-               ' ', '1',  '5', ' ', '3', ' ',  '0', ' ',  '0', '\n', 'C',  '1',
-               ':', ' ',  '3', '1', ' ', '0',  ' ', '0',  ' ', '5',  ' ',  '2',
-               ' ', '0',  ' ', '0', ' ', '1',  '5', ' ',  '3', ' ',  '0',  ' ',
-               '0', '\n', 'M', '2', ':', ' ',  '3', '1',  ' ', '0',  ' ',  '0',
-               ' ', '5',  ' ', '2', ' ', '0',  ' ', '0',  ' ', '1',  '5',  ' ',
-               '3', ' ',  '0', ' ', '0', '\n', 'C', '2',  ':', ' ',  '3',  '1',
-               ' ', '0',  ' ', '0', ' ', '5',  ' ', '2',  ' ', '0',  ' ',  '0',
-               ' ', '1',  '5', ' ', '3', ' ',  '0', ' ',  '0', '\n'}},
-          {"valid.rym2612",
-           std::vector<std::uint8_t>{
-               '<', 'P', 'A', 'R', 'A', 'M', ' ', 'i', 'd', '=', '"',
-               'A', 'l', 'g', 'o', 'r', 'i', 't', 'h', 'm', '"', ' ',
-               'v', 'a', 'l', 'u', 'e', '=', '"', '1', '"', '/', '>'}},
-      };
-  for (const auto &[name, bytes] : read_only_samples) {
-    const auto path = root / name;
-    write_bytes(path, bytes);
-    const auto accepted = pipeline::validate_file(path);
-    if (!accepted.valid) {
-      std::cerr << name << ": " << accepted.reason << '\n';
-      CHECK(false);
-    }
-  }
-  const auto vgm = make_vgm();
-  write_bytes(root / "valid.vgm", vgm);
-  write_bytes(root / "valid.vgz", gzip_wrap(vgm));
-  CHECK(pipeline::validate_file(root / "valid.vgm").valid);
-  CHECK(pipeline::validate_file(root / "valid.vgz").valid);
+TEST_CASE("a file of every read only format is accepted") {
+  check_accepted("valid.dmf", make_dmf());
+  check_accepted("valid.fur", make_fur(sample_patch()));
+  check_accepted("valid.opm", bytes_of("//MiOPMdrv\n"
+                                       "@:0 Test\n"
+                                       "CH: 192 0 0 3 5 120 0\n"
+                                       "M1: 31 0 0 5 2 0 0 15 3 0 0\n"
+                                       "C1: 31 0 0 5 2 0 0 15 3 0 0\n"
+                                       "M2: 31 0 0 5 2 0 0 15 3 0 0\n"
+                                       "C2: 31 0 0 5 2 0 0 15 3 0 0\n"));
+  check_accepted("valid.rym2612",
+                 bytes_of("<PARAM id=\"Algorithm\" value=\"1\"/>"));
+  check_accepted("valid.vgm", make_vgm({3}));
+  check_accepted("valid.vgz", gzip_wrap(make_vgm({3})));
+}
 
-  const auto package = formats::ginpkg::save_patch(root, patch, "valid_pkg");
+// Lightweight MML validation checks text shape only; it does not compile.
+TEST_CASE("mml need not compile to be accepted") {
+  check_accepted("loose.mml",
+                 bytes_of("@ broken-but-textual instrument definition\n"));
+}
+
+// The first repository scan consumes the validation parse instead of opening
+// a bank container a second time.
+TEST_CASE("a validated package is not parsed again by the first scan") {
+  const TempDir root;
+  const auto package =
+      formats::ginpkg::save_patch(root, sample_patch(), "valid_pkg");
   CHECK(package.has_value());
-  const auto package_validation = pipeline::validate_file(*package);
-  CHECK(package_validation.valid);
-  CHECK(package_validation.warmed_container != nullptr);
+  const auto validation = pipeline::validate_file(*package);
+  CHECK(validation.valid);
+  CHECK(validation.warmed_container != nullptr);
 
-  // The first repository scan consumes the validation parse instead of
-  // opening a bank container a second time.
-  const auto warm_root = root / "warm-cache";
-  const auto warm_package =
-      formats::ginpkg::save_patch(warm_root, patch, "warm_pkg");
-  CHECK(warm_package.has_value());
-  const auto warm_validation = pipeline::validate_file(*warm_package);
-  CHECK(warm_validation.valid);
-  CHECK(warm_validation.warmed_container != nullptr);
-  pipeline::store_warmed_container(*warm_package,
-                                   warm_validation.warmed_container);
+  pipeline::store_warmed_container(*package, validation.warmed_container);
   platform::StdFileSystem file_system;
-  patches::FilesystemPatchStorage storage(file_system, warm_root, "warm", true);
+  patches::FilesystemPatchStorage storage(file_system, root, "warm", true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
   CHECK(storage.container_parse_count_for_testing() == 0);
   CHECK(!tree.empty());
+}
 
-  // Lightweight MML validation checks text shape only; it does not compile.
-  const auto loose_mml = root / "loose.mml";
-  write_text(loose_mml, "@ broken-but-textual instrument definition\n");
-  CHECK(pipeline::validate_file(loose_mml).valid);
-
-  // Commit retains only validated relative paths and atomically renames the
-  // stage. Abort removes staging while leaving an existing workspace alone.
-  const auto stage = root / ".import-tmp-commit";
-  const auto destination = root / "Imported";
-  write_text(stage / "nested" / "valid.mml", "@ valid\n");
-  write_text(stage / "nested" / "rejected.txt", "unrelated\n");
-  {
-    pipeline::ImportStager stager(stage, destination);
-    std::string error;
-    CHECK(stager.commit({"nested/valid.mml"}, {}, error));
-    CHECK(error.empty());
-    CHECK(stager.committed());
-  }
-  CHECK(!fs::exists(stage));
-  CHECK(fs::exists(destination / "nested" / "valid.mml"));
-  CHECK(!fs::exists(destination / "nested" / "rejected.txt"));
-
-  // The instruments' metadata comes along unvalidated; nothing else does.
+TEST_CASE("only metadata and patches with a plain path are importable") {
   CHECK(pipeline::is_patch_metadata(".ym2612/lead.dmp.json"));
   CHECK(pipeline::is_patch_metadata("bass/.ym2612/patches.json"));
   CHECK(pipeline::is_patch_metadata(".megatoy/patches.json"));
@@ -336,53 +250,60 @@ int main() {
         fs::path("a") / "b" / "c.dmp");
   CHECK(pipeline::safe_relative_path("a/../b").empty());
   CHECK(pipeline::safe_relative_path("/./").empty());
-  const auto metadata_stage = root / ".import-tmp-metadata";
-  const auto metadata_destination = root / "With Metadata";
-  write_text(metadata_stage / "lead.mml", "@ lead\n");
-  write_text(metadata_stage / ".ym2612" / "lead.mml.json", "{}\n");
-  write_text(metadata_stage / "notes.json", "{}\n");
-  {
-    pipeline::ImportStager stager(metadata_stage, metadata_destination);
-    std::string error;
-    CHECK(stager.commit({"lead.mml"}, {".ym2612/lead.mml.json"}, error));
-  }
-  CHECK(fs::exists(metadata_destination / ".ym2612" / "lead.mml.json"));
-  CHECK(!fs::exists(metadata_destination / "notes.json"));
-  {
-    // Metadata alone is no instrument to import.
-    const auto empty_stage = root / ".import-tmp-metadata-only";
-    write_text(empty_stage / ".ym2612" / "lead.mml.json", "{}\n");
-    pipeline::ImportStager stager(empty_stage, root / "Metadata Only");
-    std::string error;
-    CHECK(!stager.commit({}, {".ym2612/lead.mml.json"}, error));
-  }
-
-  const auto abort_stage = root / ".import-tmp-abort";
-  const auto untouched = root / "Existing Workspace";
-  write_text(abort_stage / "pending.mml", "@ pending\n");
-  write_text(untouched / "keep.txt", "keep\n");
-  {
-    pipeline::ImportStager stager(abort_stage, root / "Never Created");
-    stager.abort();
-  }
-  CHECK(!fs::exists(abort_stage));
-  CHECK(fs::exists(untouched / "keep.txt"));
-  CHECK(!fs::exists(root / "Never Created"));
-
-  // A post-commit sync failure can roll the rename back and remove it.
-  const auto rollback_stage = root / ".import-tmp-rollback";
-  const auto rollback_destination = root / "Rolled Back";
-  write_text(rollback_stage / "valid.mml", "@ valid\n");
-  {
-    pipeline::ImportStager stager(rollback_stage, rollback_destination);
-    std::string error;
-    CHECK(stager.commit({"valid.mml"}, {}, error));
-    CHECK(stager.rollback_commit(error));
-  }
-  CHECK(!fs::exists(rollback_stage));
-  CHECK(!fs::exists(rollback_destination));
-
-  fs::remove_all(root, ec);
-  std::cout << "import_pipeline_test passed\n";
-  return 0;
 }
+
+TEST_CASE("a commit moves the validated files alone") {
+  Staging import;
+  write_text(import.stage / "nested" / "valid.mml", "@ valid\n");
+  write_text(import.stage / "nested" / "rejected.txt", "unrelated\n");
+  {
+    auto stager = import.stager();
+    CHECK(stager.commit({"nested/valid.mml"}, {}, import.error));
+    CHECK(import.error.empty());
+    CHECK(stager.committed());
+  }
+  CHECK(!fs::exists(import.stage));
+  CHECK(fs::exists(import.destination / "nested" / "valid.mml"));
+  CHECK(!fs::exists(import.destination / "nested" / "rejected.txt"));
+}
+
+TEST_CASE("a commit takes the metadata of its files along") {
+  Staging import;
+  write_text(import.stage / "lead.mml", "@ lead\n");
+  write_text(import.stage / ".ym2612" / "lead.mml.json", "{}\n");
+  write_text(import.stage / "notes.json", "{}\n");
+  CHECK(import.stager().commit({"lead.mml"}, {".ym2612/lead.mml.json"},
+                               import.error));
+  CHECK(fs::exists(import.destination / ".ym2612" / "lead.mml.json"));
+  CHECK(!fs::exists(import.destination / "notes.json"));
+}
+
+TEST_CASE("metadata alone is not imported") {
+  Staging import;
+  write_text(import.stage / ".ym2612" / "lead.mml.json", "{}\n");
+  CHECK(!import.stager().commit({}, {".ym2612/lead.mml.json"}, import.error));
+}
+
+TEST_CASE("an aborted import leaves only what was there") {
+  Staging import;
+  const auto untouched = import.root / "Existing Workspace";
+  write_text(import.stage / "pending.mml", "@ pending\n");
+  write_text(untouched / "keep.txt", "keep\n");
+  import.stager().abort();
+  CHECK(!fs::exists(import.stage));
+  CHECK(fs::exists(untouched / "keep.txt"));
+  CHECK(!fs::exists(import.destination));
+}
+
+// For a sync that fails after the commit.
+TEST_CASE("a commit can be rolled back") {
+  Staging import;
+  write_text(import.stage / "valid.mml", "@ valid\n");
+  auto stager = import.stager();
+  CHECK(stager.commit({"valid.mml"}, {}, import.error));
+  CHECK(stager.rollback_commit(import.error));
+  CHECK(!fs::exists(import.stage));
+  CHECK(!fs::exists(import.destination));
+}
+
+} // namespace

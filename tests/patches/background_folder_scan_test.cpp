@@ -6,10 +6,10 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include <cstdint>
 #include <filesystem>
-#include <iostream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -58,7 +58,8 @@ Library make_library(const fs::path &root, const std::string &name) {
   return library;
 }
 
-void test_warm_fills_cache(const fs::path &root) {
+TEST_CASE("warm fills cache") {
+  const TempDir root;
   const auto library = make_library(root, "warm-library");
   const auto label = library.label();
 
@@ -92,7 +93,8 @@ void test_warm_fills_cache(const fs::path &root) {
              .has_value());
 }
 
-void test_warm_then_scan_is_parse_free(const fs::path &root) {
+TEST_CASE("warm then scan is parse free") {
+  const TempDir root;
   const auto library = make_library(root, "reuse-library");
   const auto label = library.label();
 
@@ -115,7 +117,8 @@ void test_warm_then_scan_is_parse_free(const fs::path &root) {
   CHECK(tree[0].children.size() == library.file_count);
 }
 
-void test_cancel_stops_the_walk(const fs::path &root) {
+TEST_CASE("cancel stops the walk") {
+  const TempDir root;
   const auto library = make_library(root, "cancel-library");
 
   patches::PersistentParseCache cache;
@@ -132,21 +135,3 @@ void test_cancel_stops_the_walk(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_background_folder_scan_test";
-  std::error_code error;
-  fs::remove_all(root, error);
-  error.clear();
-  fs::create_directories(root, error);
-  CHECK(!error);
-
-  test_warm_fills_cache(root);
-  test_warm_then_scan_is_parse_free(root);
-  test_cancel_stops_the_walk(root);
-
-  fs::remove_all(root, error);
-  CHECK(!error);
-  std::cout << "background_folder_scan_test passed\n";
-  return 0;
-}

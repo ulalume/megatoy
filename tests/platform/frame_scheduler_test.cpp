@@ -1,15 +1,14 @@
 #include "platform/frame_scheduler.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <chrono>
-#include <iostream>
 
 namespace {
 
 using namespace std::chrono_literals;
 using Scheduler = platform::FrameScheduler;
 
-void test_recent_interaction_and_live_visualization_use_vsync() {
+TEST_CASE("recent interaction and live visualization use vsync") {
   const Scheduler::TimePoint start{};
   Scheduler scheduler(start);
 
@@ -22,7 +21,7 @@ void test_recent_interaction_and_live_visualization_use_vsync() {
   CHECK(scheduler.wait_before_frame(start + 1499ms, false, false) == 0ms);
 }
 
-void test_idle_frames_are_limited_without_adding_vsync_delay() {
+TEST_CASE("idle frames are limited without adding vsync delay") {
   const Scheduler::TimePoint start{};
   Scheduler scheduler(start);
   scheduler.note_frame_started(start + 500ms);
@@ -32,7 +31,7 @@ void test_idle_frames_are_limited_without_adding_vsync_delay() {
   CHECK(scheduler.wait_before_frame(start + 567ms, false, false) == 0ms);
 }
 
-void test_minimized_window_uses_slowest_rate() {
+TEST_CASE("minimized window uses slowest rate") {
   const Scheduler::TimePoint start{};
   Scheduler scheduler(start);
   scheduler.note_frame_started(start);
@@ -44,10 +43,3 @@ void test_minimized_window_uses_slowest_rate() {
 
 } // namespace
 
-int main() {
-  test_recent_interaction_and_live_visualization_use_vsync();
-  test_idle_frames_are_limited_without_adding_vsync_delay();
-  test_minimized_window_uses_slowest_rate();
-  std::cout << "All frame scheduler tests passed\n";
-  return 0;
-}

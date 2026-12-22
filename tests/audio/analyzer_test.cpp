@@ -6,10 +6,9 @@
 #include "audio/scope_trigger.hpp"
 #include "audio/spectrum_analyzer.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <vector>
 
 // The sample storage has to live on the heap. AudioEngine holds a ScopeBuffer
@@ -49,7 +48,7 @@ std::size_t peak_bin(const audio::SpectrumAnalyzer &spectrum) {
 // A full-scale sine must read 0 dBFS, and half amplitude must read -6 dB.
 // Without a correct window normalization these numbers drift arbitrarily,
 // which is what makes a spectrum display meaningless.
-void test_spectrum_levels_are_dbfs() {
+TEST_CASE("spectrum levels are dbfs") {
   constexpr std::size_t kFftSize = 2048;
   audio::SpectrumAnalyzer spectrum(kFftSize);
 
@@ -74,7 +73,7 @@ void test_spectrum_levels_are_dbfs() {
 
 // An arbitrary frequency still has to land in the right place and stay within
 // Hann's known scalloping loss of the true level.
-void test_spectrum_handles_off_bin_frequencies() {
+TEST_CASE("spectrum handles off bin frequencies") {
   audio::SpectrumAnalyzer spectrum(2048);
   const float hz = 1000.0f;
   const auto tone = make_sine(hz, 1.0f, 4096);
@@ -89,7 +88,7 @@ void test_spectrum_handles_off_bin_frequencies() {
   CHECK(db > -1.5f);
 }
 
-void test_silence_reads_floor() {
+TEST_CASE("silence reads floor") {
   audio::SpectrumAnalyzer spectrum(2048);
   const std::vector<float> silence(4096, 0.0f);
   spectrum.analyze(silence.data(), silence.size(), 0.0f);
@@ -101,7 +100,7 @@ void test_silence_reads_floor() {
 // The YM2612's DAC emits a constant offset even when idle. If it were not
 // removed it would swamp the low bins and make the display look busy during
 // silence.
-void test_dc_offset_is_removed() {
+TEST_CASE("dc offset is removed") {
   audio::SpectrumAnalyzer spectrum(2048);
   const std::vector<float> dc(4096, 0.25f);
   spectrum.analyze(dc.data(), dc.size(), 0.0f);
@@ -112,7 +111,7 @@ void test_dc_offset_is_removed() {
 
 // The whole point of triggering: the same waveform captured at different
 // offsets must produce the same picture.
-void test_trigger_stabilizes_waveform() {
+TEST_CASE("trigger stabilizes waveform") {
   constexpr std::size_t kWindow = 512;
   const float hz = 440.0f;
 
@@ -138,7 +137,7 @@ void test_trigger_stabilizes_waveform() {
   CHECK(error < 0.1);
 }
 
-void test_trigger_handles_short_and_silent_input() {
+TEST_CASE("trigger handles short and silent input") {
   const std::vector<float> silence(2048, 0.0f);
   CHECK(audio::find_trigger(silence.data(), silence.size(), 512) ==
         silence.size() - 512);
@@ -148,7 +147,7 @@ void test_trigger_handles_short_and_silent_input() {
   CHECK(audio::find_trigger(nullptr, 0, 512) == 0);
 }
 
-void test_scope_buffer_keeps_newest_frames() {
+TEST_CASE("scope buffer keeps newest frames") {
   audio::ScopeBuffer buffer;
   const std::size_t frames = audio::ScopeBuffer::kCapacity + 777;
 
@@ -177,7 +176,7 @@ void test_scope_buffer_keeps_newest_frames() {
   CHECK(left.size() == audio::ScopeBuffer::kCapacity);
 }
 
-void test_scope_buffer_reports_clipping() {
+TEST_CASE("scope buffer reports clipping") {
   audio::ScopeBuffer buffer;
   const std::vector<float> quiet(512 * 2, 0.5f);
   buffer.write(quiet.data(), 512);
@@ -194,7 +193,7 @@ void test_scope_buffer_reports_clipping() {
   CHECK(!buffer.clipped_within(1024));
 }
 
-void test_scope_buffer_reports_visible_signal() {
+TEST_CASE("scope buffer reports visible signal") {
   audio::ScopeBuffer buffer;
   const std::vector<float> silence(128 * 2, 0.0f);
   buffer.write(silence.data(), 128);
@@ -219,17 +218,3 @@ void test_scope_buffer_reports_visible_signal() {
 
 } // namespace
 
-int main() {
-  test_spectrum_levels_are_dbfs();
-  test_spectrum_handles_off_bin_frequencies();
-  test_silence_reads_floor();
-  test_dc_offset_is_removed();
-  test_trigger_stabilizes_waveform();
-  test_trigger_handles_short_and_silent_input();
-  test_scope_buffer_keeps_newest_frames();
-  test_scope_buffer_reports_clipping();
-  test_scope_buffer_reports_visible_signal();
-
-  std::cout << "All analyzer tests passed\n";
-  return 0;
-}

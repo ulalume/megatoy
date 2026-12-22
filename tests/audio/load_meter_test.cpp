@@ -1,10 +1,9 @@
 #include "audio/load_meter.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 
 namespace {
 
@@ -12,7 +11,7 @@ bool near(float value, float expected) {
   return std::fabs(value - expected) < 1e-5f;
 }
 
-void test_load_ratio() {
+TEST_CASE("load ratio") {
   // 512 frames at 48 kHz play for 10.666... ms.
   constexpr std::int64_t block_ns = 10'666'666;
   CHECK(near(audio::load_ratio(block_ns, 512, 48000), 1.0f));
@@ -30,14 +29,14 @@ void test_load_ratio() {
   CHECK(near(audio::load_ratio(block_ns * 3, 512, 48000), 3.0f));
 }
 
-void test_load_ratio_edges() {
+TEST_CASE("load ratio edges") {
   CHECK(audio::load_ratio(0, 512, 48000) == 0.0f);
   CHECK(audio::load_ratio(-1, 512, 48000) == 0.0f);
   CHECK(audio::load_ratio(1000, 0, 48000) == 0.0f);
   CHECK(audio::load_ratio(1000, 512, 0) == 0.0f);
 }
 
-void test_history_order() {
+TEST_CASE("history order") {
   audio::LoadMeter meter;
   CHECK(meter.history().count == 0);
 
@@ -72,7 +71,7 @@ void test_history_order() {
   CHECK(meter.history().count == 0);
 }
 
-void test_dropout_threshold() {
+TEST_CASE("dropout threshold") {
   // The deadline itself is the line: a block that took exactly as long to
   // render as it plays for left the device nothing to play.
   CHECK(!audio::is_dropout(0.0f));
@@ -88,11 +87,3 @@ void test_dropout_threshold() {
 
 } // namespace
 
-int main() {
-  test_load_ratio();
-  test_load_ratio_edges();
-  test_history_order();
-  test_dropout_threshold();
-  std::cout << "load_meter_test passed" << std::endl;
-  return 0;
-}

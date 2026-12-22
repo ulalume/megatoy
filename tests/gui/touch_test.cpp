@@ -1,11 +1,11 @@
 // Fingers driving the mouse, over a row that can be dragged elsewhere and a
 // slider.
 
-#include "../test_check.hpp"
 #include "gui/input/touch.hpp"
+#include "support/headless_imgui.hpp"
+#include "support/test.hpp"
 
 #include <chrono>
-#include <imgui.h>
 #include <imgui_internal.h>
 
 namespace {
@@ -16,7 +16,7 @@ using std::chrono::milliseconds;
 constexpr milliseconds kFrame{20};
 std::chrono::steady_clock::time_point now;
 
-struct Screen {
+struct Screen : HeadlessImGui {
   ImVec2 row;
   ImVec2 slider;
   float value = 0.0f;
@@ -26,16 +26,14 @@ struct Screen {
   bool dragging = false;
 
   Screen() {
-    ImGui::CreateContext();
+    touch::clock_now = [] { return now; };
     auto &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
     io.DisplaySize = ImVec2(400, 300);
     io.ConfigWindowsMoveFromTitleBarOnly = true;
-    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     frame();
     frame();
   }
-  ~Screen() { ImGui::DestroyContext(); }
+  ~Screen() { touch::clock_now = std::chrono::steady_clock::now; }
 
   void frame() {
     now += kFrame;
@@ -81,7 +79,7 @@ private:
   }
 };
 
-void test_a_long_press_lifted_opens_the_menu() {
+TEST_CASE("a long press lifted opens the menu") {
   Screen screen;
   touch::finger_down(1, screen.row);
   screen.frames_for(milliseconds(560));
@@ -91,7 +89,7 @@ void test_a_long_press_lifted_opens_the_menu() {
   CHECK(screen.clicks == 0);
 }
 
-void test_a_press_moved_down_scrolls() {
+TEST_CASE("a press moved down scrolls") {
   Screen screen;
   touch::finger_down(1, screen.row);
   screen.frames_for(milliseconds(240));
@@ -105,7 +103,7 @@ void test_a_press_moved_down_scrolls() {
   CHECK(screen.clicks == 0);
 }
 
-void test_a_long_press_drags_the_row() {
+TEST_CASE("a long press drags the row") {
   Screen screen;
   touch::finger_down(1, screen.row);
   screen.frames_for(milliseconds(560));
@@ -118,7 +116,7 @@ void test_a_long_press_drags_the_row() {
   screen.frames_for(milliseconds(160));
 }
 
-void test_a_slider_is_dragged_at_once() {
+TEST_CASE("a slider is dragged at once") {
   Screen screen;
   touch::finger_down(1, screen.slider);
   screen.frames_for(milliseconds(240));
@@ -132,11 +130,3 @@ void test_a_slider_is_dragged_at_once() {
 }
 
 } // namespace
-
-int main() {
-  touch::clock_now = [] { return now; };
-  test_a_long_press_lifted_opens_the_menu();
-  test_a_press_moved_down_scrolls();
-  test_a_long_press_drags_the_row();
-  test_a_slider_is_dragged_at_once();
-}

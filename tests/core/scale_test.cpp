@@ -1,26 +1,14 @@
-#include "../test_check.hpp"
 #include "core/types.hpp"
-#include <iostream>
+#include "support/test.hpp"
 #include <vector>
 
-void test_major_blues() {
-  const std::vector<Key> in_c{Key::C, Key::D, Key::D_SHARP,
-                              Key::E, Key::G, Key::A};
-  CHECK(keys_from_scale_and_key(Scale::MAJAR_BLUES, Key::C) == in_c);
+TEST_CASE("a scale starts at its key") {
   const std::vector<Key> in_a{Key::A,       Key::B, Key::C,
                               Key::C_SHARP, Key::E, Key::F_SHARP};
   CHECK(keys_from_scale_and_key(Scale::MAJAR_BLUES, Key::A) == in_a);
-  std::cout << "test_major_blues passed" << std::endl;
 }
 
-void test_minor_blues() {
-  const std::vector<Key> in_c{Key::C,       Key::D_SHARP, Key::F,
-                              Key::F_SHARP, Key::G,       Key::A_SHARP};
-  CHECK(keys_from_scale_and_key(Scale::MINOR_BLUES, Key::C) == in_c);
-  std::cout << "test_minor_blues passed" << std::endl;
-}
-
-void test_every_scale_and_key() {
+TEST_CASE("every scale and key") {
   // The scales the preferences kept before more were added keep their
   // values.
   const std::vector<std::vector<uint8_t>> expected = {
@@ -61,7 +49,7 @@ void test_every_scale_and_key() {
   }
 }
 
-void test_scale_list() {
+TEST_CASE("scale list") {
   // Every scale once, Chromatic first and the families in order.
   std::vector<int> seen(static_cast<std::size_t>(kScaleCount), 0);
   int group = -1;
@@ -77,13 +65,4 @@ void test_scale_list() {
   }
   CHECK(scale_infos().front().scale == Scale::CHROMATIC);
   CHECK(keys_from_scale_and_key(Scale::BEBOP_DOMINANT, Key::C).size() == 8);
-  std::cout << "test_scale_list passed" << std::endl;
-}
-
-int main() {
-  test_every_scale_and_key();
-  test_scale_list();
-  test_major_blues();
-  test_minor_blues();
-  return 0;
 }

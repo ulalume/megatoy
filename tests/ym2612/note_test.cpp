@@ -1,7 +1,5 @@
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include "ym2612/note.hpp"
-
-#include <iostream>
 
 namespace {
 
@@ -9,7 +7,7 @@ namespace {
 // Regression for a bug where `midi_note / 12 - 1` computed in uint8_t
 // arithmetic underflowed to 255 and then clamped (in frequency_with_bend)
 // to block 7 -- the highest octave -- instead of the lowest.
-void test_lowest_midi_notes_clamp_to_octave_zero() {
+TEST_CASE("lowest midi notes clamp to octave zero") {
   const ym2612::Note lowest_c = ym2612::Note::from_midi_note(0);
   CHECK(lowest_c.octave == 0);
   CHECK(lowest_c.key == Key::C);
@@ -21,14 +19,14 @@ void test_lowest_midi_notes_clamp_to_octave_zero() {
 
 // MIDI 12 (octave 0, C) is the first note above the wrap-around range and
 // must be unaffected by the clamp.
-void test_octave_zero_boundary_is_unaffected() {
+TEST_CASE("octave zero boundary is unaffected") {
   const ym2612::Note note = ym2612::Note::from_midi_note(12);
   CHECK(note.octave == 0);
   CHECK(note.key == Key::C);
 }
 
 // MIDI 60 is C4 (octave 4) in megatoy's numbering.
-void test_middle_c() {
+TEST_CASE("middle c") {
   const ym2612::Note note = ym2612::Note::from_midi_note(60);
   CHECK(note.octave == 4);
   CHECK(note.key == Key::C);
@@ -36,7 +34,7 @@ void test_middle_c() {
 
 // MIDI 127 is the highest MIDI note and must round-trip exactly as before
 // the fix -- only notes 0..11 change behavior.
-void test_highest_midi_note() {
+TEST_CASE("highest midi note") {
   const ym2612::Note note = ym2612::Note::from_midi_note(127);
   CHECK(note.octave == 9);
   CHECK(note.key == Key::G);
@@ -44,7 +42,7 @@ void test_highest_midi_note() {
 
 // The clamp must not disturb the block/fnum path that actually drives
 // hardware registers: block 0 with the note's canonical fnum.
-void test_lowest_notes_produce_block_zero_frequency() {
+TEST_CASE("lowest notes produce block zero frequency") {
   const auto lowest_c = ym2612::Note::from_midi_note(0);
   const auto freq = ym2612::frequency_with_bend(lowest_c, 0.0f);
   CHECK(freq.block == 0);
@@ -58,13 +56,3 @@ void test_lowest_notes_produce_block_zero_frequency() {
 
 } // namespace
 
-int main() {
-  test_lowest_midi_notes_clamp_to_octave_zero();
-  test_octave_zero_boundary_is_unaffected();
-  test_middle_c();
-  test_highest_midi_note();
-  test_lowest_notes_produce_block_zero_frequency();
-
-  std::cout << "All note tests passed\n";
-  return 0;
-}

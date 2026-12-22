@@ -1,8 +1,7 @@
-#include "../test_check.hpp"
 #include "gui/envelope/envelope_curve.hpp"
+#include "support/test.hpp"
 
 #include <cstdint>
-#include <iostream>
 
 namespace {
 
@@ -32,7 +31,7 @@ double leaping_clock() {
 
 // ------------------------------------------------------- params conversion
 
-void test_registers_map_straight_through() {
+TEST_CASE("registers map straight through") {
   ym2612::OperatorSettings op = worked_example();
   op.key_scale = 2;
   const auto params = to_operator_params(op);
@@ -46,7 +45,7 @@ void test_registers_map_straight_through() {
   CHECK(params.ssg == 0);
 }
 
-void test_ssg_bits_are_packed_the_way_the_chip_wants_them() {
+TEST_CASE("ssg bits are packed the way the chip wants them") {
   ym2612::OperatorSettings op;
 
   // Disabled: the shape bits still go out and are inert while bit3 is clear.
@@ -76,7 +75,7 @@ void test_ssg_bits_are_packed_the_way_the_chip_wants_them() {
 
 /// The fields the translation deliberately drops: multiple, detune and the
 /// rest do not shape an envelope.
-void test_only_envelope_registers_count_as_a_change() {
+TEST_CASE("only envelope registers count as a change") {
   const ym2612::OperatorSettings a = worked_example();
   ym2612::OperatorSettings b = a;
   b.multiple = 7;
@@ -103,7 +102,7 @@ void test_only_envelope_registers_count_as_a_change() {
 
 // -------------------------------------------------------- reference note
 
-void test_the_reference_note_is_a_setting() {
+TEST_CASE("the reference note is a setting") {
   const auto middle_c = ym2612_eg::NotePitch::from_midi(60);
   CHECK(reference_midi_note() == kDefaultReferenceMidiNote);
   CHECK(reference_pitch().fnum == middle_c.fnum);
@@ -126,7 +125,7 @@ void test_the_reference_note_is_a_setting() {
 
 /// The same registers decay far faster high up the keyboard, and the curve
 /// built without a pitch is built at the reference note.
-void test_key_scaling_follows_the_reference_note() {
+TEST_CASE("key scaling follows the reference note") {
   ym2612::OperatorSettings op = worked_example();
   op.key_scale = 3;
 
@@ -149,7 +148,7 @@ void test_key_scaling_follows_the_reference_note() {
 
 /// The note is part of what a cached curve was built at, so moving it
 /// invalidates every operator's curve.
-void test_the_cache_rebuilds_when_the_reference_note_changes() {
+TEST_CASE("the cache rebuilds when the reference note changes") {
   EnvelopeCurveCache cache;
   cache.set_clock(&leaping_clock);
   ym2612::OperatorSettings op = worked_example();
@@ -171,7 +170,7 @@ void test_the_cache_rebuilds_when_the_reference_note_changes() {
 
 /// A voice at the reference note is drawn by the curve already on screen
 /// rather than by one of its own.
-void test_a_voice_at_the_reference_note_reuses_the_reference_curve() {
+TEST_CASE("a voice at the reference note reuses the reference curve") {
   ym2612::OperatorSettings op = worked_example();
   op.key_scale = 3; // every block is its own key-scale value
 
@@ -199,16 +198,3 @@ void test_a_voice_at_the_reference_note_reuses_the_reference_curve() {
 
 } // namespace
 
-int main() {
-  test_registers_map_straight_through();
-  test_ssg_bits_are_packed_the_way_the_chip_wants_them();
-  test_only_envelope_registers_count_as_a_change();
-
-  test_the_reference_note_is_a_setting();
-  test_key_scaling_follows_the_reference_note();
-  test_the_cache_rebuilds_when_the_reference_note_changes();
-  test_a_voice_at_the_reference_note_reuses_the_reference_curve();
-
-  std::cout << "envelope_curve_test passed\n";
-  return 0;
-}

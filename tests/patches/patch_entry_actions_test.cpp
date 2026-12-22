@@ -1,5 +1,5 @@
 #include "patches/patch_entry_actions.hpp"
-#include "session_test_environment.hpp"
+#include "support/session_test_environment.hpp"
 
 namespace {
 
@@ -19,11 +19,11 @@ patches::EntryMenuCapabilities all_actions() {
           .reveal = true};
 }
 
-void test_current_and_other_patches() {
-  session_tests::Environment env("entry_actions");
+TEST_CASE("current and other patches") {
+  session_tests::Environment env;
   auto &session = env.session;
   const auto path = env.folder / "lead.dmp";
-  CHECK(patches::write_patch({}, path));
+  add_patch(path);
   auto entry = env.entry(path);
   auto &document = env.open(path);
   CHECK(session.activate(document.id()));
@@ -31,26 +31,35 @@ void test_current_and_other_patches() {
   auto actions =
       patches::entry_menu_actions(session, entry, available, false, false);
   CHECK(actions.is_current);
-  CHECK(!actions.create_patch && !actions.create_folder);
-  CHECK(actions.save_current && !actions.save_enabled);
-  CHECK(!actions.download_folder && actions.download_patch);
-  CHECK(actions.save_to_storage && !actions.save_as);
+  CHECK(!actions.create_patch);
+  CHECK(!actions.create_folder);
+  CHECK(actions.save_current);
+  CHECK(!actions.save_enabled);
+  CHECK(!actions.download_folder);
+  CHECK(actions.download_patch);
+  CHECK(actions.save_to_storage);
+  CHECK(!actions.save_as);
   CHECK(!actions.duplicate);
-  CHECK(actions.rate && actions.reveal);
-  CHECK(actions.rename && actions.delete_patch);
+  CHECK(actions.rate);
+  CHECK(actions.reveal);
+  CHECK(actions.rename);
+  CHECK(actions.delete_patch);
   CHECK(!actions.remove_folder);
 
   document.patch().instrument.feedback = 7;
   available.save_to_storage = false;
   actions =
       patches::entry_menu_actions(session, entry, available, false, false);
-  CHECK(actions.save_enabled && actions.save_current);
-  CHECK(!actions.save_to_storage && actions.save_as);
+  CHECK(actions.save_enabled);
+  CHECK(actions.save_current);
+  CHECK(!actions.save_to_storage);
+  CHECK(actions.save_as);
   available.save_as = false;
   available.download_current = false;
   actions =
       patches::entry_menu_actions(session, entry, available, false, false);
-  CHECK(!actions.save_to_storage && !actions.save_as);
+  CHECK(!actions.save_to_storage);
+  CHECK(!actions.save_as);
   CHECK(!actions.download_patch);
   available.save_current = false;
   CHECK(!patches::entry_menu_actions(session, entry, available, false, false)
@@ -60,21 +69,32 @@ void test_current_and_other_patches() {
   actions =
       patches::entry_menu_actions(session, entry, all_actions(), false, false);
   CHECK(!actions.is_current);
-  CHECK(!actions.save_current && !actions.save_as && !actions.save_to_storage);
-  CHECK(actions.download_patch && actions.duplicate);
+  CHECK(!actions.save_current);
+  CHECK(!actions.save_as);
+  CHECK(!actions.save_to_storage);
+  CHECK(actions.download_patch);
+  CHECK(actions.duplicate);
   available = all_actions();
   available.download_patch = false;
   available.duplicate = false;
   actions =
       patches::entry_menu_actions(session, entry, available, false, false);
-  CHECK(!actions.download_patch && !actions.duplicate);
+  CHECK(!actions.download_patch);
+  CHECK(!actions.duplicate);
 
   const auto none =
       patches::entry_menu_actions(session, entry, {}, false, false);
-  CHECK(!none.create_patch && !none.create_folder);
-  CHECK(!none.save_current && !none.download_folder && !none.download_patch);
-  CHECK(!none.save_to_storage && !none.save_as && !none.duplicate);
-  CHECK(!none.rename && !none.delete_patch && !none.remove_folder);
+  CHECK(!none.create_patch);
+  CHECK(!none.create_folder);
+  CHECK(!none.save_current);
+  CHECK(!none.download_folder);
+  CHECK(!none.download_patch);
+  CHECK(!none.save_to_storage);
+  CHECK(!none.save_as);
+  CHECK(!none.duplicate);
+  CHECK(!none.rename);
+  CHECK(!none.delete_patch);
+  CHECK(!none.remove_folder);
   CHECK(!none.reveal);
   CHECK(none.rate);
 
@@ -83,24 +103,31 @@ void test_current_and_other_patches() {
   CHECK(!patches::entry_can_delete(session.repository(), entry, false));
 }
 
-void test_folders_and_containers() {
-  session_tests::Environment env("entry_folder_actions");
+TEST_CASE("folders and containers") {
+  session_tests::Environment env;
   auto &session = env.session;
   auto folder = env.entry(env.folder, true);
   auto available = all_actions();
   auto actions =
       patches::entry_menu_actions(session, folder, available, false, true);
   CHECK(!actions.is_current);
-  CHECK(actions.create_patch && actions.create_folder);
-  CHECK(actions.download_folder && !actions.download_patch);
-  CHECK(!actions.save_current && !actions.save_to_storage && !actions.save_as);
-  CHECK(!actions.duplicate && !actions.rate);
+  CHECK(actions.create_patch);
+  CHECK(actions.create_folder);
+  CHECK(actions.download_folder);
+  CHECK(!actions.download_patch);
+  CHECK(!actions.save_current);
+  CHECK(!actions.save_to_storage);
+  CHECK(!actions.save_as);
+  CHECK(!actions.duplicate);
+  CHECK(!actions.rate);
   CHECK(actions.remove_folder);
   CHECK(!actions.delete_patch);
 
   actions = patches::entry_menu_actions(session, folder, available, true, true);
-  CHECK(!actions.remove_folder && !actions.rename);
-  CHECK(actions.create_patch && actions.create_folder);
+  CHECK(!actions.remove_folder);
+  CHECK(!actions.rename);
+  CHECK(actions.create_patch);
+  CHECK(actions.create_folder);
   CHECK(!patches::entry_menu_actions(session, folder, available, false, false)
              .remove_folder);
   available.create_patch = false;
@@ -109,16 +136,21 @@ void test_folders_and_containers() {
   available.remove_folder = false;
   actions =
       patches::entry_menu_actions(session, folder, available, false, true);
-  CHECK(!actions.create_patch && !actions.create_folder);
-  CHECK(!actions.download_folder && !actions.remove_folder);
+  CHECK(!actions.create_patch);
+  CHECK(!actions.create_folder);
+  CHECK(!actions.download_folder);
+  CHECK(!actions.remove_folder);
 
   auto bank = env.entry(env.folder / "bank.opm", true);
   bank.format = "OPM";
   actions =
       patches::entry_menu_actions(session, bank, all_actions(), false, false);
-  CHECK(!actions.create_patch && !actions.create_folder);
-  CHECK(actions.download_folder && !actions.download_patch);
-  CHECK(!actions.duplicate && !actions.rate);
+  CHECK(!actions.create_patch);
+  CHECK(!actions.create_folder);
+  CHECK(actions.download_folder);
+  CHECK(!actions.download_patch);
+  CHECK(!actions.duplicate);
+  CHECK(!actions.rate);
 
   auto instrument = env.entry(env.folder / "bank.opm");
   instrument.relative_path += "/instrument";
@@ -130,18 +162,22 @@ void test_folders_and_containers() {
   actions = patches::entry_menu_actions(session, instrument, all_actions(),
                                         false, false);
   CHECK(actions.is_current);
-  CHECK(!actions.save_current && !actions.duplicate);
-  CHECK(actions.download_patch && actions.save_to_storage);
-  CHECK(!actions.rename && !actions.delete_patch);
+  CHECK(!actions.save_current);
+  CHECK(!actions.duplicate);
+  CHECK(actions.download_patch);
+  CHECK(actions.save_to_storage);
+  CHECK(!actions.rename);
+  CHECK(!actions.delete_patch);
 
   env.set_read_only();
   actions =
       patches::entry_menu_actions(session, folder, all_actions(), false, true);
-  CHECK(!actions.create_patch && !actions.create_folder);
+  CHECK(!actions.create_patch);
+  CHECK(!actions.create_folder);
 }
 
-void test_read_only_and_outside() {
-  session_tests::Environment env("entry_read_only_actions");
+TEST_CASE("read only and outside") {
+  session_tests::Environment env;
   auto &session = env.session;
   for (const auto &path :
        {env.directories.paths().builtin_presets_root / "init.dmp",
@@ -152,8 +188,10 @@ void test_read_only_and_outside() {
     const auto actions = patches::entry_menu_actions(
         session, entry, all_actions(), false, false);
     CHECK(actions.is_current);
-    CHECK(!actions.save_current && !actions.duplicate);
-    CHECK(actions.download_patch && actions.save_to_storage);
+    CHECK(!actions.save_current);
+    CHECK(!actions.duplicate);
+    CHECK(actions.download_patch);
+    CHECK(actions.save_to_storage);
   }
   const auto outside = env.root / "outside.dmp";
   auto entry = env.entry(outside);
@@ -162,7 +200,9 @@ void test_read_only_and_outside() {
   auto actions =
       patches::entry_menu_actions(session, entry, all_actions(), false, false);
   CHECK(actions.save_current);
-  CHECK(!actions.rename && !actions.delete_patch && !actions.rate);
+  CHECK(!actions.rename);
+  CHECK(!actions.delete_patch);
+  CHECK(!actions.rate);
   const auto writable = env.folder / "lead.dmp";
   entry = env.entry(writable);
   auto &inside = env.open(writable);
@@ -170,35 +210,36 @@ void test_read_only_and_outside() {
   env.set_read_only();
   actions =
       patches::entry_menu_actions(session, entry, all_actions(), false, false);
-  CHECK(actions.is_current && !actions.save_current);
+  CHECK(actions.is_current);
+  CHECK(!actions.save_current);
 }
 
-void test_read_only_workspace() {
-  session_tests::Environment env("entry_read_only_workspace", true);
+TEST_CASE("read only workspace") {
+  session_tests::Environment env(/*read_only=*/true);
   auto &session = env.session;
   const auto path = env.folder / "lead.dmp";
-  CHECK(patches::write_patch({}, path));
+  add_patch(path);
   const auto entry = env.entry(path);
   auto &document = env.open(path);
   CHECK(session.activate(document.id()));
   document.patch().instrument.feedback = 3;
   auto actions =
       patches::entry_menu_actions(session, entry, all_actions(), false, false);
-  CHECK(actions.is_current && !actions.save_current);
-  CHECK(!actions.rename && !actions.delete_patch && !actions.rate);
-  CHECK(actions.download_patch && actions.save_to_storage);
+  CHECK(actions.is_current);
+  CHECK(!actions.save_current);
+  CHECK(!actions.rename);
+  CHECK(!actions.delete_patch);
+  CHECK(!actions.rate);
+  CHECK(actions.download_patch);
+  CHECK(actions.save_to_storage);
   const auto folder = env.entry(env.folder, true);
   actions =
       patches::entry_menu_actions(session, folder, all_actions(), false, true);
-  CHECK(!actions.create_patch && !actions.create_folder);
-  CHECK(actions.download_folder && actions.remove_folder);
+  CHECK(!actions.create_patch);
+  CHECK(!actions.create_folder);
+  CHECK(actions.download_folder);
+  CHECK(actions.remove_folder);
 }
 
 } // namespace
 
-int main() {
-  test_current_and_other_patches();
-  test_folders_and_containers();
-  test_read_only_and_outside();
-  test_read_only_workspace();
-}

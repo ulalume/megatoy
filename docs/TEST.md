@@ -14,15 +14,22 @@ cmake -S . -B build-release
 cmake --build build-release --target check --parallel
 ```
 
-This will:
-- Build `megatoy_core` and all test executables.
-- Run `ctest --output-on-failure` in `build-release`.
+This builds the test executables and runs `ctest --output-on-failure`:
 
-### Listing and running individual tests
+- `megatoy_tests`: everything that needs no GUI.
+- `megatoy_gui_tests`: `tests/gui`.
+- `folder_watcher_test`
+
+A new `*_test.cpp` under `tests` is picked up by the next build.
+
+### Running some of the tests
+
+The tests use [doctest](https://github.com/doctest/doctest):
 
 ```bash
-ctest --test-dir build-release -N              # list
-ctest --test-dir build-release -R patch_write  # run one
+build-release/megatoy_tests -ltc                  # list
+build-release/megatoy_tests -sf="*patch_write*"   # one file
+build-release/megatoy_tests -tc="*sort*"          # by name
 ```
 
 For Clang line coverage, configure with `-DMEGATOY_COVERAGE=ON`, build,

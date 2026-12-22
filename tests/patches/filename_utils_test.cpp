@@ -1,16 +1,16 @@
 #include "patches/filename_utils.hpp"
 
-#include "../test_check.hpp"
+#include "support/files.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include <filesystem>
-#include <fstream>
-#include <iostream>
 #include <string>
 
 namespace fs = std::filesystem;
 
 namespace {
 
-void test_append_extension_if_missing() {
+TEST_CASE("append extension if missing") {
   using patches::append_extension_if_missing;
 
   CHECK(append_extension_if_missing("Bass 2.0", ".gin") == "Bass 2.0.gin");
@@ -20,11 +20,9 @@ void test_append_extension_if_missing() {
   CHECK(append_extension_if_missing("bass", ".gin") == "bass.gin");
 }
 
-void test_new_patch_name_error(const fs::path &root) {
+TEST_CASE("new patch name error") {
+  const TempDir folder;
   using patches::new_patch_name_error;
-
-  const auto folder = root / "folder";
-  fs::create_directories(folder);
 
   CHECK(new_patch_name_error("bass", ".gin", folder).empty());
 
@@ -44,7 +42,7 @@ void test_new_patch_name_error(const fs::path &root) {
 
   // The collision depends on the chosen format: the same stem is taken in one
   // and free in another.
-  std::ofstream(folder / "taken.gin") << "{}";
+  write_text(folder / "taken.gin", "{}");
   CHECK(!new_patch_name_error("taken", ".gin", folder).empty());
   CHECK(new_patch_name_error("taken", ".dmp", folder).empty());
 
@@ -54,11 +52,9 @@ void test_new_patch_name_error(const fs::path &root) {
 
   // An extension without its dot is the same extension.
   CHECK(!new_patch_name_error("taken", "gin", folder).empty());
-
-  fs::remove_all(folder);
 }
 
-void test_unused_folder_name() {
+TEST_CASE("unused folder name") {
   using patches::unused_folder_name;
 
   CHECK(unused_folder_name({}, "New folder") == "New folder");
@@ -74,11 +70,9 @@ void test_unused_folder_name() {
   CHECK(unused_folder_name({"new FOLDER"}, "New folder") == "New folder 2");
 }
 
-void test_new_folder_name_error(const fs::path &root) {
+TEST_CASE("new folder name error") {
+  const TempDir parent;
   using patches::new_folder_name_error;
-
-  const auto parent = root / "parent";
-  fs::create_directories(parent);
 
   CHECK(new_folder_name_error("Drums", parent).empty());
   CHECK(new_folder_name_error("", parent) == "Folder name cannot be empty.");
@@ -91,26 +85,10 @@ void test_new_folder_name_error(const fs::path &root) {
   fs::create_directories(parent / "Drums");
   CHECK(new_folder_name_error("Drums", parent) == "\"Drums\" already exists.");
   // A file in the way is taken too.
-  std::ofstream(parent / "lead.gin") << "{}";
+  write_text(parent / "lead.gin", "{}");
   CHECK(new_folder_name_error("lead.gin", parent) ==
         "\"lead.gin\" already exists.");
-
-  fs::remove_all(parent);
 }
 
 } // namespace
 
-int main() {
-  const auto root = fs::temp_directory_path() / "megatoy_filename_utils_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-
-  test_append_extension_if_missing();
-  test_new_patch_name_error(root);
-  test_unused_folder_name();
-  test_new_folder_name_error(root);
-
-  fs::remove_all(root);
-  std::cout << "All filename utility tests passed\n";
-  return 0;
-}

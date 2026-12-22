@@ -1,59 +1,35 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
-#include "patches/patch_repository.hpp"
-#include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
-#include "workspace/workspace.hpp"
+#include "support/files.hpp"
+#include "support/library.hpp"
+#include "support/patches.hpp"
 
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <vector>
 
 namespace fs = std::filesystem;
 
 namespace {
 
-patches::PatchEntry entry_at(const patches::PatchRepository &repository,
-                             const fs::path &full_path) {
-  const auto *found = repository.find_by_full_path(full_path);
-  CHECK(found != nullptr);
-  return *found;
-}
-
-ym2612::Patch make_patch(int algorithm) {
-  ym2612::Patch patch;
-  patch.instrument.algorithm =
-      static_cast<decltype(patch.instrument.algorithm)>(algorithm);
-  return patch;
-}
-
-void test_file_copy(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "files";
+TEST_CASE("file copy") {
+  Library library;
+  const auto &folder = library.folder;
   fs::create_directories(folder / "pads");
-  CHECK(patches::write_patch(make_patch(3), folder / "lead.dmp"));
+  add_patch(folder / "lead.dmp", 3);
+  auto repository = library.open();
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 4;
   CHECK(repository.update_patch_metadata(
-      repository.to_relative_path(folder / "lead.dmp").generic_string(),
-      metadata));
+      relative_of(repository, folder / "lead.dmp"), {.star_rating = 4}));
   repository.refresh();
 
   const auto file = entry_at(repository, folder / "lead.dmp");
   const auto pads = entry_at(repository, folder / "pads");
   CHECK(repository.can_copy_patch(file, pads));
   const auto copied = repository.copy_patch(file, pads, ".dmp");
-  CHECK(copied.has_value() && *copied == folder / "pads" / "lead.dmp");
+  CHECK(copied.has_value());
+  CHECK(*copied == folder / "pads" / "lead.dmp");
   CHECK(fs::exists(folder / "lead.dmp"));
-  const auto *copy = repository.find_by_full_path(*copied);
-  CHECK(copy != nullptr && copy->metadata.has_value());
-  CHECK(copy->metadata->star_rating == 4);
+  const auto copy = entry_at(repository, *copied);
+  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata->star_rating == 4);
 
   // Into its own folder it takes a name of its own.
   const auto root_entry = entry_at(repository, folder);
@@ -63,24 +39,17 @@ void test_file_copy(const fs::path &root) {
         folder / "lead copy 2.dmp");
 }
 
-void test_directory_copy(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "dirs";
-  fs::create_directories(folder / "bass" / "inner");
+TEST_CASE("directory copy") {
+  Library library;
+  const auto &folder = library.folder;
   fs::create_directories(folder / "low");
-  CHECK(patches::write_patch(make_patch(2),
-                             folder / "bass" / "inner" / "sub.dmp"));
+  add_patch(folder / "bass" / "inner" / "sub.dmp", 2);
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
-  patches::PatchMetadata metadata;
-  metadata.icon = "Bass";
   CHECK(repository.update_patch_metadata(
-      repository.to_relative_path(folder / "bass" / "inner" / "sub.dmp")
-          .generic_string(),
-      metadata));
+      relative_of(repository, folder / "bass" / "inner" / "sub.dmp"),
+      {.icon = "Bass"}));
   repository.refresh();
 
   const auto bass = entry_at(repository, folder / "bass");
@@ -93,30 +62,26 @@ void test_directory_copy(const fs::path &root) {
       repository.copy_patch(bass, entry_at(repository, folder / "low"), "");
   CHECK(copied == folder / "low" / "bass");
   CHECK(fs::exists(folder / "bass" / "inner" / "sub.dmp"));
-  const auto *copy = repository.find_by_full_path(folder / "low" / "bass" /
-                                                  "inner" / "sub.dmp");
-  CHECK(copy != nullptr && copy->metadata.has_value());
-  CHECK(copy->metadata->icon == "Bass");
+  const auto copy =
+      entry_at(repository, folder / "low" / "bass" / "inner" / "sub.dmp");
+  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata->icon == "Bass");
 }
 
-void test_across_folders(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto builtin = root / "builtin";
-  const auto first = root / "first";
-  const auto second = root / "second";
-  fs::create_directories(builtin);
-  fs::create_directories(first);
+TEST_CASE("across folders") {
+  Library library;
+  const auto &first = library.folder;
+  const auto second = library.root / "second";
+  const auto builtin = library.root / "builtin";
   fs::create_directories(second);
-  CHECK(patches::write_patch(make_patch(1), builtin / "preset.dmp"));
-  CHECK(patches::write_patch(make_patch(2), first / "a.dmp"));
+  add_patch(builtin / "preset.dmp", 1);
+  add_patch(first / "a.dmp", 2);
 
-  megatoy::workspace::Workspace workspace;
+  auto &workspace = library.workspace;
   CHECK(workspace.add(first));
   CHECK(workspace.add(second));
-  // Writability is cached policy; OS permissions differ.
-  const_cast<megatoy::workspace::Folder *>(workspace.find(second))->writable =
-      false;
-  patches::PatchRepository repository(file_system, workspace, builtin);
+  set_read_only(workspace, second);
+  patches::PatchRepository repository(library.file_system, workspace, builtin);
 
   const auto preset = entry_at(repository, builtin / "preset.dmp");
   const auto a = entry_at(repository, first / "a.dmp");
@@ -130,14 +95,12 @@ void test_across_folders(const fs::path &root) {
   CHECK(!repository.can_copy_patch(a, entry_at(repository, builtin)));
 }
 
-void test_package_version_copy(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "packages";
+TEST_CASE("package version copy") {
+  Library library;
+  const auto &folder = library.folder;
   fs::create_directories(folder / "keep");
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
   const auto saved = repository.save_patch(make_patch(5), "pack",
                                            /*overwrite=*/true, ".ginpkg");
@@ -160,20 +123,16 @@ void test_package_version_copy(const fs::path &root) {
 }
 
 /// A package copied whole takes along what its patches have recorded.
-void test_whole_package_copy(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "whole";
+TEST_CASE("whole package copy") {
+  Library library;
+  const auto &folder = library.folder;
   fs::create_directories(folder / "keep");
-  CHECK(patches::write_patch(make_patch(5), folder / "pack.ginpkg"));
+  add_patch(folder / "pack.ginpkg", 5);
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 2;
+  auto repository = library.open();
   const auto package = entry_at(repository, folder / "pack.ginpkg");
   CHECK(repository.update_patch_metadata(package.children.front().relative_path,
-                                         metadata));
+                                         {.star_rating = 2}));
   repository.refresh();
 
   const auto copied =
@@ -185,18 +144,14 @@ void test_whole_package_copy(const fs::path &root) {
   CHECK(copy.children.front().metadata->star_rating == 2);
 }
 
-void test_undo(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "undo";
-  fs::create_directories(folder / "kit" / "inner");
+TEST_CASE("undo") {
+  Library library;
+  const auto &folder = library.folder;
   fs::create_directories(folder / "low");
-  CHECK(
-      patches::write_patch(make_patch(4), folder / "kit" / "inner" / "x.dmp"));
-  CHECK(patches::write_patch(make_patch(6), folder / "snare.dmp"));
+  add_patch(folder / "kit" / "inner" / "x.dmp", 4);
+  add_patch(folder / "snare.dmp", 6);
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
   // A copy is taken away again, a folder with everything in it.
   const auto copied =
@@ -208,11 +163,8 @@ void test_undo(const fs::path &root) {
   CHECK(fs::exists(folder / "kit" / "inner" / "x.dmp"));
 
   // A deleted patch comes back with its metadata.
-  patches::PatchMetadata metadata;
-  metadata.star_rating = 3;
   CHECK(repository.update_patch_metadata(
-      repository.to_relative_path(folder / "snare.dmp").generic_string(),
-      metadata));
+      relative_of(repository, folder / "snare.dmp"), {.star_rating = 3}));
   repository.refresh();
   const auto snare = entry_at(repository, folder / "snare.dmp");
   const auto kept = repository.keep_for_restore(snare);
@@ -223,7 +175,8 @@ void test_undo(const fs::path &root) {
   // Not over something that has taken its place since.
   CHECK(!repository.restore(*kept));
   const auto restored = entry_at(repository, folder / "snare.dmp");
-  CHECK(restored.metadata.has_value() && restored.metadata->star_rating == 3);
+  CHECK(restored.metadata.has_value());
+  CHECK(restored.metadata->star_rating == 3);
   ym2612::Patch loaded;
   CHECK(repository.load_patch(restored, loaded));
   CHECK(loaded.instrument.algorithm == 6);
@@ -232,20 +185,21 @@ void test_undo(const fs::path &root) {
   // patches' metadata too.
   fs::create_directories(folder / "kit" / "empty");
   CHECK(repository.update_patch_metadata(
-      repository.to_relative_path(folder / "kit" / "inner" / "x.dmp")
-          .generic_string(),
-      metadata));
+      relative_of(repository, folder / "kit" / "inner" / "x.dmp"),
+      {.star_rating = 3}));
   repository.refresh();
   const auto kit = entry_at(repository, folder / "kit");
   CHECK(repository.can_delete_patch(kit));
   const auto kept_kit = repository.keep_for_restore(kit);
-  CHECK(kept_kit.has_value() && kept_kit->is_directory);
+  CHECK(kept_kit.has_value());
+  CHECK(kept_kit->is_directory);
   CHECK(repository.delete_patch(kit));
   CHECK(!fs::exists(folder / "kit"));
   CHECK(repository.restore(*kept_kit));
   CHECK(fs::is_directory(folder / "kit" / "empty"));
   const auto x = entry_at(repository, folder / "kit" / "inner" / "x.dmp");
-  CHECK(x.metadata.has_value() && x.metadata->star_rating == 3);
+  CHECK(x.metadata.has_value());
+  CHECK(x.metadata->star_rating == 3);
 
   // Too large to keep: no undo offered.
   CHECK(!repository.keep_for_restore(kit, 1).has_value());
@@ -254,21 +208,15 @@ void test_undo(const fs::path &root) {
   CHECK(!repository.can_delete_patch(entry_at(repository, folder)));
 }
 
-void test_files_from_outside(const fs::path &root) {
-  platform::StdFileSystem file_system;
-  const auto folder = root / "inbox";
-  const auto outside = root / "outside";
-  fs::create_directories(folder);
-  fs::create_directories(outside / "kit");
-  CHECK(patches::write_patch(make_patch(2), outside / "lead.dmp"));
-  CHECK(patches::write_patch(make_patch(3), outside / "kit" / "snare.dmp"));
-  {
-    std::ofstream(outside / "notes.txt") << "not a patch";
-  }
+TEST_CASE("files from outside") {
+  Library library;
+  const auto &folder = library.folder;
+  const auto outside = library.root / "outside";
+  add_patch(outside / "lead.dmp", 2);
+  add_patch(outside / "kit" / "snare.dmp", 3);
+  write_text(outside / "notes.txt", "not a patch");
 
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(folder));
-  patches::PatchRepository repository(file_system, workspace);
+  auto repository = library.open();
 
   std::size_t skipped = 0;
   const auto copies = repository.copy_files_in(
@@ -283,26 +231,25 @@ void test_files_from_outside(const fs::path &root) {
 
   // A folder brings only what a format reads, and with nothing so, it is not
   // copied at all.
-  fs::create_directories(outside / "docs");
-  {
-    std::ofstream(outside / "kit" / "readme.txt") << "not a patch";
-    std::ofstream(outside / "docs" / "specs.txt") << "not a patch";
-  }
+  write_text(outside / "kit" / "readme.txt", "not a patch");
+  write_text(outside / "docs" / "specs.txt", "not a patch");
   const auto again =
       repository.copy_files_in({outside / "kit", outside / "docs"},
                                entry_at(repository, folder), skipped);
-  CHECK(again.size() == 1 && skipped == 1);
+  CHECK(again.size() == 1);
+  CHECK(skipped == 1);
   CHECK(fs::exists(folder / "kit copy" / "snare.dmp"));
   CHECK(!fs::exists(folder / "kit copy" / "readme.txt"));
   CHECK(!fs::exists(folder / "docs"));
   CHECK(repository.remove_copies(again));
 
   CHECK(repository.remove_copies(copies));
-  CHECK(!fs::exists(folder / "lead.dmp") && !fs::exists(folder / "kit"));
+  CHECK(!fs::exists(folder / "lead.dmp"));
+  CHECK(!fs::exists(folder / "kit"));
 
   // Nor a folder into one inside it.
   fs::create_directories(outside / "kit" / "deeper");
-  CHECK(workspace.add(outside));
+  CHECK(library.workspace.add(outside));
   repository.sync_workspace();
   CHECK(repository
             .copy_files_in({outside / "kit"},
@@ -315,23 +262,3 @@ void test_files_from_outside(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto temp =
-      fs::temp_directory_path() / "megatoy_patch_repository_copy_test";
-  fs::remove_all(temp);
-  fs::create_directories(temp);
-  // The repository stores resolved paths; on macOS /var is /private/var.
-  const auto root = fs::canonical(temp);
-
-  test_file_copy(root);
-  test_directory_copy(root);
-  test_across_folders(root);
-  test_package_version_copy(root);
-  test_whole_package_copy(root);
-  test_undo(root);
-  test_files_from_outside(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository copy tests passed\n";
-  return 0;
-}

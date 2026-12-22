@@ -1,8 +1,7 @@
-#include "../test_check.hpp"
 #include "platform/web/web_patch_url.hpp"
+#include "support/test.hpp"
 #include "ym2612/playback.hpp"
 
-#include <iostream>
 #include <string>
 
 namespace {
@@ -35,7 +34,7 @@ ym2612::Patch sample_patch() {
   return patch;
 }
 
-void test_roundtrip() {
+TEST_CASE("roundtrip") {
   CHECK(patch_url::build_query(sample_patch()) ==
         "?v=1&p=QVVJMYGsgMCF0Y2hgbyApH_OoifKbq37S_wJs1_7mV1ju4030kkcm-aIs"
         "pF32g");
@@ -55,7 +54,7 @@ void test_roundtrip() {
   }
 }
 
-void test_truncated_payloads_and_versions() {
+TEST_CASE("truncated payloads and versions") {
   const auto query = patch_url::build_query(sample_patch());
   const auto payload = query.find("&p=") + 3;
   for (std::size_t end = payload; end < query.size(); ++end) {
@@ -74,8 +73,3 @@ void test_truncated_payloads_and_versions() {
 
 } // namespace
 
-int main() {
-  test_roundtrip();
-  test_truncated_payloads_and_versions();
-  std::cout << "All patch URL tests passed\n";
-}

@@ -1,8 +1,7 @@
-#include "../test_check.hpp"
 #include "patches/patch_filter.hpp"
 #include "patches/patch_tree_flatten.hpp"
+#include "support/test.hpp"
 
-#include <iostream>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -78,7 +77,7 @@ std::vector<std::string> paths_of(const std::vector<TreeRow> &rows) {
   return paths;
 }
 
-void test_closed_tree_lists_visible_top_level_only() {
+TEST_CASE("closed tree lists visible top level only") {
   const auto tree = make_tree();
   const auto rows = flatten_visible_rows(tree, {});
 
@@ -97,7 +96,7 @@ void test_closed_tree_lists_visible_top_level_only() {
   CHECK(rows[2].depth == 0);
 }
 
-void test_open_directory_exposes_direct_children() {
+TEST_CASE("open directory exposes direct children") {
   const auto tree = make_tree();
   const std::unordered_set<std::string> open{"banks"};
   const auto rows = flatten_visible_rows(tree, open);
@@ -121,7 +120,7 @@ void test_open_directory_exposes_direct_children() {
   CHECK(!nested[3].is_directory);
 }
 
-void test_a_directory_holding_nothing_is_listed() {
+TEST_CASE("a directory holding nothing is listed") {
   const auto tree = make_tree();
 
   // Opening it reports the open state and yields no children.
@@ -131,7 +130,7 @@ void test_a_directory_holding_nothing_is_listed() {
   CHECK(opened[1].is_open);
 }
 
-void test_a_directory_holding_only_an_empty_one_is_listed() {
+TEST_CASE("a directory holding only an empty one is listed") {
   // A/ holds nothing but B/, which holds nothing at all.
   std::vector<patches::PatchEntry> a_children;
   a_children.push_back(make_directory("B", "A/B", {}, /*holds_nothing=*/true));
@@ -144,17 +143,16 @@ void test_a_directory_holding_only_an_empty_one_is_listed() {
   CHECK(paths_of(opened) == std::vector<std::string>({"A", "A/B"}));
   CHECK(opened[1].is_directory);
   CHECK(opened[1].depth == 1);
-
 }
 
-void test_empty_tree_is_handled() {
+TEST_CASE("empty tree is handled") {
   const std::vector<patches::PatchEntry> tree;
   CHECK(flatten_visible_rows(tree, {}).empty());
 }
 
 } // namespace
 
-void test_matching_patches_stand_in_one_list() {
+TEST_CASE("matching patches stand in one list") {
   const auto tree = make_tree();
 
   // No directory rows, every patch at one depth.
@@ -175,7 +173,7 @@ void test_matching_patches_stand_in_one_list() {
   CHECK(matching_patch_rows(tree, "nothing", {}).empty());
 }
 
-void test_directories_above_an_entry() {
+TEST_CASE("directories above an entry") {
   patches::PatchEntry inner;
   inner.name = "inner";
   inner.relative_path = "root/inner";
@@ -201,7 +199,7 @@ void test_directories_above_an_entry() {
   CHECK(!directories_above(tree, "/elsewhere/lead.dmp").has_value());
 }
 
-void test_search_key_ignores_surrounding_spaces() {
+TEST_CASE("search key ignores surrounding spaces") {
   using patches::search_key;
   CHECK(search_key("  Acoustic Bass ") == "acoustic bass");
   CHECK(search_key("bass\t") == "bass");
@@ -209,7 +207,7 @@ void test_search_key_ignores_surrounding_spaces() {
   CHECK(search_key("").empty());
 }
 
-void test_star_words_ask_for_ratings() {
+TEST_CASE("star words ask for ratings") {
   using patches::at_least;
   using patches::parse_search;
   using patches::StarFilter;
@@ -230,7 +228,7 @@ void test_star_words_ask_for_ratings() {
   CHECK(parse_search("*").text_lower == "*");
 }
 
-void test_least_stars_round_trips() {
+TEST_CASE("least stars round trips") {
   using patches::at_least;
   using patches::least_stars;
   CHECK(!at_least(0).active());
@@ -241,28 +239,11 @@ void test_least_stars_round_trips() {
   CHECK(least_stars(patches::StarFilter{1u << 5}) == 5);
 }
 
-void test_least_stars_replace_the_rating_words() {
+TEST_CASE("least stars replace the rating words") {
   using patches::with_least_stars;
   CHECK(with_least_stars("", 3) == "*3+ ");
   CHECK(with_least_stars("bass", 3) == "*3+ bass");
   CHECK(with_least_stars("bass *3 lead", 5) == "bass *5+ lead");
   CHECK(with_least_stars("*1 bass *2+", 4) == "*4+ bass ");
   CHECK(with_least_stars("bass *2+ lead", 0) == "bass lead");
-}
-
-int main() {
-  test_closed_tree_lists_visible_top_level_only();
-  test_open_directory_exposes_direct_children();
-  test_a_directory_holding_nothing_is_listed();
-  test_a_directory_holding_only_an_empty_one_is_listed();
-  test_empty_tree_is_handled();
-  test_matching_patches_stand_in_one_list();
-  test_directories_above_an_entry();
-  test_search_key_ignores_surrounding_spaces();
-  test_star_words_ask_for_ratings();
-  test_least_stars_round_trips();
-  test_least_stars_replace_the_rating_words();
-
-  std::cout << "All patch tree flatten tests passed\n";
-  return 0;
 }

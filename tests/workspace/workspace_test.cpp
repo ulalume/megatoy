@@ -1,24 +1,24 @@
-#include "../test_check.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/path_policy.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
-#include <iostream>
 
 namespace fs = std::filesystem;
 
 namespace {
 
-fs::path make_root() {
-  auto root = fs::temp_directory_path() / "megatoy_workspace_test";
-  fs::remove_all(root);
-  fs::create_directories(root / "alpha");
-  fs::create_directories(root / "beta");
-  fs::create_directories(root / "alpha" / "nested");
-  return fs::weakly_canonical(root);
-}
+/// The folders "alpha", with "nested" in it, and "beta".
+struct Folders : TempDir {
+  Folders() {
+    fs::create_directories(*this / "alpha" / "nested");
+    fs::create_directories(*this / "beta");
+  }
+};
 
-void test_add_remove_and_dedupe(const fs::path &root) {
+TEST_CASE("add remove and dedupe") {
+  const Folders root;
   megatoy::workspace::Workspace workspace;
   CHECK(workspace.empty());
 
@@ -40,7 +40,8 @@ void test_add_remove_and_dedupe(const fs::path &root) {
   CHECK(workspace.folders()[0].name == "beta");
 }
 
-void test_order_and_default_save_folder(const fs::path &root) {
+TEST_CASE("order and default save folder") {
+  const Folders root;
   megatoy::workspace::Workspace workspace;
   CHECK(workspace.add(root / "alpha"));
   CHECK(workspace.add(root / "beta"));
@@ -57,7 +58,8 @@ void test_order_and_default_save_folder(const fs::path &root) {
 }
 
 // A folder on an unplugged drive must not silently vanish from the list.
-void test_missing_folder_is_kept(const fs::path &root) {
+TEST_CASE("missing folder is kept") {
+  const Folders root;
   const auto temporary = root / "removable";
   fs::create_directories(temporary);
 
@@ -80,7 +82,8 @@ void test_missing_folder_is_kept(const fs::path &root) {
   CHECK(reloaded.folders().size() == 2);
 }
 
-void test_refresh_recovers_folder_availability(const fs::path &root) {
+TEST_CASE("refresh recovers folder availability") {
+  const Folders root;
   const auto removable = root / "refresh-removable";
   fs::create_directories(removable);
 
@@ -106,7 +109,8 @@ void test_refresh_recovers_folder_availability(const fs::path &root) {
   CHECK(workspace.revision() > after_removal);
 }
 
-void test_owner_lookup(const fs::path &root) {
+TEST_CASE("owner lookup") {
+  const Folders root;
   // Saved before nesting was turned away, a list can still hold both.
   megatoy::workspace::Workspace workspace;
   workspace.set_paths({root / "alpha", root / "alpha" / "nested"});
@@ -124,26 +128,30 @@ void test_owner_lookup(const fs::path &root) {
   CHECK(workspace.owner_of(root / "beta" / "z.dmp") == nullptr);
 }
 
-void test_nesting_is_seen_both_ways(const fs::path &root) {
+TEST_CASE("nesting is seen both ways") {
+  const Folders root;
   megatoy::workspace::Workspace workspace;
   CHECK(workspace.add(root / "alpha"));
 
   // A folder inside one in the list is turned away.
   CHECK(!workspace.add(root / "alpha" / "nested"));
   const auto *outer = workspace.enclosing(root / "alpha" / "nested");
-  CHECK(outer != nullptr && outer->path == root / "alpha");
+  CHECK(outer != nullptr);
+  CHECK(outer->path == root / "alpha");
   CHECK(workspace.enclosing(root / "alpha") == nullptr);
   CHECK(workspace.enclosing(root / "alphabet") == nullptr);
 
   // One holding a folder in the list is let in beside it, and reports it.
   const auto inside = workspace.enclosed_by(root);
-  CHECK(inside.size() == 1 && inside.front()->path == root / "alpha");
+  CHECK(inside.size() == 1);
+  CHECK(inside.front()->path == root / "alpha");
   CHECK(workspace.add(root));
   CHECK(workspace.enclosing(root / "alpha")->path == root);
   CHECK(workspace.enclosed_by(root / "alpha").empty());
 }
 
-void test_revision_tracks_changes(const fs::path &root) {
+TEST_CASE("revision tracks changes") {
+  const Folders root;
   megatoy::workspace::Workspace workspace;
   const auto initial = workspace.revision();
   CHECK(workspace.add(root / "alpha"));
@@ -155,16 +163,55 @@ void test_revision_tracks_changes(const fs::path &root) {
   CHECK(workspace.revision() == after_add);
 }
 
-void test_path_comparison_policy(const fs::path &root) {
+TEST_CASE("path comparison policy") {
+  const Folders root;
   const auto alpha = root / "alpha";
   CHECK(megatoy::workspace::paths_equal(alpha, alpha.string() + "/"));
   CHECK(megatoy::workspace::paths_equal(alpha, alpha / "nested" / ".."));
   CHECK(!megatoy::workspace::paths_equal(alpha, root / "beta"));
 }
 
-} // namespace
+TEST_CASE("workspace rename keeps position and refuses collisions") {
+  const TempDir root;
+  const auto first = root / "one";
+  const auto second = root / "two";
+  const auto third = root / "three";
+  fs::create_directories(first);
+  fs::create_directories(second);
+  fs::create_directories(third);
 
-void test_same_named_folders_are_told_apart(const fs::path &root) {
+  megatoy::workspace::Workspace workspace;
+  CHECK(workspace.add(first));
+  CHECK(workspace.add(second));
+  CHECK(workspace.add(third));
+  const auto revision = workspace.revision();
+
+  const auto *stored = workspace.find(second);
+  CHECK(stored != nullptr);
+  const auto stored_path = stored->path;
+
+  // Onto a path another folder already occupies: refused, nothing moves.
+  CHECK(!workspace.rename(stored_path, third));
+  CHECK(workspace.revision() == revision);
+
+  const auto renamed = root / "second";
+  fs::rename(second, renamed);
+  CHECK(workspace.rename(stored_path, renamed));
+  CHECK(workspace.revision() != revision);
+
+  const auto &folders = workspace.folders();
+  CHECK(folders.size() == 3);
+  CHECK(folders[1].name == "second");
+  CHECK(workspace.contains(renamed));
+  CHECK(workspace.contains(first));
+  CHECK(workspace.contains(third));
+
+  // A path nobody registered is not renamed into the list.
+  CHECK(!workspace.rename(root / "never-added", root / "nope"));
+}
+
+TEST_CASE("same named folders are told apart") {
+  const Folders root;
   using megatoy::workspace::Workspace;
   const auto first = root / "names" / "songs" / "patches";
   const auto second = root / "names" / "home" / "desk" / "patches";
@@ -190,20 +237,4 @@ void test_same_named_folders_are_told_apart(const fs::path &root) {
   CHECK(workspace.telling_parents(*workspace.find(second)) == "desk/");
 }
 
-int main() {
-  const auto root = make_root();
-
-  test_add_remove_and_dedupe(root);
-  test_order_and_default_save_folder(root);
-  test_missing_folder_is_kept(root);
-  test_refresh_recovers_folder_availability(root);
-  test_owner_lookup(root);
-  test_nesting_is_seen_both_ways(root);
-  test_same_named_folders_are_told_apart(root);
-  test_revision_tracks_changes(root);
-  test_path_comparison_policy(root);
-
-  fs::remove_all(root);
-  std::cout << "All workspace tests passed\n";
-  return 0;
-}
+} // namespace

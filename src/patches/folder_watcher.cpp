@@ -21,10 +21,18 @@ void FolderWatcher::watch(const std::vector<std::filesystem::path> &) {}
 bool FolderWatcher::take_settled_change(std::chrono::milliseconds) {
   return false;
 }
+std::vector<std::filesystem::path> FolderWatcher::pause() { return {}; }
+void FolderWatcher::resume(const std::vector<std::filesystem::path> &) {}
 
 #else
 
 namespace {
+
+#if defined(_WIN32)
+constexpr bool kOpenFilesHoldFolders = true;
+#else
+constexpr bool kOpenFilesHoldFolders = false;
+#endif
 
 /// Whether a path below the watched folder passes through a hidden entry.
 bool is_hidden(const std::filesystem::path &relative) {
@@ -132,6 +140,32 @@ bool FolderWatcher::take_settled_change(std::chrono::milliseconds quiet) {
   }
   impl_->pending = false;
   return true;
+}
+
+std::vector<std::filesystem::path> FolderWatcher::pause() {
+  std::vector<std::filesystem::path> folders;
+  if (kOpenFilesHoldFolders) {
+    {
+      std::lock_guard lock(impl_->mutex);
+      for (const auto &[id, root] : impl_->roots) {
+        folders.push_back(root);
+      }
+    }
+    // Returns once the notice being handled, if any, is done with.
+    watch({});
+  }
+  return folders;
+}
+
+void FolderWatcher::resume(const std::vector<std::filesystem::path> &folders) {
+  if (folders.empty()) {
+    return;
+  }
+  watch(folders);
+  // What changed meanwhile went unseen, so it is taken that something did.
+  std::lock_guard lock(impl_->mutex);
+  impl_->pending = true;
+  impl_->last_change = Impl::Clock::now();
 }
 
 #endif

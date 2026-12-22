@@ -1,31 +1,15 @@
 // A dialog's warning comes and goes as its field is typed into; the dialog
 // keeps its height through it.
 
-#include "../test_check.hpp"
 #include "gui/components/confirmation_dialog.hpp"
+#include "support/headless_imgui.hpp"
+#include "support/test.hpp"
 
 #include <filesystem>
-#include <imgui.h>
 #include <imgui_internal.h>
-#include <iostream>
 #include <string>
 
 namespace {
-
-struct Gui {
-  Gui() {
-    ImGui::CreateContext();
-    auto &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.DisplaySize = ImVec2(1600, 900);
-    io.DeltaTime = 1.0f / 60.0f;
-    unsigned char *pixels = nullptr;
-    int width = 0;
-    int height = 0;
-    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-  }
-  ~Gui() { ImGui::DestroyContext(); }
-};
 
 struct Dialogs {
   UIState::ConfirmationState confirmation;
@@ -50,8 +34,8 @@ struct Dialogs {
   }
 };
 
-void test_new_patch_dialog_keeps_its_height() {
-  Gui gui;
+TEST_CASE("new patch dialog keeps its height") {
+  HeadlessImGui gui;
   Dialogs dialogs;
   dialogs.new_patch.request(std::filesystem::temp_directory_path(),
                             {{".dmp", "DefleMask Preset", false}}, {});
@@ -64,8 +48,8 @@ void test_new_patch_dialog_keeps_its_height() {
   CHECK(dialogs.height() == empty);
 }
 
-void test_text_prompt_keeps_its_height() {
-  Gui gui;
+TEST_CASE("text prompt keeps its height") {
+  HeadlessImGui gui;
   Dialogs dialogs;
   dialogs.text_prompt.request(
       "Rename", "Name", "lead", "Rename", {}, [](const std::string &value) {
@@ -79,9 +63,3 @@ void test_text_prompt_keeps_its_height() {
 
 } // namespace
 
-int main() {
-  test_new_patch_dialog_keeps_its_height();
-  test_text_prompt_keeps_its_height();
-  std::cout << "All dialog height tests passed\n";
-  return 0;
-}

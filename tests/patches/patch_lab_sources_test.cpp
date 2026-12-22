@@ -1,20 +1,19 @@
-#include "../patches/session_test_environment.hpp"
 #include "patches/patch_display.hpp"
 #include "patches/patch_lab_sources.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <algorithm>
 
 namespace {
 
-void test_source_list() {
-  session_tests::Environment env("lab_sources");
+TEST_CASE("source list") {
+  session_tests::Environment env;
   auto &session = env.session;
   session.repository().set_show_builtin_presets(false);
   CHECK(ui::build_entry_list(session.repository()).empty());
-  CHECK(patches::write_patch({}, env.folder / "zebra.dmp"));
-  CHECK(patches::write_patch({}, env.folder / "Alpha.dmp"));
-  std::filesystem::create_directories(env.folder / "sub");
-  CHECK(patches::write_patch({}, env.folder / "sub" / "deep.dmp"));
+  add_patch(env.folder / "zebra.dmp");
+  add_patch(env.folder / "Alpha.dmp");
+  add_patch(env.folder / "sub" / "deep.dmp");
   session.repository().refresh();
   const auto entries = ui::build_entry_list(session.repository());
   CHECK(entries.size() == 3);
@@ -30,11 +29,14 @@ void test_source_list() {
   CHECK(session.activate(alpha.id()));
   const auto all = ui::patch_lab_sources(session, entries, "");
   CHECK(all.size() == 8);
-  CHECK(all[0].kind == ui::SourceRowKind::Heading && all[0].text() == "Open");
+  CHECK(all[0].kind == ui::SourceRowKind::Heading);
+  CHECK(all[0].text() == "Open");
   CHECK(all[1].kind == ui::SourceRowKind::Document);
   CHECK(all[1].text() == "Untitled");
-  CHECK(all[2].document == &zebra && all[2].text() == "zebra");
-  CHECK(all[3].document == &alpha && all[3].text() == "Alpha");
+  CHECK(all[2].document == &zebra);
+  CHECK(all[2].text() == "zebra");
+  CHECK(all[3].document == &alpha);
+  CHECK(all[3].text() == "Alpha");
   CHECK(all[4].kind == ui::SourceRowKind::Heading);
   CHECK(all[4].text() == "Patches");
   CHECK(all[5].kind == ui::SourceRowKind::Entry);
@@ -66,8 +68,8 @@ void test_source_list() {
   CHECK(closed[0].kind == ui::SourceRowKind::Entry);
 }
 
-void test_source_labels() {
-  session_tests::Environment env("lab_source_labels");
+TEST_CASE("source labels") {
+  session_tests::Environment env;
   const auto &repository = env.session.repository();
   patches::PatchEntry entry;
   CHECK(ui::patch_lab_entry_label(repository, entry) == "(unnamed patch)");
@@ -100,7 +102,3 @@ void test_source_labels() {
 
 } // namespace
 
-int main() {
-  test_source_list();
-  test_source_labels();
-}

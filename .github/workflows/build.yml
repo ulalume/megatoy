@@ -16,6 +16,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# --parallel without a number starts every compile at once under make.
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
 jobs:
   build-linux:
     name: Build Linux
@@ -55,7 +59,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=install
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release
 
       - name: Test
         run: ctest --test-dir build --timeout 120 --output-on-failure
@@ -101,7 +105,7 @@ jobs:
         run: cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DMEGATOY_SANITIZE=ON
 
       - name: Build
-        run: cmake --build build-asan --parallel
+        run: cmake --build build-asan
 
       - name: Test
         env:
@@ -119,7 +123,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_INSTALL_PREFIX=install
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release
 
       - name: Test
         run: ctest --test-dir build --timeout 120 --output-on-failure
@@ -138,7 +142,7 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_INSTALL_PREFIX=install
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release
 
       - name: Test
         run: ctest --test-dir build --timeout 120 --output-on-failure
@@ -172,7 +176,7 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release
 
       - name: Test
         shell: pwsh
@@ -197,7 +201,7 @@ jobs:
         run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build-web --target megatoy --parallel
+        run: cmake --build build-web --target megatoy
 
       - name: Upload web-dist
         uses: actions/upload-artifact@v4

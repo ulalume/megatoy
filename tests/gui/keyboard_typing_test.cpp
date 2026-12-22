@@ -1,9 +1,8 @@
-#include "../test_check.hpp"
 #include "gui/input/key_name_utils.hpp"
 #include "gui/input/key_positions.hpp"
 #include "gui/input/keyboard_typing.hpp"
+#include "support/test.hpp"
 
-#include <iostream>
 #include <map>
 #include <set>
 #include <utility>
@@ -59,7 +58,7 @@ struct TestEnvironment {
   }
 };
 
-void test_auto_layout_maps_semitones_and_octave_rollover() {
+TEST_CASE("auto layout maps semitones and octave rollover") {
   const std::vector<ym2612::Note> expected{
       {3, Key::C},       {3, Key::C_SHARP}, {3, Key::D},
       {3, Key::D_SHARP}, {3, Key::E},       {3, Key::F},
@@ -77,12 +76,13 @@ void test_auto_layout_maps_semitones_and_octave_rollover() {
     CHECK(mapping.at(keys[i]) == expected[i]);
   }
   CHECK(!mapping.contains(SDL_SCANCODE_UNKNOWN));
-  CHECK(keys[0] == SDL_SCANCODE_A && keys[1] == SDL_SCANCODE_W);
-  CHECK(keys[16] == SDL_SCANCODE_SEMICOLON &&
-        keys[19] == SDL_SCANCODE_BACKSLASH);
+  CHECK(keys[0] == SDL_SCANCODE_A);
+  CHECK(keys[1] == SDL_SCANCODE_W);
+  CHECK(keys[16] == SDL_SCANCODE_SEMICOLON);
+  CHECK(keys[19] == SDL_SCANCODE_BACKSLASH);
 }
 
-void test_non_chromatic_scales_use_white_key_positions() {
+TEST_CASE("non chromatic scales use white key positions") {
   const auto major = ui::create_key_mappings(
       Scale::MAJOR, Key::G, 2, ui::layout_of(ui::typing_key_places));
   const std::vector<SDL_Scancode> keys{
@@ -102,7 +102,7 @@ void test_non_chromatic_scales_use_white_key_positions() {
   CHECK(!major.contains(SDL_SCANCODE_O));
 }
 
-void test_custom_layouts_allow_empty_short_and_unterminated_input() {
+TEST_CASE("custom layouts allow empty short and unterminated input") {
   for (const auto scale : {Scale::CHROMATIC, Scale::MAJOR}) {
     CHECK(ui::create_key_mappings(scale, Key::C, 4, {}).empty());
     CHECK(ui::create_key_mappings(scale, Key::C, 4, {SDL_SCANCODE_UNKNOWN})
@@ -125,7 +125,7 @@ void test_custom_layouts_allow_empty_short_and_unterminated_input() {
   CHECK(stopped.contains(SDL_SCANCODE_Z));
 }
 
-void test_two_keyboards_each_start_on_c() {
+TEST_CASE("two keyboards each start on c") {
   const auto keyboards =
       ui::standard_typing_keys(TypingKeyboardLayout::TwoKeyboards);
   CHECK(keyboards.size() == 2);
@@ -155,7 +155,8 @@ void test_two_keyboards_each_start_on_c() {
   }
   for (const auto key : {SDL_SCANCODE_A, SDL_SCANCODE_APOSTROPHE,
                          SDL_SCANCODE_1, SDL_SCANCODE_MINUS}) {
-    CHECK(!lower.contains(key) && !upper.contains(key));
+    CHECK(!lower.contains(key));
+    CHECK(!upper.contains(key));
   }
   CHECK((keyboards[0].octave ==
          ui::OctavePlaces{SDL_SCANCODE_A, SDL_SCANCODE_APOSTROPHE}));
@@ -163,7 +164,7 @@ void test_two_keyboards_each_start_on_c() {
          ui::OctavePlaces{SDL_SCANCODE_1, SDL_SCANCODE_MINUS}));
 }
 
-void test_two_keyboards_each_start_on_the_scale_s_first_note() {
+TEST_CASE("two keyboards each start on the scale s first note") {
   const auto keyboards =
       ui::standard_typing_keys(TypingKeyboardLayout::TwoKeyboards);
   // Five notes to the octave: a row's first key is the first note all the
@@ -182,7 +183,7 @@ void test_two_keyboards_each_start_on_the_scale_s_first_note() {
   CHECK(!upper.contains(SDL_SCANCODE_2));
 }
 
-void test_the_layout_says_how_many_keyboards_are_played() {
+TEST_CASE("the layout says how many keyboards are played") {
   UIPreferences prefs;
   CHECK(ui::typing_keyboards(prefs) ==
         ui::standard_typing_keys(TypingKeyboardLayout::OneKeyboard));
@@ -203,7 +204,7 @@ void test_the_layout_says_how_many_keyboards_are_played() {
   CHECK(prefs.midi_keyboard_layout == 0);
 }
 
-void test_custom_keys_start_as_the_layout_s_own() {
+TEST_CASE("custom keys start as the layout s own") {
   for (const auto layout : {TypingKeyboardLayout::OneKeyboard,
                             TypingKeyboardLayout::TwoKeyboards}) {
     UIPreferences prefs;
@@ -222,7 +223,7 @@ void test_custom_keys_start_as_the_layout_s_own() {
   }
 }
 
-void test_each_layout_keeps_custom_keys_of_its_own() {
+TEST_CASE("each layout keeps custom keys of its own") {
   UIPreferences prefs;
   prefs.midi_keyboard_custom_keys = true;
   prefs.custom_typing_keys = {
@@ -269,7 +270,7 @@ void test_each_layout_keeps_custom_keys_of_its_own() {
         ui::typing_layout_max_custom_slots);
 }
 
-void test_a_note_two_keys_play_sounds_from_the_first_down_to_the_last_up() {
+TEST_CASE("a note two keys play sounds from the first down to the last up") {
   TestEnvironment env;
   const ym2612::Note shared{4, Key::C};
   const Mapping mapping{{SDL_SCANCODE_A, shared}, {SDL_SCANCODE_S, shared}};
@@ -293,7 +294,7 @@ void test_a_note_two_keys_play_sounds_from_the_first_down_to_the_last_up() {
   CHECK(env.off.size() == 2);
 }
 
-void test_the_upper_keyboard_has_octave_keys_of_its_own() {
+TEST_CASE("the upper keyboard has octave keys of its own") {
   TestEnvironment env;
   env.context.upper_octave_down_key = SDL_SCANCODE_1;
   env.context.upper_octave_up_key = SDL_SCANCODE_MINUS;
@@ -317,7 +318,7 @@ void test_the_upper_keyboard_has_octave_keys_of_its_own() {
   CHECK(env.off.empty());
 }
 
-void test_press_hold_and_release_emit_one_pair_of_events() {
+TEST_CASE("press hold and release emit one pair of events") {
   TestEnvironment env;
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}},
                         {SDL_SCANCODE_S, {4, Key::E}}};
@@ -344,7 +345,7 @@ void test_press_hold_and_release_emit_one_pair_of_events() {
   CHECK(env.input.active_keyboard_notes.empty());
 }
 
-void test_release_uses_the_note_started_before_a_remap() {
+TEST_CASE("release uses the note started before a remap") {
   TestEnvironment env;
   const Mapping original{{SDL_SCANCODE_A, {3, Key::B}}};
   const Mapping remapped{{SDL_SCANCODE_A, {5, Key::D}}};
@@ -360,7 +361,7 @@ void test_release_uses_the_note_started_before_a_remap() {
   CHECK(env.on.back().first == remapped.at(SDL_SCANCODE_A));
 }
 
-void test_release_after_key_leaves_mapping() {
+TEST_CASE("release after key leaves mapping") {
   TestEnvironment env;
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}}};
   env.press(SDL_SCANCODE_A, true, mapping);
@@ -381,7 +382,7 @@ void test_release_after_key_leaves_mapping() {
   CHECK(env.off.size() == 2);
 }
 
-void test_octave_keys_are_edge_triggered_and_bounded() {
+TEST_CASE("octave keys are edge triggered and bounded") {
   TestEnvironment env;
   env.input.keyboard_typing_octave = 0;
   env.press(SDL_SCANCODE_COMMA, true);
@@ -402,7 +403,7 @@ void test_octave_keys_are_edge_triggered_and_bounded() {
   CHECK(env.off.empty());
 }
 
-void test_a_key_given_while_typing_is_kept_quiet_plays_nothing() {
+TEST_CASE("a key given while typing is kept quiet plays nothing") {
   TestEnvironment env;
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}},
                         {SDL_SCANCODE_S, {4, Key::D}}};
@@ -438,7 +439,7 @@ void test_a_key_given_while_typing_is_kept_quiet_plays_nothing() {
   CHECK(env.input.keyboard_typing_octave == 5);
 }
 
-void test_disabled_octave_keys_and_absent_callbacks_are_supported() {
+TEST_CASE("disabled octave keys and absent callbacks are supported") {
   TestEnvironment env;
   env.context.octave_down_key = SDL_SCANCODE_UNKNOWN;
   env.context.octave_up_key = SDL_SCANCODE_UNKNOWN;
@@ -455,7 +456,7 @@ void test_disabled_octave_keys_and_absent_callbacks_are_supported() {
   CHECK(env.off.empty());
 }
 
-void test_a_place_is_found_by_the_name_browsers_give_it() {
+TEST_CASE("a place is found by the name browsers give it") {
   CHECK(ui::place_named("KeyA") == SDL_SCANCODE_A);
   CHECK(ui::place_named("KeyZ") == SDL_SCANCODE_Z);
   CHECK(ui::place_named("Digit1") == SDL_SCANCODE_1);
@@ -470,7 +471,7 @@ void test_a_place_is_found_by_the_name_browsers_give_it() {
   CHECK(ui::place_named("") == SDL_SCANCODE_UNKNOWN);
 }
 
-void test_a_learned_character_names_its_key_and_moves_no_note() {
+TEST_CASE("a learned character names its key and moves no note") {
   ui::TypedCharacters characters;
   const unsigned before = characters.revision();
   CHECK(characters.at(SDL_SCANCODE_A) == SDLK_A);
@@ -497,7 +498,7 @@ void test_a_learned_character_names_its_key_and_moves_no_note() {
   CHECK(ui::place_name(SDL_SCANCODE_A, characters) == "A");
 }
 
-void test_only_the_character_of_a_character_key_is_learned() {
+TEST_CASE("only the character of a character key is learned") {
   ui::TypedCharacters characters;
 
   // The keypad's 1 is not the 1 over the letters.
@@ -521,7 +522,7 @@ void test_only_the_character_of_a_character_key_is_learned() {
   CHECK(characters.at(SDL_SCANCODE_S) == SDLK_O);
 }
 
-void test_key_names_follow_what_is_learned() {
+TEST_CASE("key names follow what is learned") {
   ui::TypedCharacters characters;
   CHECK(ui::place_name(SDL_SCANCODE_BACKSLASH, characters) == "\\");
   CHECK(ui::place_name(SDL_SCANCODE_LEFTBRACKET, characters) == "[");
@@ -547,7 +548,7 @@ void test_key_names_follow_what_is_learned() {
   CHECK(ui::place_name(SDL_SCANCODE_UNKNOWN, characters).empty());
 }
 
-void test_a_sign_has_no_name_until_its_key_is_known() {
+TEST_CASE("a sign has no name until its key is known") {
   ui::TypedCharacters characters;
   characters.start_from_a_guess();
   CHECK(!characters.knows(SDL_SCANCODE_LEFTBRACKET));
@@ -589,7 +590,7 @@ void test_a_sign_has_no_name_until_its_key_is_known() {
   CHECK(ui::place_name(SDL_SCANCODE_LEFTBRACKET, from_system) == "[");
 }
 
-void test_an_older_file_s_keys_become_places() {
+TEST_CASE("an older file s keys become places") {
   // Without a keyboard to ask, SDL answers for a US one.
   CHECK(ui::place_of(ImGuiKey_A) == SDL_SCANCODE_A);
   CHECK(ui::place_of(ImGuiKey_Comma) == SDL_SCANCODE_COMMA);
@@ -627,29 +628,3 @@ void test_an_older_file_s_keys_become_places() {
 
 } // namespace
 
-int main() {
-  test_auto_layout_maps_semitones_and_octave_rollover();
-  test_non_chromatic_scales_use_white_key_positions();
-  test_custom_layouts_allow_empty_short_and_unterminated_input();
-  test_a_place_is_found_by_the_name_browsers_give_it();
-  test_a_learned_character_names_its_key_and_moves_no_note();
-  test_only_the_character_of_a_character_key_is_learned();
-  test_key_names_follow_what_is_learned();
-  test_a_sign_has_no_name_until_its_key_is_known();
-  test_an_older_file_s_keys_become_places();
-  test_two_keyboards_each_start_on_c();
-  test_two_keyboards_each_start_on_the_scale_s_first_note();
-  test_the_layout_says_how_many_keyboards_are_played();
-  test_custom_keys_start_as_the_layout_s_own();
-  test_each_layout_keeps_custom_keys_of_its_own();
-  test_press_hold_and_release_emit_one_pair_of_events();
-  test_a_note_two_keys_play_sounds_from_the_first_down_to_the_last_up();
-  test_the_upper_keyboard_has_octave_keys_of_its_own();
-  test_release_uses_the_note_started_before_a_remap();
-  test_release_after_key_leaves_mapping();
-  test_octave_keys_are_edge_triggered_and_bounded();
-  test_disabled_octave_keys_and_absent_callbacks_are_supported();
-  test_a_key_given_while_typing_is_kept_quiet_plays_nothing();
-  std::cout << "All keyboard typing tests passed\n";
-  return 0;
-}

@@ -1,5 +1,5 @@
-#include "../test_check.hpp"
 #include "patches/patch_tree_navigation.hpp"
+#include "support/test.hpp"
 
 #include <string>
 #include <vector>
@@ -16,7 +16,7 @@ std::vector<patches::PatchEntry> make_tree() {
           {.relative_path = "outside.gin"}};
 }
 
-void test_reveal() {
+TEST_CASE("reveal") {
   const auto tree = make_tree();
   TreeRevealState state;
   CHECK(!reveal_tree_selection(state, tree, "", 1, false));
@@ -28,13 +28,16 @@ void test_reveal() {
   CHECK(!reveal_tree_selection(state, tree, "root/sub/lead.gin", 1, false));
   CHECK(!reveal_tree_selection(state, tree, "root/sub/lead.gin", 2, false));
   const auto top = reveal_tree_selection(state, tree, "outside.gin", 2, false);
-  CHECK(top && top->empty());
+  CHECK(top);
+  CHECK(top->empty());
   const auto filtered =
       reveal_tree_selection(state, tree, "root/sub/lead.gin", 2, true);
-  CHECK(filtered && filtered->empty());
+  CHECK(filtered);
+  CHECK(filtered->empty());
   CHECK(!reveal_tree_selection(state, tree, "root/sub/lead.gin", 2, false));
   CHECK(!reveal_tree_selection(state, tree, "", 2, false));
-  CHECK(state.selection.empty() && !state.pending);
+  CHECK(state.selection.empty());
+  CHECK(!state.pending);
 
   CHECK(!reveal_tree_selection(state, {}, "root/sub/lead.gin", 3, false));
   CHECK(state.pending);
@@ -52,13 +55,14 @@ void test_reveal() {
   CHECK(!reveal_tree_selection(state, {}, "root/sub/lead.gin", 7, true));
   const auto retry_filtered =
       reveal_tree_selection(state, tree, "root/sub/lead.gin", 8, true);
-  CHECK(retry_filtered && retry_filtered->empty());
+  CHECK(retry_filtered);
+  CHECK(retry_filtered->empty());
   CHECK(!reveal_tree_selection(state, tree, "missing.gin", 9, false));
   CHECK(!reveal_tree_selection(state, tree, "", 9, false));
   CHECK(!state.pending);
 }
 
-void test_scroll() {
+TEST_CASE("scroll") {
   CHECK(!scroll_for_row(2, 0, 10, 100, 10));
   CHECK(!scroll_for_row(1, 0, 10, 100, 10));
   CHECK(!scroll_for_row(10, 0, 10, 100, 10));
@@ -71,7 +75,7 @@ void test_scroll() {
   CHECK(scroll_for_row(0, 20, 10, 5, 22) == 20.0f);
 }
 
-void test_drop_rows() {
+TEST_CASE("drop rows") {
   const auto tree = make_tree();
   const auto rows = flatten_visible_rows(tree, {"root", "root/sub"});
   CHECK(rows.size() == 4);
@@ -101,8 +105,3 @@ void test_drop_rows() {
 
 } // namespace
 
-int main() {
-  test_reveal();
-  test_scroll();
-  test_drop_rows();
-}

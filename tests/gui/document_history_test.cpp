@@ -1,18 +1,19 @@
-#include "../test_check.hpp"
 #include "app_context.hpp"
 #include "app_services.hpp"
 #include "app_state.hpp"
-#include "audio/audio_transport.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "history/snapshot_entry.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_services.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/headless_imgui.hpp"
+#include "support/silent_transport.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 
 #include <cstdlib>
 #include <filesystem>
-#include <imgui.h>
 #include <imgui_internal.h>
 #include <memory>
 #include <optional>
@@ -60,13 +61,6 @@ private:
   std::optional<std::string> previous_;
 };
 
-class SilentTransport final : public AudioTransport {
-public:
-  bool start(std::uint32_t, RenderCallback) override { return false; }
-  void stop() override {}
-  bool is_active() const override { return false; }
-};
-
 class TestPlatform final : public platform::PlatformServicesProvider {
 public:
   platform::StdFileSystem &file_system() override { return file_system_; }
@@ -83,6 +77,18 @@ public:
 
 private:
   platform::StdFileSystem file_system_;
+};
+
+/// The app's services, with a home of their own.
+struct App {
+  App() { fs::create_directories(root / "home"); }
+
+  TempDir root;
+  ScopedHome home{root / "home"};
+  TestPlatform platform;
+  AppServices services{platform};
+  AppState state;
+  AppContext context{services, state};
 };
 
 void edit(AppContext &context, const std::string &label,
@@ -114,13 +120,11 @@ void change_feedback(history::HistoryManager &manager, AppContext &context,
 
 /// Undo pressed while a control is held leaves the change it is making, which
 /// becomes a step as it is let go of.
-void test_shortcuts_wait_for_a_held_control(AppContext &context) {
-  ImGui::CreateContext();
+TEST_CASE("shortcuts wait for a held control") {
+  App app;
+  auto &context = app.context;
+  const HeadlessImGui gui;
   auto &io = ImGui::GetIO();
-  io.IniFilename = nullptr;
-  io.DisplaySize = ImVec2(400, 300);
-  io.DeltaTime = 1.0f / 60.0f;
-  io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
   io.ConfigInputTrickleEventQueue = false;
   const auto press_undo = [&](bool holding) {
     for (const bool down : {true, false}) {
@@ -149,10 +153,11 @@ void test_shortcuts_wait_for_a_held_control(AppContext &context) {
   CHECK(context.services.history().undo_label() == "Second");
   press_undo(/*holding=*/false);
   CHECK(feedback == 2);
-  ImGui::DestroyContext();
 }
 
-void test_merge_undo_redo_and_new_edit(AppContext &context) {
+TEST_CASE("merge undo redo and new edit") {
+  App app;
+  auto &context = app.context;
   auto &feedback =
       context.services.patch_session.current_patch().instrument.feedback;
   feedback = 0;
@@ -178,7 +183,18 @@ void test_merge_undo_redo_and_new_edit(AppContext &context) {
   CHECK(feedback == 0);
 }
 
-void test_empty_and_cancelled_transactions_preserve_redo(AppContext &context) {
+TEST_CASE("edits with different merge keys stay apart") {
+  App app;
+  history::HistoryManager manager;
+  change_feedback(manager, app.context, 1, "First", "first");
+  change_feedback(manager, app.context, 2, "Second", "second");
+  manager.undo(app.context);
+  CHECK(manager.undo_label() == "First");
+}
+
+TEST_CASE("empty and cancelled transactions preserve redo") {
+  App app;
+  auto &context = app.context;
   auto &feedback =
       context.services.patch_session.current_patch().instrument.feedback;
   feedback = 0;
@@ -206,7 +222,9 @@ void test_empty_and_cancelled_transactions_preserve_redo(AppContext &context) {
   CHECK(feedback == 2);
 }
 
-void test_history_capacity_keeps_the_most_recent_edits(AppContext &context) {
+TEST_CASE("history capacity keeps the most recent edits") {
+  App app;
+  auto &context = app.context;
   auto &feedback =
       context.services.patch_session.current_patch().instrument.feedback;
   for (const std::size_t capacity : {0u, 2u}) {
@@ -232,7 +250,9 @@ void test_history_capacity_keeps_the_most_recent_edits(AppContext &context) {
   }
 }
 
-void test_clear_and_reset_cancel_pending_work(AppContext &context) {
+TEST_CASE("clear and reset cancel pending work") {
+  App app;
+  auto &context = app.context;
   history::HistoryManager manager;
   for (const bool reset : {false, true}) {
     change_feedback(manager, context, 1, "One");
@@ -259,9 +279,10 @@ void test_clear_and_reset_cancel_pending_work(AppContext &context) {
   }
 }
 
-void test_rejected_operator_paste_preserves_undo_and_redo(AppContext &context) {
-  ImGui::CreateContext();
-  ImGui::GetIO().IniFilename = nullptr;
+TEST_CASE("rejected operator paste preserves undo and redo") {
+  App app;
+  auto &context = app.context;
+  const HeadlessImGui gui;
   std::string text = "31 20 10 8 6 40 2 3 1 0\n";
   auto &platform = ImGui::GetPlatformIO();
   platform.Platform_ClipboardUserData = &text;
@@ -300,15 +321,13 @@ void test_rejected_operator_paste_preserves_undo_and_redo(AppContext &context) {
   CHECK(manager.redo_label() == "Paste to OP1");
   manager.redo(context);
   CHECK(session.capture_snapshot() == pasted);
-  ImGui::DestroyContext();
 }
 
-void run(const fs::path &root) {
-  ScopedHome home(root / "home");
-  TestPlatform platform;
-  AppServices services(platform);
-  AppState state;
-  AppContext context{services, state};
+TEST_CASE("each document has its own history") {
+  App app;
+  auto &context = app.context;
+  auto &services = app.services;
+  auto &state = app.state;
   auto &session = services.patch_session;
 
   const auto first = session.active_document_id();
@@ -366,22 +385,6 @@ void run(const fs::path &root) {
   CHECK(services.histories.count(first) == 1);
   CHECK(ui.documents.size() == 1);
   CHECK(ui.documents.count(first) == 1);
-
-  test_shortcuts_wait_for_a_held_control(context);
-  test_merge_undo_redo_and_new_edit(context);
-  test_empty_and_cancelled_transactions_preserve_redo(context);
-  test_history_capacity_keeps_the_most_recent_edits(context);
-  test_clear_and_reset_cancel_pending_work(context);
-  test_rejected_operator_paste_preserves_undo_and_redo(context);
 }
 
 } // namespace
-
-int main() {
-  const auto root = fs::temp_directory_path() / "megatoy_document_history_test";
-  fs::remove_all(root);
-  fs::create_directories(root / "home");
-  run(root);
-  fs::remove_all(root);
-  return 0;
-}
