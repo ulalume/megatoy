@@ -2,15 +2,12 @@
 
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
-#include "audio/audio_command.hpp"
-#include "core/status.hpp"
 #include "gui/envelope/envelope_curve.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_renderer.hpp"
-#include "gui/window_title.hpp"
 #include "midi/midi_commands.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "platform/frame_scheduler.hpp"
@@ -30,8 +27,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #endif
-#include <algorithm>
-#include <imgui.h>
 #include <iostream>
 #include <utility>
 
@@ -151,9 +146,7 @@ void draw_frame(ui::UiContext &ctx) {
     ~Done() { flag = false; }
   } done{drawing};
 
-  auto &services = ctx.services;
-  auto &prefs = ctx.state.prefs;
-
+  const auto &prefs = ctx.state.prefs;
   ctx.midi->poll();
   if (auto ports = ctx.midi->take_changed_ports()) {
     ctx.state.connected_midi_inputs = std::move(*ports);
@@ -167,24 +160,6 @@ void draw_frame(ui::UiContext &ctx) {
   // afterwards, the graph would keep the old note until something else moved.
   ui::envelope::set_reference_midi_note(prefs.envelope_reference_midi_note);
   ui::render_all(ctx);
-  const auto &saved_prefs = services.preference_manager.ui_preferences();
-  app::apply_audio_preferences(services.audio_manager, prefs, &saved_prefs);
-  // Reopening the device has to happen here rather than through the audio
-  // command queue: that queue is drained by the device's own callback.
-  if (prefs.audio_buffer_frames != saved_prefs.audio_buffer_frames &&
-      !services.audio_manager.set_buffer_frames(prefs.audio_buffer_frames)) {
-    if (services.audio_manager.is_running()) {
-      megatoy::status::error(
-          "Audio device would not reopen at that buffer size.");
-    } else {
-      megatoy::status::error(
-          "Audio device unavailable -- megatoy is running without sound.",
-          megatoy::status::lasts::kUntilClosed);
-    }
-    // Show the size the device is actually using.
-    prefs.audio_buffer_frames = services.audio_manager.buffer_frames();
-  }
-  services.preference_manager.set_ui_preferences(prefs);
   ctx.gui.end_frame();
 }
 

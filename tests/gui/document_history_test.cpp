@@ -1,4 +1,5 @@
 #include "app/document_actions.hpp"
+#include "app/frame.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
@@ -152,7 +153,7 @@ TEST_CASE("each document has its own history") {
 
   // What a closed document kept goes with it.
   CHECK(session.close_document(second));
-  services.prune_histories();
+  app::begin_frame(context);
   view.prune_documents([&session](patches::DocumentId id) {
     return session.find_document(id) != nullptr;
   });

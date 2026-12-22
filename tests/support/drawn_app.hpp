@@ -45,9 +45,8 @@ public:
   void frame() {
     imgui_items().clear();
     ImGui::NewFrame();
-    auto &prefs = app.state.prefs;
     ui::layouts::fit_footer_to_width();
-    ui::layouts::fit_footer_to_waveform(prefs.show_waveform);
+    ui::layouts::fit_footer_to_waveform(app.state.prefs.show_waveform);
     ui::layouts::fit_sidebar_to_width();
     ui::areas::close_empty_main_group();
     ui::window_chrome::begin_frame();
@@ -71,7 +70,6 @@ public:
 
     ui::handle_history_shortcuts(window.context);
     ui::render_all(window.context);
-    app.services.preference_manager.set_ui_preferences(prefs);
     if (lay_out) {
       ImGui::SetWindowFocus(
           ui::panel_window_id(ui::PATCH_EDITOR_TITLE).c_str());

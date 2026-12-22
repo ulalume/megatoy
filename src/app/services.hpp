@@ -34,8 +34,6 @@ struct AppServices {
 
   /// The active document's undo history.
   app::History &history();
-  /// Drop the histories of documents that are no longer open.
-  void prune_histories();
 };
 
 namespace app {

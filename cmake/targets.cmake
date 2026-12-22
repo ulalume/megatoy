@@ -71,6 +71,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/formats/ym2612_format_adapter.cpp
   src/formats/patch_registry.cpp
   src/app/document_actions.cpp
+  src/app/frame.cpp
   src/app/history.cpp
   src/app/save_actions.cpp
   src/midi/midi_input_manager.cpp

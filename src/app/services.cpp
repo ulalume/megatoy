@@ -161,12 +161,6 @@ app::History &AppServices::history() {
   return histories[patch_session.active_document_id()];
 }
 
-void AppServices::prune_histories() {
-  std::erase_if(histories, [this](const auto &entry) {
-    return patch_session.find_document(entry.first) == nullptr;
-  });
-}
-
 void AppServices::shutdown_app() {
   audio_manager.submit(audio::AudioCommand::all_notes_off());
 #if defined(MEGATOY_PLATFORM_DESKTOP)

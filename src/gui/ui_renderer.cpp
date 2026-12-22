@@ -3,6 +3,7 @@
 
 #include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
+#include "app/frame.hpp"
 #include "app/library_undo.hpp"
 #include "app/services.hpp"
 #include "gui/components/folder_scan_dialog.hpp"
@@ -24,7 +25,6 @@
 #include "platform/web/web_files.hpp"
 #endif
 #include <cassert>
-#include <chrono>
 #include <imgui.h>
 #include <string>
 #include <utility>
@@ -50,36 +50,15 @@ void render_save_export_popup_host(UiContext &ctx) {
 
 using namespace renderer_detail;
 
-/// Drops what closed documents kept.
-void prune_closed_documents(UiContext &ctx) {
-  const auto is_open = [&ctx](patches::DocumentId id) {
-    return ctx.services.patch_session.find_document(id) != nullptr;
-  };
-  ctx.services.prune_histories();
-  std::erase_if(ctx.state.disk_versions, [&is_open](const auto &version) {
-    return !is_open(version.first);
-  });
-  ctx.view.prune_documents(is_open);
-}
-
 void render_all(UiContext &ctx) {
   static FrameContexts contexts(ctx);
   // The cache is only valid for the UiContext it captured.
   assert(contexts.owner == &ctx);
 
-  prune_closed_documents(ctx);
-  ctx.services.patch_session.pin_modified_documents();
-
-  const auto now = std::chrono::steady_clock::now();
-  const bool periodic_check = now >= ctx.state.next_workspace_check;
-  if (periodic_check) {
-    ctx.state.next_workspace_check = now + std::chrono::seconds(2);
-    if (ctx.services.preference_manager.refresh_workspace_availability()) {
-      ctx.services.patch_session.sync_workspace();
-    }
-  }
-
-  app::follow_outside_changes(ctx, periodic_check);
+  app::begin_frame(ctx);
+  ctx.view.prune_documents([&ctx](patches::DocumentId id) {
+    return ctx.services.patch_session.find_document(id) != nullptr;
+  });
 
   // Per-frame values; everything else in the contexts is stable references.
   {
@@ -158,12 +137,10 @@ void render_all(UiContext &ctx) {
 
   handle_close_shortcut(ctx);
   handle_new_shortcut(ctx);
-  auto &session = ctx.services.patch_session;
-  session.apply_patch_to_audio_if_changed();
-  session.remember_open_documents();
-  const auto &active = session.active_document();
+  const auto &active = ctx.services.patch_session.active_document();
   ctx.gui.set_window_title(
       app_window_title(document_label(active), active.is_modified()));
+  app::end_frame(ctx);
 }
 
 } // namespace ui
