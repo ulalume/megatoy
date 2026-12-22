@@ -178,7 +178,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/os_file_drop.cpp
   src/gui/ui_frame_contexts.cpp
   src/gui/image/resource_manager.cpp
-  src/gui/image/stb_image_impl.cpp
   src/gui/image/texture_utils.cpp
   src/gui/imgui_ini_bridge.cpp
   src/gui/clipboard.cpp
@@ -268,7 +267,6 @@ target_include_directories(megatoy_logic PUBLIC
 target_include_directories(megatoy_core PUBLIC
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
-  ${stb_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_BINARY_DIR}
 )

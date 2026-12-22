@@ -110,15 +110,6 @@ if(NOT EMSCRIPTEN)
   megatoy_add_efsw()
 endif()
 
-# stb single-header image loader
-FetchContent_Declare(
-  stb
-  GIT_REPOSITORY https://github.com/nothings/stb.git
-  # stb publishes no releases; pinned to a known-good commit.
-  GIT_TAG        31c1ad37456438565541f4919958214b6e762fb4
-)
-FetchContent_MakeAvailable(stb)
-
 # chord_detector
 FetchContent_Declare(
   chord_detector
