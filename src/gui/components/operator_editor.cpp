@@ -208,7 +208,7 @@ void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
                          UIState::EnvelopeState::SliderState::None) {
   auto &state = widget.editor.operator_edit();
   auto &op = ym2612::operator_at(widget.instrument, widget.slot);
-  const auto range = ym2612::operator_field_range(field);
+  const int maximum = ym2612::operator_field_maximum(field);
   const auto labels = field_labels(field);
 
   // The handle on the graph and the slider set the same register, so pointing
@@ -227,9 +227,8 @@ void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
 
   int value = ym2612::read_operator_field(op, field);
   const bool changed =
-      vertical_size
-          ? named_vslider_int(id, *vertical_size, &value, range.max, range.min)
-          : named_slider_int(id, &value, range.min, range.max, value_format);
+      vertical_size ? named_vslider_int(id, *vertical_size, &value, maximum, 0)
+                    : named_slider_int(id, &value, 0, maximum, value_format);
   if (lit_elsewhere) {
     ImGui::PopStyleColor();
   }

@@ -6,26 +6,10 @@
 
 namespace ym2612 {
 
-OperatorFieldRange operator_field_range(OperatorField field) {
-  switch (field) {
-  case OperatorField::TotalLevel:
-    return {0, 127};
-  case OperatorField::AttackRate:
-  case OperatorField::DecayRate:
-  case OperatorField::SustainRate:
-    return {0, 31};
-  case OperatorField::SustainLevel:
-  case OperatorField::ReleaseRate:
-  case OperatorField::Multiple:
-    return {0, 15};
-  case OperatorField::KeyScale:
-    return {0, 3};
-  case OperatorField::Detune:
-    return {0, 6}; // linear -3..+3, not the register encoding
-  case OperatorField::SsgType:
-    return {0, 7};
-  }
-  return {0, 0};
+int operator_field_maximum(OperatorField field) {
+  // Seven steps, -3 to +3: the register's eight hold zero twice.
+  return field == OperatorField::Detune ? 6
+                                        : operator_field_info(field).maximum;
 }
 
 bool operator_field_is_relative(OperatorField field) {
@@ -34,69 +18,19 @@ bool operator_field_is_relative(OperatorField field) {
 }
 
 int read_operator_field(const OperatorSettings &op, OperatorField field) {
-  switch (field) {
-  case OperatorField::TotalLevel:
-    return op.total_level;
-  case OperatorField::AttackRate:
-    return op.attack_rate;
-  case OperatorField::DecayRate:
-    return op.decay_rate;
-  case OperatorField::SustainLevel:
-    return op.sustain_level;
-  case OperatorField::SustainRate:
-    return op.sustain_rate;
-  case OperatorField::ReleaseRate:
-    return op.release_rate;
-  case OperatorField::KeyScale:
-    return op.key_scale;
-  case OperatorField::Multiple:
-    return op.multiple;
-  case OperatorField::Detune:
-    return formats::adapter::detune_to_linear(op.detune);
-  case OperatorField::SsgType:
-    return op.ssg_type_envelope_control;
-  }
-  return 0;
+  const uint8_t value = op.*operator_field_info(field).member;
+  return field == OperatorField::Detune
+             ? formats::adapter::detune_to_linear(value)
+             : value;
 }
 
 void write_operator_field(OperatorSettings &op, OperatorField field,
                           int value) {
-  const auto range = operator_field_range(field);
-  const auto clamped =
-      static_cast<uint8_t>(std::clamp(value, range.min, range.max));
-
-  switch (field) {
-  case OperatorField::TotalLevel:
-    op.total_level = clamped;
-    return;
-  case OperatorField::AttackRate:
-    op.attack_rate = clamped;
-    return;
-  case OperatorField::DecayRate:
-    op.decay_rate = clamped;
-    return;
-  case OperatorField::SustainLevel:
-    op.sustain_level = clamped;
-    return;
-  case OperatorField::SustainRate:
-    op.sustain_rate = clamped;
-    return;
-  case OperatorField::ReleaseRate:
-    op.release_rate = clamped;
-    return;
-  case OperatorField::KeyScale:
-    op.key_scale = clamped;
-    return;
-  case OperatorField::Multiple:
-    op.multiple = clamped;
-    return;
-  case OperatorField::Detune:
-    op.detune = formats::adapter::detune_from_linear(clamped);
-    return;
-  case OperatorField::SsgType:
-    op.ssg_type_envelope_control = clamped;
-    return;
-  }
+  value = std::clamp(value, 0, operator_field_maximum(field));
+  op.*operator_field_info(field).member =
+      field == OperatorField::Detune
+          ? formats::adapter::detune_from_linear(value)
+          : static_cast<uint8_t>(value);
 }
 
 void capture_operator_baseline(OperatorEditBaseline &baseline,
@@ -180,8 +114,7 @@ void paste_operator(ChannelInstrument &instrument, int slot,
   }
 }
 
-void swap_operators(ChannelInstrument &instrument, int lhs_slot,
-                    int rhs_slot) {
+void swap_operators(ChannelInstrument &instrument, int lhs_slot, int rhs_slot) {
   if (lhs_slot == rhs_slot) {
     return;
   }

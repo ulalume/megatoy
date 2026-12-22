@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ym2612/types.hpp"
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -50,12 +51,33 @@ enum class OperatorField {
   SsgType,
 };
 
-struct OperatorFieldRange {
-  int min;
-  int max;
+struct OperatorFieldInfo {
+  OperatorField field;
+  uint8_t OperatorSettings::*member;
+  /// The largest value the register takes.
+  uint8_t maximum;
 };
 
-OperatorFieldRange operator_field_range(OperatorField field);
+/// Every field, in OperatorField's order.
+inline constexpr std::array<OperatorFieldInfo, 10> operator_fields = {{
+    {OperatorField::TotalLevel, &OperatorSettings::total_level, 127},
+    {OperatorField::AttackRate, &OperatorSettings::attack_rate, 31},
+    {OperatorField::DecayRate, &OperatorSettings::decay_rate, 31},
+    {OperatorField::SustainLevel, &OperatorSettings::sustain_level, 15},
+    {OperatorField::SustainRate, &OperatorSettings::sustain_rate, 31},
+    {OperatorField::ReleaseRate, &OperatorSettings::release_rate, 15},
+    {OperatorField::KeyScale, &OperatorSettings::key_scale, 3},
+    {OperatorField::Multiple, &OperatorSettings::multiple, 15},
+    {OperatorField::Detune, &OperatorSettings::detune, 7},
+    {OperatorField::SsgType, &OperatorSettings::ssg_type_envelope_control, 7},
+}};
+
+inline const OperatorFieldInfo &operator_field_info(OperatorField field) {
+  return operator_fields[static_cast<size_t>(field)];
+}
+
+/// The slider's largest value; its smallest is 0.
+int operator_field_maximum(OperatorField field);
 
 /**
  * Whether a multi-operator edit spreads the difference rather than the value.
