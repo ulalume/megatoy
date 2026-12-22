@@ -388,33 +388,10 @@ foreach(target IN LISTS MEGATOY_TARGETS)
 endforeach()
 
 # Convenience target to build and run tests
+set(MEGATOY_TEST_TARGETS ${MEGATOY_TARGETS})
+list(FILTER MEGATOY_TEST_TARGETS INCLUDE REGEX "_test$")
 add_custom_target(check
-  DEPENDS patch_registry_test patch_io_roundtrip_test random_utils_test scale_test
-          session_audio_test patch_save_test current_patch_path_test
-          ym2612_render_test analyzer_test command_queue_test
-          performance_test load_meter_test midi_input_test
-          ginpkg_history_test patch_write_test patch_lab_test status_test
-          filename_utils_test utf8_utils_test
-          patch_repository_delete_test patch_repository_rename_test
-          patch_repository_move_test patch_repository_copy_test
-          patch_document_test folder_watcher_test
-          patch_metadata_test patch_tree_flatten_test
-          document_decisions_test patch_entry_actions_test
-          patch_tree_navigation_test patch_lab_sources_test patch_tweak_test
-          workspace_test vgm_multi_instrument_test frame_scheduler_test
-          preference_storage_compatibility_test
-          version_test import_pipeline_test web_patch_url_test
-          persistent_parse_cache_test
-          background_folder_scan_test
-          operator_layout_test operator_edit_test operator_text_test
-          operator_selection_test
-          operator_commands_test keyboard_typing_test
-          note_test
-          envelope_curve_test
-          ui_scale_test layouts_test save_as_dialog_test
-          areas_test patch_selector_menu_test dialog_height_test
-          snapshot_entry_test document_history_test changelog_gate_test
-          preference_manager_test
+  DEPENDS ${MEGATOY_TEST_TARGETS}
   COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
   WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
