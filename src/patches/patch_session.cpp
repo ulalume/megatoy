@@ -303,6 +303,7 @@ void PatchSession::remember_disk_time(const PatchDocument &document) {
 }
 
 std::vector<PatchSession::DiskVersion> PatchSession::take_disk_versions() {
+  checked_revision_ = repository_->revision();
   for (auto &document : documents_) {
     document->set_file_missing(disk_versions_.file_missing(*document));
   }

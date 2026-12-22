@@ -317,6 +317,38 @@ active "b" 5 modified patches/b.dmp
   CHECK(on_disk(b) == -1);
 }
 
+TEST_CASE("a duplicate written over an open patch shows in its editor") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  app.add("patches/bass.dmp", 1);
+  app.open("patches/bass.dmp");
+  const auto duplicate_over_bass = [&app] {
+    // Apart from the time the editor read the file at.
+    fs::last_write_time(app.folder / "bass.dmp",
+                        fs::file_time_type::clock::now() -
+                            std::chrono::hours(1));
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+    fake_desktop.choose(app.folder / "bass.dmp");
+    request_patch_duplicate(app.context, app.entry("patches/lead.dmp"));
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+  };
+
+  duplicate_over_bass();
+  app.expect(R"(
+patches/bass.dmp 4
+patches/lead.dmp 4
+active "bass" 4 patches/bass.dmp
+success: Saved patches/bass.dmp
+)");
+
+  app.edit(5);
+  app.add("patches/lead.dmp", 6);
+  duplicate_over_bass();
+  const auto &document = app.session.active_document();
+  CHECK(document.is_modified());
+  CHECK(document.disk_version()->instrument.algorithm == 6);
+}
+
 TEST_CASE("undoing an edit leaves the patch the file it has now") {
   LibraryApp app;
   app.add("patches/lead.dmp", 4);

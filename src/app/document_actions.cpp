@@ -132,7 +132,8 @@ void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
   const bool outside = repository.take_outside_change();
   if (outside || repository.has_directory_changed()) {
     repository.refresh();
-  } else if (!check_outside_files || !session.outside_file_changed()) {
+  } else if (!session.tree_read_again() &&
+             (!check_outside_files || !session.outside_file_changed())) {
     return;
   }
   for (auto &version : session.take_disk_versions()) {

@@ -57,8 +57,8 @@ void open_dropped_patch(AppContext &ctx, const ym2612::Patch &patch,
 void reload_from_disk(AppContext &ctx, patches::DocumentId document,
                       const ym2612::Patch &patch);
 
-/// Pick up what other programs changed: the browser's tree and the files of
-/// open documents, those outside the workspace when `check_outside_files`.
+/// Pick up what changed on disk: the browser's tree and the files of open
+/// documents, those outside the workspace when `check_outside_files`.
 /// A document without unsaved changes shows its file; one with them asks.
 void follow_outside_changes(AppContext &ctx, bool check_outside_files);
 

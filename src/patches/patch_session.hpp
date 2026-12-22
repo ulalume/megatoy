@@ -11,6 +11,7 @@
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -151,6 +152,11 @@ public:
    * being watched, so this asks each of them.
    */
   bool outside_file_changed() const;
+  /// Whether the browser's tree was read again since then, as it is after
+  /// every write of megatoy's own.
+  bool tree_read_again() const {
+    return repository_->revision() != checked_revision_;
+  }
   /// Take `patch` as what the document's file holds, and show it in place of
   /// the contents when `replace`.
   void accept_disk_version(DocumentId id, ym2612::Patch patch, bool replace);
@@ -445,6 +451,8 @@ private:
   std::unique_ptr<PatchRepository> repository_;
   std::vector<std::unique_ptr<PatchDocument>> documents_;
   DocumentDiskVersions disk_versions_;
+  /// The repository's revision when take_disk_versions() last looked.
+  std::uint64_t checked_revision_ = 0;
   DocumentId active_id_ = 0;
   DocumentId next_id_ = 1;
   ym2612::PlaybackSettings playback_;
