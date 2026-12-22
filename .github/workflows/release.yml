@@ -34,22 +34,12 @@ jobs:
     needs: create_release
     runs-on: ubuntu-latest
     container: ubuntu:22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: native
-            suffix: linux-x64
-            cmake_flags: ""
-          - variant: general
-            suffix: linux-x64-general
-            cmake_flags: "-DMEGATOY_GENERAL_X86_64_LINUX=ON"
     env:
       BUILD_TYPE: Release
       VERSION: ${{ github.ref_name }}
-      PACKAGE_NAME: megatoy-${{ github.ref_name }}-${{ matrix.suffix }}
-      BUILD_DIR: build-${{ matrix.variant }}
-      INSTALL_PREFIX: ${{ github.workspace }}/build-${{ matrix.variant }}/install
+      PACKAGE_NAME: megatoy-${{ github.ref_name }}-linux-x64
+      BUILD_DIR: build
+      INSTALL_PREFIX: ${{ github.workspace }}/build/install
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -76,7 +66,7 @@ jobs:
           apt-get update
           apt-get install -y cmake gh
       - name: Configure CMake
-        run: cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" ${{ matrix.cmake_flags }}
+        run: cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
       - name: Build
         run: cmake --build "$BUILD_DIR" --config $BUILD_TYPE --parallel
       - name: Test

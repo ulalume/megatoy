@@ -38,13 +38,6 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Compiler-specific optimization settings
-set(MEGATOY_LINUX_X86_64 FALSE)
-set(MEGATOY_RELEASE_CPU_FLAGS "")
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
-  set(MEGATOY_LINUX_X86_64 TRUE)
-  option(MEGATOY_GENERAL_X86_64_LINUX "Build with generic x86-64 flags on Linux" OFF)
-endif()
-
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   message(STATUS "Setting up Release build optimizations")
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -52,22 +45,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         "-O3"
         "-DNDEBUG"
         "-funroll-loops"
-    )
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-      if(MEGATOY_LINUX_X86_64)
-        if(MEGATOY_GENERAL_X86_64_LINUX)
-          message(STATUS "Using generic x86-64 tuning for Linux Release build")
-          set(MEGATOY_RELEASE_CPU_FLAGS "-march=x86-64" "-mtune=generic")
-        else()
-          message(STATUS "Using native CPU optimizations for Linux Release build")
-          set(MEGATOY_RELEASE_CPU_FLAGS "-march=native")
-        endif()
-      endif()
-    endif()
-    if(MEGATOY_RELEASE_CPU_FLAGS)
-      list(APPEND OPTIMIZATION_FLAGS ${MEGATOY_RELEASE_CPU_FLAGS})
-    endif()
-    list(APPEND OPTIMIZATION_FLAGS
         "-flto"
         "-fomit-frame-pointer"
     )
