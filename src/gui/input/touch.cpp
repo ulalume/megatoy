@@ -182,7 +182,7 @@ bool mostly_vertical(const Gesture &touch) {
 }
 
 bool held_long(const Gesture &touch) {
-  return Clock::now() - touch.down_at > kLongPress;
+  return clock_now() - touch.down_at > kLongPress;
 }
 
 void press(Gesture &touch) {
@@ -201,7 +201,7 @@ void start_scrolling(Gesture &touch) {
   touch.scroll_by = touch.pos.y - touch.origin.y;
   touch.velocity = 0.0f;
   touch.scroll_started = false;
-  touch.moved_at = Clock::now();
+  touch.moved_at = clock_now();
 }
 
 /// Scrolls the window under where the finger came down by what it has moved
@@ -240,7 +240,7 @@ void end_gesture(Gesture &touch) {
     touch = {};
     break;
   case Gesture::Mode::Scrolling:
-    if (Clock::now() - touch.moved_at < kFlickWindow &&
+    if (clock_now() - touch.moved_at < kFlickWindow &&
         std::abs(touch.velocity) > kCoastStop) {
       touch.mode = Gesture::Mode::Coasting;
     } else {
@@ -265,7 +265,7 @@ void finger_down(std::uint64_t id, ImVec2 pos) {
     primary() = {id, true, false};
     touch = {};
     touch.origin = touch.pos = pos;
-    touch.down_at = Clock::now();
+    touch.down_at = clock_now();
     // Not even hovered: nothing lights up under a finger until it presses.
   }
   all_fingers().push_back({id, pos});
@@ -302,7 +302,7 @@ void finger_moved(std::uint64_t id, ImVec2 pos) {
   case Gesture::Mode::Scrolling:
     touch.scroll_by += step;
     if (step != 0.0f) {
-      touch.moved_at = Clock::now();
+      touch.moved_at = clock_now();
     }
     break;
   case Gesture::Mode::Coasting:
@@ -349,7 +349,7 @@ void before_new_frame() {
   }
   auto &touch = gesture();
   if (touch.mode == Gesture::Mode::Waiting &&
-      Clock::now() - touch.down_at > kPressDelay) {
+      clock_now() - touch.down_at > kPressDelay) {
     press(touch);
   }
 }

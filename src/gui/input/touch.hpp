@@ -2,10 +2,15 @@
 
 #include <imgui.h>
 
+#include <chrono>
 #include <cstdint>
 #include <span>
 
 namespace ui::touch {
+
+/// Where presses read the time. A test sets its own, to not wait for it.
+inline std::chrono::steady_clock::time_point (*clock_now)() =
+    std::chrono::steady_clock::now;
 
 /// A finger on a touch screen, in ImGui's coordinates.
 struct Finger {

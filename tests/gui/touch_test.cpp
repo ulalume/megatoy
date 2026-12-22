@@ -1,5 +1,5 @@
 // Fingers driving the mouse, over a row that can be dragged elsewhere and a
-// slider. The delays are the real ones, so the test waits them out.
+// slider.
 
 #include "../test_check.hpp"
 #include "gui/input/touch.hpp"
@@ -7,12 +7,14 @@
 #include <chrono>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <thread>
 
 namespace {
 
 namespace touch = ui::touch;
 using std::chrono::milliseconds;
+
+constexpr milliseconds kFrame{20};
+std::chrono::steady_clock::time_point now;
 
 struct Screen {
   ImVec2 row;
@@ -36,7 +38,8 @@ struct Screen {
   ~Screen() { ImGui::DestroyContext(); }
 
   void frame() {
-    ImGui::GetIO().DeltaTime = 0.02f;
+    now += kFrame;
+    ImGui::GetIO().DeltaTime = std::chrono::duration<float>(kFrame).count();
     touch::before_new_frame();
     ImGui::NewFrame();
     touch::drag_to_scroll();
@@ -65,8 +68,7 @@ struct Screen {
   }
 
   void frames_for(milliseconds time) {
-    for (milliseconds passed{0}; passed < time; passed += milliseconds(20)) {
-      std::this_thread::sleep_for(milliseconds(20));
+    for (milliseconds passed{0}; passed < time; passed += kFrame) {
       frame();
     }
   }
@@ -132,6 +134,7 @@ void test_a_slider_is_dragged_at_once() {
 } // namespace
 
 int main() {
+  touch::clock_now = [] { return now; };
   test_a_long_press_lifted_opens_the_menu();
   test_a_press_moved_down_scrolls();
   test_a_long_press_drags_the_row();
