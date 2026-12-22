@@ -5,15 +5,14 @@
 #include "save_export_state.hpp"
 #include <optional>
 #include <string>
-#include <string_view>
 
 namespace ui {
 
 const char *save_label_for(const patches::PatchSession &session,
                            bool is_user_patch);
 
-void trigger_save(patches::PatchSession &session, SaveExportState &state,
-                  std::string_view extension_override = {});
+/// Save a patch the session can save in place.
+void trigger_save(patches::PatchSession &session);
 void request_save_as(SaveExportState &state);
 /// The `Download` submenu: every format a patch can be written in. Returns
 /// the one picked, if any.

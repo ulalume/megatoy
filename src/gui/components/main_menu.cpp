@@ -51,7 +51,7 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
   // shortcuts offer the same two at the pointer, so neither row shows one.
   if (is_user_patch &&
       menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
-    trigger_save(session, context.save_state);
+    trigger_save(session);
   }
   if (const auto extension = download_format_menu(session)) {
     download_current_patch(session, *extension);
@@ -62,7 +62,7 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
 #else
   if (menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
     if (is_user_patch) {
-      trigger_save(session, context.save_state);
+      trigger_save(session);
     } else {
       request_save_as(context.save_state);
     }
@@ -387,7 +387,7 @@ void handle_menu_shortcuts(MainMenuContext &context) {
     const bool primary_modifier = (io.KeyCtrl || io.KeySuper) && !io.KeyShift;
     if (primary_modifier && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
       if (controls.saves_in_place) {
-        trigger_save(session, context.save_state);
+        trigger_save(session);
       } else {
         request_save_as(context.save_state);
       }

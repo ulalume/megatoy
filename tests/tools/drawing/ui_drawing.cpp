@@ -628,9 +628,6 @@ void dialogs(Stage &s) {
   s.ui.confirmation_state = UIState::ConfirmationState::exit(2);
   s.shot("quit with changes");
   s.click("Cancel");
-  s.ui.save_export_state.overwrite_confirmation_pending = true;
-  s.shot("overwrite");
-  s.click("Cancel");
   s.ui.danger_confirmation_state.request("Title", "Message", "Do It", [] {});
   s.shot("danger");
   s.click("Cancel");

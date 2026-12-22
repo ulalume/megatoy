@@ -202,7 +202,7 @@ void render_save_buttons(PatchEditorContext &context,
   if (ImGui::Button(save_label)) {
     context.activate(document.id());
     if (controls.saves_in_place) {
-      trigger_save(patch_session, state);
+      trigger_save(patch_session);
     } else {
       request_save_as(state);
 #if defined(MEGATOY_PLATFORM_WEB)
