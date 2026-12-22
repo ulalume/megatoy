@@ -24,8 +24,8 @@ void as_step(OperatorCommandContext &context, const std::string &label,
   }
 }
 
-std::string joined(const OperatorSelection &selection) {
-  return operator_selection_label(selection);
+std::string joined(const app::OperatorSelection &selection) {
+  return app::operator_selection_label(selection);
 }
 
 std::string joined(const std::vector<ym2612::OperatorPasteTarget> &targets) {
@@ -34,7 +34,7 @@ std::string joined(const std::vector<ym2612::OperatorPasteTarget> &targets) {
     if (!label.empty()) {
       label += ", ";
     }
-    label += operator_slot_label(target.slot);
+    label += app::operator_slot_label(target.slot);
   }
   return label;
 }
@@ -129,8 +129,8 @@ std::string swap_operators_label(const OperatorEditState &state) {
     return "Swap Operators";
   }
   const auto slots = state.selection.slots();
-  return "Swap " + operator_slot_label(slots[0]) + " and " +
-         operator_slot_label(slots[1]);
+  return "Swap " + app::operator_slot_label(slots[0]) + " and " +
+         app::operator_slot_label(slots[1]);
 }
 
 void copy_operator_command(OperatorCommandContext &context) {
@@ -207,8 +207,8 @@ void swap_operators_command(OperatorCommandContext &context) {
     ym2612::swap_operators(context.instrument, slots[0], slots[1]);
   });
 
-  megatoy::status::success("Swapped " + operator_slot_label(slots[0]) +
-                           " and " + operator_slot_label(slots[1]) + ".");
+  megatoy::status::success("Swapped " + app::operator_slot_label(slots[0]) +
+                           " and " + app::operator_slot_label(slots[1]) + ".");
 }
 
 void operator_command_items(MenuBuilder &menu,

@@ -1,16 +1,16 @@
-#include "gui/components/operator_selection.hpp"
+#include "app/operator_selection.hpp"
 #include "support/test.hpp"
 
 namespace {
 
-using ui::OperatorSelection;
+using app::OperatorSelection;
 
 TEST_CASE("a fresh selection is empty") {
   OperatorSelection selection;
   CHECK(selection.empty());
   CHECK(selection.primary == -1);
   CHECK(selection.count() == 0);
-  CHECK(ui::operator_selection_label(selection).empty());
+  CHECK(app::operator_selection_label(selection).empty());
 }
 
 TEST_CASE("a plain click collapses the selection") {
@@ -113,13 +113,13 @@ TEST_CASE("out of range slots are ignored") {
 }
 
 TEST_CASE("labels read in display order") {
-  CHECK(ui::operator_slot_label(0) == "OP1");
-  CHECK(ui::operator_slot_label(3) == "OP4");
+  CHECK(app::operator_slot_label(0) == "OP1");
+  CHECK(app::operator_slot_label(3) == "OP4");
 
   OperatorSelection selection;
   selection.select_only(2);
   selection.extend(0);
-  CHECK(ui::operator_selection_label(selection) == "OP1, OP3");
+  CHECK(app::operator_selection_label(selection) == "OP1, OP3");
 }
 
 TEST_CASE("clear drops the lead") {
@@ -133,4 +133,3 @@ TEST_CASE("clear drops the lead") {
 }
 
 } // namespace
-

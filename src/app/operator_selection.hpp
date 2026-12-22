@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace ui {
+namespace app {
 
 /**
  * Which operators an edit applies to, and which one leads.
@@ -50,4 +50,4 @@ std::string operator_slot_label(int slot);
 /// "OP1, OP3", or an empty string when nothing is selected.
 std::string operator_selection_label(const OperatorSelection &selection);
 
-} // namespace ui
+} // namespace app

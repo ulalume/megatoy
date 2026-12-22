@@ -63,6 +63,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/app/history.cpp
   src/app/library_actions.cpp
   src/app/library_undo.cpp
+  src/app/operator_selection.cpp
   src/app/save_actions.cpp
   src/app/services.cpp
   src/audio/channel_allocator.cpp
@@ -145,7 +146,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/midi_keyboard.cpp
   src/gui/components/operator_commands.cpp
   src/gui/components/operator_editor.cpp
-  src/gui/components/operator_selection.cpp
   src/gui/components/patch_drop.cpp
   src/gui/components/patch_editor.cpp
   src/gui/components/patch_editor_tools.cpp

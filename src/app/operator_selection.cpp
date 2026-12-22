@@ -1,6 +1,6 @@
-#include "gui/components/operator_selection.hpp"
+#include "app/operator_selection.hpp"
 
-namespace ui {
+namespace app {
 namespace {
 
 constexpr uint8_t bit(int slot) { return static_cast<uint8_t>(1u << slot); }
@@ -103,4 +103,4 @@ std::string operator_selection_label(const OperatorSelection &selection) {
   return label;
 }
 
-} // namespace ui
+} // namespace app

@@ -1,7 +1,7 @@
 #pragma once
 
+#include "app/operator_selection.hpp"
 #include "gui/components/menu_builder.hpp"
-#include "gui/components/operator_selection.hpp"
 #include "ym2612/operator_edit.hpp"
 #include <functional>
 #include <string>
@@ -10,7 +10,7 @@ namespace ui {
 
 /// What the operator editor keeps between frames.
 struct OperatorEditState {
-  OperatorSelection selection;
+  app::OperatorSelection selection;
   ym2612::OperatorEditBaseline baseline;
   /// The patch the selection was made in. Loading another one drops it.
   std::string selection_patch_path;

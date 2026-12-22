@@ -51,7 +51,7 @@ ym2612::MultiEditMode multi_edit_mode(const UIPreferences &prefs) {
 
 /// Clicking replaces the selection; shift toggles, so a mis-picked operator
 /// can come back out of what a paste is about to overwrite.
-void note_operator_click(OperatorSelection &selection, int slot) {
+void note_operator_click(app::OperatorSelection &selection, int slot) {
   if (ImGui::GetIO().KeyShift) {
     selection.toggle_extend(slot);
   } else {
@@ -64,7 +64,7 @@ void note_operator_click(OperatorSelection &selection, int slot) {
  * selection collapses onto it. Shift extends rather than toggles -- a
  * shift-drag must not drop the operator under the cursor mid-drag.
  */
-void note_operator_edit(OperatorSelection &selection, int slot) {
+void note_operator_edit(app::OperatorSelection &selection, int slot) {
   if (ImGui::GetIO().KeyShift) {
     selection.extend(slot);
   } else {
@@ -180,11 +180,11 @@ std::string history_key(int slot, const char *suffix) {
 
 /// "OP1 Total Level", or "OP1, OP3 Total Level" with several selected, so
 /// the Edit menu's "Undo ..." says how far the change reached.
-std::string history_label(const OperatorSelection &selection, int slot,
+std::string history_label(const app::OperatorSelection &selection, int slot,
                           const char *name) {
   const std::string who = selection.contains(slot) && selection.count() > 1
-                              ? operator_selection_label(selection)
-                              : operator_slot_label(slot);
+                              ? app::operator_selection_label(selection)
+                              : app::operator_slot_label(slot);
   return who + " " + name;
 }
 
@@ -566,7 +566,7 @@ struct OperatorHeader {
 void carry_operator(patches::DocumentId document, int slot) {
   const OperatorPayload payload{document, slot};
   ImGui::SetDragDropPayload(kOperatorPayload, &payload, sizeof(payload));
-  ImGui::TextUnformatted(operator_slot_label(slot).c_str());
+  ImGui::TextUnformatted(app::operator_slot_label(slot).c_str());
   ImGui::TextDisabled(ImGui::GetIO().ConfigMacOSXBehaviors
                           ? "Drop to swap, Option to copy"
                           : "Drop to swap, Alt to copy");
@@ -626,7 +626,7 @@ OperatorHeader render_operator_header(patches::DocumentId document, int slot,
   ImGui::SetCursorScreenPos(header_min);
   ImGui::BeginGroup();
   ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(operator_slot_label(slot).c_str());
+  ImGui::TextUnformatted(app::operator_slot_label(slot).c_str());
   const bool name_clicked = operator_name_drag_source(document, slot);
   ImGui::EndGroup();
   return {ImGui::GetItemRectMax().x, name_clicked};
@@ -664,13 +664,13 @@ bool operator_drop_target(const DrawnDocument &drawn, int slot,
         static_cast<const OperatorPayload *>(payload->Data)->slot;
     const bool copy = from_other_patch || ImGui::GetIO().KeyAlt;
     const std::string from =
-        operator_slot_label(source) +
+        app::operator_slot_label(source) +
         (from_other_patch ? " of " + source_document->patch().name : "");
-    const std::string to = operator_slot_label(slot);
+    const std::string to = app::operator_slot_label(slot);
     const std::string label =
         copy ? "Copy " + from + " to " + to
-             : "Swap " + operator_slot_label(std::min(source, slot)) + " and " +
-                   operator_slot_label(std::max(source, slot));
+             : "Swap " + app::operator_slot_label(std::min(source, slot)) +
+                   " and " + app::operator_slot_label(std::max(source, slot));
     auto &instrument = drawn.document.patch().instrument;
     const auto copied = ym2612::copy_operator(
         from_other_patch ? source_document->patch().instrument : instrument,
@@ -1017,8 +1017,8 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
     render_operator_command_items(commands);
     // Whether the operator is heard, as the operators' menu sets it.
     ImGui::Separator();
-    if (ImGui::MenuItem(("Mute " + operator_slot_label(slot)).c_str(), nullptr,
-                        !sounds)) {
+    if (ImGui::MenuItem(("Mute " + app::operator_slot_label(slot)).c_str(),
+                        nullptr, !sounds)) {
       drawn.ctx.services.patch_session.playback()
           .operator_enable[static_cast<std::size_t>(slot)] = !sounds;
     }
@@ -1047,7 +1047,7 @@ void echo_selection_highlights(const DrawnDocument &drawn) {
   };
   static_assert(std::size(kOwn) == std::size(kLit));
 
-  const OperatorSelection &selection = drawn.ui.operator_edit.selection;
+  const app::OperatorSelection &selection = drawn.ui.operator_edit.selection;
   Lit lit[4];
   for (int slot = 0; slot < 4; ++slot) {
     const auto &state = drawn.ui.envelope_states[slot];
