@@ -56,6 +56,15 @@ target_include_directories(nuked_opn2_core PUBLIC ${nuked_opn2_SOURCE_DIR})
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
 
 set(MEGATOY_LOGIC_SOURCES
+  src/app/document_actions.cpp
+  src/app/drop_actions.cpp
+  src/app/file_prompts.cpp
+  src/app/frame.cpp
+  src/app/history.cpp
+  src/app/library_actions.cpp
+  src/app/library_undo.cpp
+  src/app/save_actions.cpp
+  src/app/services.cpp
   src/audio/channel_allocator.cpp
   src/audio/audio_engine.cpp
   src/audio/scope_buffer.cpp
@@ -70,10 +79,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/formats/patch_loader.cpp
   src/formats/ym2612_format_adapter.cpp
   src/formats/patch_registry.cpp
-  src/app/document_actions.cpp
-  src/app/frame.cpp
-  src/app/history.cpp
-  src/app/save_actions.cpp
   src/midi/midi_input_manager.cpp
   src/patches/document_confirmation.cpp
   src/patches/save_as_dialog.cpp
@@ -128,7 +133,6 @@ set(MEGATOY_LOGIC_SOURCES
 )
 
 set(MEGATOY_CORE_SOURCES
-  src/app/services.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
@@ -157,7 +161,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/star_rating.cpp
   src/gui/components/view_patch_drop.cpp
   src/gui/areas.cpp
-  src/app/file_prompts.cpp
   src/gui/patch_save_dialog.cpp
   src/gui/save_export_popups.cpp
   src/gui/components/status_toasts.cpp
@@ -170,8 +173,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/tab_bar_lines.cpp
   src/gui/ui_scale.cpp
   src/gui/ui_renderer.cpp
-  src/app/library_actions.cpp
-  src/app/library_undo.cpp
   src/gui/os_file_drop.cpp
   src/gui/ui_frame_contexts.cpp
   src/gui/image/picture.cpp
@@ -179,7 +180,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/imgui_ini_bridge.cpp
   src/gui/styles/megatoy_style.cpp
   src/gui/styles/theme.cpp
-  src/app/drop_actions.cpp
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
