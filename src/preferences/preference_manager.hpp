@@ -4,12 +4,11 @@
 #include "preferences_data.hpp"
 #include "system/path_service.hpp"
 #include "workspace/workspace.hpp"
-#include <functional>
-
 #include <filesystem>
-#include <memory>
-
-class PreferenceStorage;
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 /**
  * Persisted application settings.
@@ -23,7 +22,6 @@ public:
   using UIPreferences = ::UIPreferences;
 
   explicit PreferenceManager(megatoy::system::PathService &paths);
-  ~PreferenceManager();
 
   megatoy::workspace::Workspace &workspace() { return workspace_; }
   const megatoy::workspace::Workspace &workspace() const { return workspace_; }
@@ -58,56 +56,64 @@ public:
   /// True when adding a folder copies it rather than referencing it.
   static bool folder_add_is_import();
 
-  bool show_builtin_presets() const { return show_builtin_presets_; }
-  void set_show_builtin_presets(bool show);
+  bool show_builtin_presets() const { return data_.show_builtin_presets; }
+  void set_show_builtin_presets(bool show) {
+    keep(data_.show_builtin_presets, show);
+  }
 
   /// Starting directory for the next save/export dialog.
   std::filesystem::path last_save_directory() const;
   void set_last_save_directory(const std::filesystem::path &path);
-  const std::string &last_patch_path() const;
-  void set_last_patch_path(const std::string &path);
-  const std::vector<OpenPatchRecord> &open_patches() const;
-  int active_open_patch() const;
+  const std::string &last_patch_path() const { return data_.last_patch_path; }
+  void set_last_patch_path(const std::string &path) {
+    keep(data_.last_patch_path, path);
+  }
+  const std::vector<OpenPatchRecord> &open_patches() const {
+    return data_.open_patches;
+  }
+  int active_open_patch() const { return data_.active_open_patch; }
   void set_open_patches(std::vector<OpenPatchRecord> patches, int active);
 
   /// The version whose change log the user has already been offered.
-  const std::string &last_seen_version() const;
-  void set_last_seen_version(const std::string &version);
+  const std::string &last_seen_version() const {
+    return data_.last_seen_version;
+  }
+  void set_last_seen_version(const std::string &version) {
+    keep(data_.last_seen_version, version);
+  }
 
-  std::filesystem::path get_imgui_ini_file() const;
+  std::filesystem::path get_imgui_ini_file() const {
+    return paths_.paths().imgui_ini_file;
+  }
 
-  void set_theme(ui::styles::ThemeId theme);
-  ui::styles::ThemeId theme() const;
+  ui::styles::ThemeId theme() const { return data_.theme; }
+  void set_theme(ui::styles::ThemeId theme) { keep(data_.theme, theme); }
 
-  const UIPreferences &ui_preferences() const;
-  void set_ui_preferences(const UIPreferences &preferences);
+  const UIPreferences &ui_preferences() const { return data_.ui_preferences; }
+  void set_ui_preferences(const UIPreferences &preferences) {
+    keep(data_.ui_preferences, preferences);
+  }
 
   bool save_preferences();
   bool load_preferences();
 
-  bool ensure_directories_exist();
-
-  bool is_initialized() const;
+  bool is_initialized() const { return directories_initialized_; }
 
 private:
   PreferenceManager(const PreferenceManager &) = delete;
   PreferenceManager &operator=(const PreferenceManager &) = delete;
 
-  PreferenceData to_data() const;
-  void apply_loaded_data(const PreferenceData &data);
+  /// Changes one of data_'s settings and saves, unless it is `value` already.
+  template <class T> void keep(T &setting, const T &value) {
+    if (setting != value) {
+      setting = value;
+      save_preferences();
+    }
+  }
 
   megatoy::system::PathService &paths_;
-  bool directories_initialized;
-  ui::styles::ThemeId theme_;
-  UIPreferences ui_preferences_;
+  bool directories_initialized_;
   megatoy::workspace::Workspace workspace_;
-  std::filesystem::path last_save_directory_;
-  std::string last_patch_path_;
-  std::vector<OpenPatchRecord> open_patches_;
-  int active_open_patch_ = -1;
-  std::string last_seen_version_;
-  bool show_builtin_presets_ = true;
-  std::unique_ptr<PreferenceStorage> storage_;
-
-  std::filesystem::path get_preferences_file_path() const;
+  /// Everything else; its folder list is only set from workspace_ to be saved.
+  PreferenceData data_;
 };

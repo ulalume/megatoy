@@ -87,7 +87,7 @@ float render_header_end_buttons(PatchSelectorContext &context, bool folded) {
       ImGui::SetTooltip("%s", LIBRARY_TITLE);
     }
     next();
-    render_search_button(context);
+    render_search_button();
   }
   ImGui::SetCursorScreenPos(row);
   return std::max(0.0f, right - left + ImGui::GetStyle().ItemSpacing.x);
@@ -120,8 +120,7 @@ void render_tree(PatchSelectorContext &context) {
     tree->WorkRect.Max.x = right;
     ImGui::PushClipRect(tree->InnerRect.Min,
                         ImVec2(right, tree->InnerRect.Max.y), false);
-    const auto search =
-        patches::parse_search(context.prefs.metadata_search_query);
+    const auto search = library_search();
     const bool rendered = render_patch_tree(context.repository.tree(), context,
                                             search.text_lower, search.stars);
     ImGui::PopClipRect();
@@ -180,7 +179,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
   const float row_left = window->WorkRect.Min.x;
   window->WorkRect.Max.x -= render_header_end_buttons(context, folded);
   if (folded) {
-    render_search_row(context);
+    render_search_row();
   } else {
     float start = ImGui::GetCursorScreenPos().x;
     if (context.menu_button) {
@@ -207,7 +206,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
 
   // The search row below the header, on a band of the same colour.
   float tree_top = header_bottom + ui::scale::px(kHeadingGap);
-  if (!folded && search_row_open(context)) {
+  if (!folded && search_row_open()) {
     const float row_top = header_bottom;
     const float row_bottom = row_top + ImGui::GetFrameHeight() +
                              ui::scale::px(kHeaderPadding) * 2.0f;
@@ -217,7 +216,7 @@ void render_patch_selector_contents(PatchSelectorContext &context,
         styles::color_u32(styles::MegatoyCol::BrowserHeaderBg));
     ImGui::SetCursorScreenPos(
         ImVec2(row_left, row_top + ui::scale::px(kHeaderPadding)));
-    render_search_row(context);
+    render_search_row();
     tree_top = row_bottom + ui::scale::px(kHeadingGap);
   }
   ImGui::SetCursorScreenPos(ImVec2(row_left, tree_top));

@@ -4,16 +4,15 @@
 #include "preferences_data.hpp"
 
 #include <filesystem>
-#include <memory>
 
-class PreferenceStorage {
-public:
-  virtual ~PreferenceStorage() = default;
+/// Reads the settings into `data`: what is not stored, or not readable, stays
+/// as it is. False when there are settings and none could be read; their file
+/// is then moved aside.
+bool load_stored_preferences(const std::filesystem::path &file,
+                             platform::StdFileSystem &vfs,
+                             PreferenceData &data);
 
-  virtual bool load(PreferenceData &data) = 0;
-  virtual bool save(const PreferenceData &data) = 0;
-};
-
-std::unique_ptr<PreferenceStorage>
-make_json_preference_storage(const std::filesystem::path &path,
-                             platform::StdFileSystem &vfs);
+/// Writes the settings; the file stays as it was when that fails.
+bool store_preferences(const std::filesystem::path &file,
+                       platform::StdFileSystem &vfs,
+                       const PreferenceData &data);

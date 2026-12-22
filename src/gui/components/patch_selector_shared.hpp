@@ -33,13 +33,16 @@ void render_icon_picker(PatchSelectorContext &context);
 /// The search button, a header button that opens the search row below the
 /// library's header, held while the row holds a search; Ctrl/Cmd+F opens
 /// the row too.
-void render_search_button(PatchSelectorContext &context);
+void render_search_button();
 
 /// Whether the search row shows: once opened, until it is left empty.
-bool search_row_open(const PatchSelectorContext &context);
+bool search_row_open();
 
 /// The search row: its box, taking the keyboard as it opens, and the stars
 /// that show the patches rated that many or more.
-void render_search_row(PatchSelectorContext &context);
+void render_search_row();
+
+/// What the search row looks for.
+patches::SearchQuery library_search();
 
 } // namespace ui::selector_detail

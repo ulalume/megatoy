@@ -4,26 +4,19 @@
 
 #include "platform/host.hpp"
 #include "platform/platform_config.hpp"
-#include "workspace/path_policy.hpp"
 #include "preference_storage.hpp"
-#include <cstdlib>
+#include "workspace/path_policy.hpp"
 #include <system_error>
 #include <utility>
 
 PreferenceManager::PreferenceManager(megatoy::system::PathService &paths)
-    : paths_(paths), directories_initialized(false),
-      theme_(ui::styles::ThemeId::Megatoy),
-      storage_(make_json_preference_storage(get_preferences_file_path(),
-                                            paths_.file_system())) {
-  ensure_directories_exist();
+    : paths_(paths), directories_initialized_(paths.ensure_directories()) {
   load_preferences();
 
   if (platform::host::seed_workspace(workspace_)) {
     save_preferences();
   }
 }
-
-PreferenceManager::~PreferenceManager() = default;
 
 bool PreferenceManager::add_workspace_folder(
     const std::filesystem::path &path) {
@@ -126,20 +119,10 @@ void PreferenceManager::check_chosen_workspace_folder(
 }
 #endif
 
-void PreferenceManager::set_show_builtin_presets(bool show) {
-  if (show == show_builtin_presets_) {
-    return;
-  }
-  show_builtin_presets_ = show;
-  save_preferences();
-}
-
 std::filesystem::path PreferenceManager::last_save_directory() const {
-  if (!last_save_directory_.empty()) {
-    std::error_code ec;
-    if (std::filesystem::is_directory(last_save_directory_, ec) && !ec) {
-      return last_save_directory_;
-    }
+  std::error_code ec;
+  if (std::filesystem::is_directory(data_.last_save_directory, ec)) {
+    return data_.last_save_directory;
   }
   if (auto folder = workspace_.default_save_folder()) {
     return *folder;
@@ -149,138 +132,35 @@ std::filesystem::path PreferenceManager::last_save_directory() const {
 
 void PreferenceManager::set_last_save_directory(
     const std::filesystem::path &path) {
-  if (path.empty() || path == last_save_directory_) {
-    return;
+  if (!path.empty()) {
+    keep(data_.last_save_directory, path);
   }
-  last_save_directory_ = path;
-  save_preferences();
 }
-
-const std::string &PreferenceManager::last_patch_path() const {
-  return last_patch_path_;
-}
-
-void PreferenceManager::set_last_patch_path(const std::string &path) {
-  if (path == last_patch_path_) {
-    return;
-  }
-  last_patch_path_ = path;
-  save_preferences();
-}
-
-const std::vector<OpenPatchRecord> &PreferenceManager::open_patches() const {
-  return open_patches_;
-}
-
-int PreferenceManager::active_open_patch() const { return active_open_patch_; }
 
 void PreferenceManager::set_open_patches(std::vector<OpenPatchRecord> patches,
                                          int active) {
-  if (patches == open_patches_ && active == active_open_patch_) {
+  if (patches == data_.open_patches && active == data_.active_open_patch) {
     return;
   }
-  open_patches_ = std::move(patches);
-  active_open_patch_ = active;
+  data_.open_patches = std::move(patches);
+  data_.active_open_patch = active;
   save_preferences();
-}
-
-const std::string &PreferenceManager::last_seen_version() const {
-  return last_seen_version_;
-}
-
-void PreferenceManager::set_last_seen_version(const std::string &version) {
-  if (version == last_seen_version_) {
-    return;
-  }
-  last_seen_version_ = version;
-  save_preferences();
-}
-
-bool PreferenceManager::ensure_directories_exist() {
-  directories_initialized = paths_.ensure_directories();
-  return directories_initialized;
-}
-
-std::filesystem::path PreferenceManager::get_preferences_file_path() const {
-  return paths_.paths().preferences_file;
-}
-
-std::filesystem::path PreferenceManager::get_imgui_ini_file() const {
-  return paths_.paths().imgui_ini_file;
 }
 
 bool PreferenceManager::save_preferences() {
-  if (!storage_) {
-    return false;
-  }
-  return storage_->save(to_data());
+  data_.workspace_folders = workspace_.paths();
+  return store_preferences(paths_.paths().preferences_file,
+                           paths_.file_system(), data_);
 }
 
 bool PreferenceManager::load_preferences() {
-  if (!storage_) {
-    return false;
-  }
-
-  PreferenceData data = to_data();
-  if (!storage_->load(data)) {
-    return false;
-  }
-
-  apply_loaded_data(data);
-  return true;
-}
-
-bool PreferenceManager::is_initialized() const {
-  return directories_initialized;
-}
-
-void PreferenceManager::set_theme(ui::styles::ThemeId theme) {
-  if (theme_ == theme) {
-    return;
-  }
-  theme_ = theme;
-  save_preferences();
-}
-
-ui::styles::ThemeId PreferenceManager::theme() const { return theme_; }
-
-const PreferenceManager::UIPreferences &
-PreferenceManager::ui_preferences() const {
-  return ui_preferences_;
-}
-
-void PreferenceManager::set_ui_preferences(
-    const PreferenceManager::UIPreferences &preferences) {
-  if (ui_preferences_ == preferences) {
-    return;
-  }
-
-  ui_preferences_ = preferences;
-  save_preferences();
-}
-
-PreferenceData PreferenceManager::to_data() const {
-  PreferenceData data;
+  PreferenceData data = data_;
   data.workspace_folders = workspace_.paths();
-  data.last_save_directory = last_save_directory_;
-  data.last_patch_path = last_patch_path_;
-  data.open_patches = open_patches_;
-  data.active_open_patch = active_open_patch_;
-  data.last_seen_version = last_seen_version_;
-  data.show_builtin_presets = show_builtin_presets_;
-  data.theme = theme_;
-  data.ui_preferences = ui_preferences_;
-  return data;
-}
-
-void PreferenceManager::apply_loaded_data(const PreferenceData &data) {
-  workspace_.set_paths(data.workspace_folders);
-  last_save_directory_ = data.last_save_directory;
-  last_patch_path_ = data.last_patch_path;
-  open_patches_ = data.open_patches;
-  active_open_patch_ = data.active_open_patch;
-  last_seen_version_ = data.last_seen_version;
-  show_builtin_presets_ = data.show_builtin_presets;
-  theme_ = data.theme;
-  ui_preferences_ = data.ui_preferences;
+  if (!load_stored_preferences(paths_.paths().preferences_file,
+                               paths_.file_system(), data)) {
+    return false;
+  }
+  data_ = std::move(data);
+  workspace_.set_paths(data_.workspace_folders);
+  return true;
 }

@@ -29,10 +29,10 @@ void check_fixture(const fs::path &fixtures, const fs::path &output,
                    const PreferenceData &expected) {
   platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(make_json_preference_storage(fixtures / name, vfs)->load(loaded));
+  CHECK(load_stored_preferences(fixtures / name, vfs, loaded));
   CHECK(loaded.theme == expected.theme);
   CHECK(loaded.ui_preferences == expected.ui_preferences);
-  CHECK(make_json_preference_storage(output, vfs)->save(loaded));
+  CHECK(store_preferences(output, vfs, loaded));
   CHECK(read_json(output) == current_keys(read_json(fixtures / normalized)));
 }
 
@@ -56,9 +56,8 @@ TEST_CASE("every field survives") {
 
   platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(make_json_preference_storage(fixtures / "every_field.json", vfs)
-            ->load(loaded));
-  CHECK(make_json_preference_storage(output, vfs)->save(loaded));
+  CHECK(load_stored_preferences(fixtures / "every_field.json", vfs, loaded));
+  CHECK(store_preferences(output, vfs, loaded));
   CHECK(read_json(output) == current_keys(all));
 }
 
@@ -74,8 +73,8 @@ TEST_CASE("unknown keys are ignored") {
 
   platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(make_json_preference_storage(output, vfs)->load(loaded));
-  CHECK(make_json_preference_storage(output, vfs)->save(loaded));
+  CHECK(load_stored_preferences(output, vfs, loaded));
+  CHECK(store_preferences(output, vfs, loaded));
   CHECK(read_json(output) == current_keys(defaults));
 }
 
@@ -91,8 +90,8 @@ TEST_CASE("a wrong value costs only itself") {
     input[at] = nlohmann::json::object({{"unexpected", true}});
     write_text(output, input.dump());
     PreferenceData loaded;
-    CHECK(make_json_preference_storage(output, vfs)->load(loaded));
-    CHECK(make_json_preference_storage(output, vfs)->save(loaded));
+    CHECK(load_stored_preferences(output, vfs, loaded));
+    CHECK(store_preferences(output, vfs, loaded));
     auto expected = all;
     expected[at] = defaults.at(at);
     // The two share one place: with both set, the keyboard shows.
@@ -122,11 +121,10 @@ TEST_CASE("an unreadable file is kept") {
        {whole.substr(0, whole.size() / 2), std::string{}, std::string{"[]"}}) {
     write_text(output, text);
     PreferenceData loaded;
-    const auto storage = make_json_preference_storage(output, vfs);
-    CHECK(!storage->load(loaded));
-    CHECK(storage->save(loaded));
+    CHECK(!load_stored_preferences(output, vfs, loaded));
+    CHECK(store_preferences(output, vfs, loaded));
     CHECK(read_text(kept) == text);
-    CHECK(storage->load(loaded));
+    CHECK(load_stored_preferences(output, vfs, loaded));
   }
 }
 
@@ -140,7 +138,7 @@ TEST_CASE("a failed save leaves the file") {
       output.parent_path() / ("." + output.filename().string() + ".tmp");
   fs::create_directories(blocked / "in the way");
   platform::StdFileSystem vfs;
-  CHECK(!make_json_preference_storage(output, vfs)->save(PreferenceData{}));
+  CHECK(!store_preferences(output, vfs, PreferenceData{}));
   CHECK(read_text(output) == before);
 }
 

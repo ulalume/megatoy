@@ -52,9 +52,6 @@ struct UIPreferences {
    */
   int envelope_reference_midi_note = 60;
 
-  // Patch selector view settings
-  std::string metadata_search_query;
-
   int midi_keyboard_scale = static_cast<int>(Scale::CHROMATIC);
   int midi_keyboard_key = static_cast<int>(Key::C);
   int midi_keyboard_typing_octave = 4;
@@ -73,45 +70,8 @@ struct UIPreferences {
   /// into places.
   std::optional<ui::LegacyTypingKeys> legacy_custom_typing_keys;
 
-  friend bool operator==(const UIPreferences &lhs, const UIPreferences &rhs) {
-    // Search and star filters are session-scoped. Excluding them prevents
-    // typing in the library from dirtying the persistent store.
-    return lhs.show_midi_keyboard == rhs.show_midi_keyboard &&
-           lhs.show_patch_selector == rhs.show_patch_selector &&
-           lhs.show_waveform == rhs.show_waveform &&
-           lhs.show_patch_lab == rhs.show_patch_lab &&
-           lhs.show_quick_edit == rhs.show_quick_edit &&
-           lhs.show_mml == rhs.show_mml &&
-           lhs.ym2612_chip_type == rhs.ym2612_chip_type &&
-           lhs.ym2612_core == rhs.ym2612_core &&
-           lhs.audio_buffer_frames == rhs.audio_buffer_frames &&
-           lhs.use_system_title_bar == rhs.use_system_title_bar &&
-           lhs.ui_scale == rhs.ui_scale &&
-           lhs.use_velocity == rhs.use_velocity &&
-           lhs.velocity_sensitivity_depth == rhs.velocity_sensitivity_depth &&
-           lhs.steal_oldest_note_when_full == rhs.steal_oldest_note_when_full &&
-           lhs.multi_operator_edit_absolute ==
-               rhs.multi_operator_edit_absolute &&
-           lhs.envelope_reference_midi_note ==
-               rhs.envelope_reference_midi_note &&
-           lhs.use_pitch_bend == rhs.use_pitch_bend &&
-           lhs.use_mod_wheel == rhs.use_mod_wheel &&
-           lhs.midi_keyboard_scale == rhs.midi_keyboard_scale &&
-           lhs.midi_keyboard_key == rhs.midi_keyboard_key &&
-           lhs.midi_keyboard_typing_octave == rhs.midi_keyboard_typing_octave &&
-           lhs.midi_keyboard_typing_upper_octave ==
-               rhs.midi_keyboard_typing_upper_octave &&
-           lhs.midi_keyboard_layout == rhs.midi_keyboard_layout &&
-           lhs.midi_keyboard_custom_keys == rhs.midi_keyboard_custom_keys &&
-           lhs.custom_typing_keys == rhs.custom_typing_keys &&
-           lhs.custom_typing_lower_keys == rhs.custom_typing_lower_keys &&
-           lhs.custom_typing_upper_keys == rhs.custom_typing_upper_keys &&
-           lhs.legacy_custom_typing_keys == rhs.legacy_custom_typing_keys;
-  }
-
-  friend bool operator!=(const UIPreferences &lhs, const UIPreferences &rhs) {
-    return !(lhs == rhs);
-  }
+  friend bool operator==(const UIPreferences &,
+                         const UIPreferences &) = default;
 };
 
 /// One patch left open in the editor: its browser entry, and whether it was
