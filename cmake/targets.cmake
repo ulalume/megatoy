@@ -98,6 +98,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/patch_write.cpp
   src/patches/filesystem_patch_storage.cpp
   src/patches/patch_metadata.cpp
+  src/platform/clipboard.cpp
   src/platform/file_dialog.cpp
   src/preferences/preference_manager.cpp
   src/preferences/preference_storage_json.cpp
@@ -174,7 +175,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/image/picture.cpp
   src/gui/image/texture_utils.cpp
   src/gui/imgui_ini_bridge.cpp
-  src/gui/clipboard.cpp
   src/gui/styles/megatoy_style.cpp
   src/gui/styles/theme.cpp
   src/drop_actions.cpp

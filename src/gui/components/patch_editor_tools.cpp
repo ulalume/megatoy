@@ -1,13 +1,13 @@
 #include "patch_editor_tools.hpp"
 
 #include "formats/ym2612_format_adapter.hpp"
-#include "gui/clipboard.hpp"
 #include "gui/components/envelope_image.hpp"
 #include "gui/components/named_slider.hpp"
 #include "gui/components/section_header.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
 #include "patches/patch_tweak.hpp"
+#include "platform/clipboard.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/playback.hpp"
 #include <algorithm>

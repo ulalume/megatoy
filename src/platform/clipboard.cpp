@@ -1,11 +1,7 @@
-#include "gui/clipboard.hpp"
+#include "platform/clipboard.hpp"
 #include "platform/platform_config.hpp"
 
 #include <string>
-#if !defined(MEGATOY_PLATFORM_WEB)
-#include <imgui.h>
-#endif
-
 #if defined(MEGATOY_PLATFORM_WEB)
 #include <emscripten/em_js.h>
 
@@ -88,7 +84,8 @@ EM_JS(void, megatoy_copy_text, (const char *data), {
     showOverlay();
   }
 });
-
+#else
+#include <SDL3/SDL_clipboard.h>
 #endif
 
 namespace platform::clipboard {
@@ -98,7 +95,7 @@ void copy_text(std::string_view text) {
   std::string owned(text);
   megatoy_copy_text(owned.c_str());
 #else
-  ImGui::SetClipboardText(std::string(text).c_str());
+  SDL_SetClipboardText(std::string(text).c_str());
 #endif
 }
 
