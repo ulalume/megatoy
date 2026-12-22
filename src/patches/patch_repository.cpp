@@ -20,6 +20,20 @@
 #include <system_error>
 
 namespace patches {
+namespace {
+
+std::vector<std::optional<std::filesystem::file_time_type>>
+directory_times(const std::vector<std::filesystem::path> &directories) {
+  std::vector<std::optional<std::filesystem::file_time_type>> times;
+  for (const auto &directory : directories) {
+    std::error_code ec;
+    const auto time = std::filesystem::last_write_time(directory, ec);
+    times.push_back(ec ? std::nullopt : std::optional(time));
+  }
+  return times;
+}
+
+} // namespace
 
 PatchRepository::PatchRepository(
     const megatoy::workspace::Workspace &workspace,
@@ -116,13 +130,7 @@ void PatchRepository::rebuild_storages() {
 void PatchRepository::refresh() {
   tree_cache_.clear();
 
-  watched_times_.assign(watched_directories_.size(),
-                        std::filesystem::file_time_type{});
-  std::error_code ec;
-  for (std::size_t i = 0; i < watched_directories_.size(); ++i) {
-    watched_times_[i] =
-        std::filesystem::last_write_time(watched_directories_[i], ec);
-  }
+  watched_times_ = directory_times(watched_directories_);
 
   for (const auto &storage : storages_) {
     storage->append_entries(tree_cache_);
@@ -194,29 +202,8 @@ bool PatchRepository::load_patch(const PatchEntry &entry,
 }
 
 bool PatchRepository::has_directory_changed() const {
-  if (!cache_initialized_) {
-    return true;
-  }
-  if (watched_times_.size() != watched_directories_.size()) {
-    return true;
-  }
-
-  for (std::size_t i = 0; i < watched_directories_.size(); ++i) {
-    std::error_code ec;
-    const auto current =
-        std::filesystem::last_write_time(watched_directories_[i], ec);
-    if (ec) {
-      // The folder went away, or came back after being unreadable.
-      if (watched_times_[i] != std::filesystem::file_time_type{}) {
-        return true;
-      }
-      continue;
-    }
-    if (current != watched_times_[i]) {
-      return true;
-    }
-  }
-  return false;
+  return !cache_initialized_ ||
+         watched_times_ != directory_times(watched_directories_);
 }
 
 bool PatchRepository::take_outside_change() {

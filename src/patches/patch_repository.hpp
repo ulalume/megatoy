@@ -251,7 +251,8 @@ private:
   std::unordered_map<std::string, const PatchEntry *> by_source_path_;
   std::vector<std::filesystem::path> watched_directories_;
   FolderWatcher folder_watcher_;
-  std::vector<std::filesystem::file_time_type> watched_times_;
+  /// When each of watched_directories_ last changed; none for a missing one.
+  std::vector<std::optional<std::filesystem::file_time_type>> watched_times_;
   bool cache_initialized_ = false;
   bool show_builtin_presets_ = true;
   std::uint64_t synced_revision_ = 0;

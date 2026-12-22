@@ -119,6 +119,23 @@ TEST_CASE("repository revision tracks refresh") {
   CHECK(repository.revision() == after_refresh);
 }
 
+TEST_CASE("a missing watched folder is a change once") {
+  Library library;
+  const auto builtin = library.root / "builtin";
+  patches::PatchRepository repository(library.workspace, builtin);
+  CHECK(!repository.has_directory_changed());
+
+  fs::create_directories(builtin);
+  CHECK(repository.has_directory_changed());
+  repository.refresh();
+  CHECK(!repository.has_directory_changed());
+
+  fs::remove(builtin);
+  CHECK(repository.has_directory_changed());
+  repository.refresh();
+  CHECK(!repository.has_directory_changed());
+}
+
 TEST_CASE("scan lists folders that hold nothing") {
   Library library;
   const auto &folder = library.folder;
