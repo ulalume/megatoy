@@ -27,6 +27,7 @@ public:
 
   void shutdown();
 
+  /// Whether the app is to close; also true while there is no window.
   bool get_should_close() const;
 
   void set_should_close(bool value);

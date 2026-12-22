@@ -48,7 +48,7 @@
 
 GuiManager::GuiManager(PreferenceManager &preferences)
     : preferences_(preferences), window_(nullptr), gl_context_(nullptr),
-      initialized_(false), should_close_(false), window_id_(0),
+      initialized_(false), should_close_(true), window_id_(0),
       fullscreen_(false), windowed_pos_x_(0), windowed_pos_y_(0),
       windowed_width_(0), windowed_height_(0), first_frame_(true),
       first_end_frame_(false), pending_imgui_ini_update_(false),
@@ -229,11 +229,11 @@ void GuiManager::shutdown() {
   SDL_Quit();
 
   fullscreen_ = false;
-  should_close_ = false;
+  should_close_ = true;
   initialized_ = false;
 }
 
-bool GuiManager::get_should_close() const { return !window_ || should_close_; }
+bool GuiManager::get_should_close() const { return should_close_; }
 
 void GuiManager::set_should_close(bool value) { should_close_ = value; }
 
