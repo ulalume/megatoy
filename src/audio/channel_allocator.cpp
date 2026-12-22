@@ -298,15 +298,9 @@ void ChannelAllocator::release_all(ym2612::Device &device,
                                    uint64_t sample_position) {
   for (const auto &[note, channel] : note_to_channel_) {
     device.channel(channel).write_key_off();
-    const auto channel_idx = static_cast<uint8_t>(channel);
-    release_channel(channel_idx, sample_position);
-    // Unlike a single note-off, which leaves the freed channel its place in
-    // the recency order: the counter goes back to zero here, so the orders
-    // have to as well.
-    channel_order_[channel_idx] = 0;
+    release_channel(static_cast<uint8_t>(channel), sample_position);
   }
   note_to_channel_.clear();
-  allocation_counter_ = 0;
   sustaining_ = 0;
 
   publish();
