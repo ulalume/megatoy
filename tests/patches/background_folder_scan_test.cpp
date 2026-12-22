@@ -3,7 +3,7 @@
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/temp_dir.hpp"

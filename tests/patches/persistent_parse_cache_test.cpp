@@ -1,7 +1,7 @@
 #include "formats/ginpkg.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"

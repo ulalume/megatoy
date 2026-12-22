@@ -1,7 +1,7 @@
 #pragma once
 
 #include "patches/patch_repository.hpp"
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include "workspace/workspace.hpp"

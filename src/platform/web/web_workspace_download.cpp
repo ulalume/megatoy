@@ -4,7 +4,7 @@
 
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include "platform/web/web_download.hpp"
 #include <algorithm>
 #include <fstream>

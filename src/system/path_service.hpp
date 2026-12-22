@@ -1,6 +1,6 @@
 #pragma once
 
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include <filesystem>
 
 namespace megatoy::system {
