@@ -605,10 +605,9 @@ void render_sound_page(UIPreferences &ui_prefs, int platform_default) {
   ui::combo("Chip", &ui_prefs.ym2612_chip_type, chip_types,
             static_cast<int>(std::size(chip_types)));
 
-  section_title("Audio");
-  // The frames the device ends up with, where the app chooses them: the web's
-  // audio worklet renders in the browser's own fixed blocks.
+  // 0 on the web: its audio worklet renders in the browser's fixed blocks.
   if (platform_default > 0) {
+    section_title("Audio");
     std::vector<std::string> buffer_labels;
     std::vector<const char *> buffer_label_pointers;
     buffer_labels.reserve(std::size(kAudioBufferChoices));
