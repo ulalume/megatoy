@@ -63,7 +63,7 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId id) {
     request_save_as(save_state);
     return;
   }
-  trigger_save(session, save_state);
+  trigger_save(session);
   const auto *document = session.find_document(id);
   if (document != nullptr && !document->is_modified()) {
     close_document_now(ctx, id);
@@ -71,15 +71,14 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId id) {
 }
 
 /// Save the one changed document in place and exit once it is clean; a save
-/// that does not finish, such as one waiting on an overwrite question,
-/// leaves the app open.
+/// that does not finish leaves the app open.
 void save_and_exit(AppContext &ctx, patches::DocumentId id) {
   auto &session = ctx.services.patch_session;
   if (session.find_document(id) == nullptr) {
     return;
   }
   patch_actions::activate_document(ctx, id);
-  trigger_save(session, ctx.ui_state().save_export_state);
+  trigger_save(session);
   if (session.modified_document_count() == 0) {
     ctx.services.gui_manager.set_should_close(true);
   }

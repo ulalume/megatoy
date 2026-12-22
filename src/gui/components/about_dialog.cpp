@@ -5,19 +5,16 @@
 #include "menu_rows.hpp"
 #include "modal.hpp"
 
-#include "gui/image/app_icon.hpp"
-#include "gui/image/resource_manager.hpp"
+#include "embedded_assets_registry.hpp"
+#include "gui/fonts/megatoy_icons.hpp"
+#include "gui/image/picture.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "platform/open_url.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
-#include "system/open_default_browser.hpp"
 #include "update/release_provider.hpp"
 #include "update/update_checker.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include <emscripten.h>
-#endif
-#include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -52,9 +49,9 @@ constexpr License kLicenses[] = {
     {"ymfm", "BSD-3-Clause", "ymfm-BSD-3-Clause.txt"},
     {"Nuked-OPN2", "LGPL-2.1+", "nuked-opn2-LGPL-2.1.txt"},
     {"libvgm resampler", "-", nullptr,
-     "megatoy carries a copy of libvgm's emu/Resampler and the headers it "
-     "needs. The upstream repository declares no top-level license, and these "
-     "files carry no license header.\n\nhttps://github.com/ValleyBell/libvgm"},
+     "megatoy's resampler is derived from libvgm's emu/Resampler. The upstream "
+     "repository declares no top-level license, and that file carries no "
+     "license header.\n\nhttps://github.com/ValleyBell/libvgm"},
     {"Dear ImGui", "MIT", "imgui-MIT.txt"},
     {"SDL3", "zlib", "sdl3-zlib.txt"},
     {"nativefiledialog-extended", "zlib", "nativefiledialog-extended-zlib.txt"},
@@ -120,12 +117,14 @@ const std::string &license_text(int index) {
   if (!loaded[index]) {
     loaded[index] = true;
     const License &license = kLicenses[index];
+    const auto &files = embedded_assets::resource_registry;
     if (license.file == nullptr) {
       text = license.note;
-    } else if (const auto *resource = ResourceManager::instance().get_resource(
-                   std::string("licenses/") + license.file)) {
-      text = unwrap(std::string_view(
-          reinterpret_cast<const char *>(resource->data), resource->size));
+    } else if (const auto found =
+                   files.find(std::string("licenses/") + license.file);
+               found != files.end()) {
+      const auto &file = found->second;
+      text = unwrap({reinterpret_cast<const char *>(file.data), file.size});
     } else {
       text = "This license text is missing from the build.";
     }
@@ -165,22 +164,6 @@ AboutModalState &about_modal_state() {
   static AboutModalState state;
   return state;
 }
-
-bool open_external_url(const std::string &url) {
-  auto result = megatoy::system::open_default_browser(url);
-  return result.success;
-}
-
-#if defined(MEGATOY_PLATFORM_WEB)
-void open_url_in_browser(const std::string &url) {
-  EM_ASM(
-      {
-        var target = UTF8ToString($0);
-        window.open(target, '_blank');
-      },
-      url.c_str());
-}
-#endif
 
 void poll_update_request(AboutModalState &state) {
   if (!state.pending_request.has_value()) {
@@ -237,7 +220,7 @@ void render_update_status(const AboutModalState &state) {
       oss << "New version available: " << state.latest_version;
       std::string label = oss.str();
       if (ImGui::TextLink(label.c_str())) {
-        open_external_url(state.release_url);
+        platform::open_url(state.release_url);
       }
     }
     break;
@@ -443,7 +426,7 @@ void render_about_dialog() {
   ImGui::Separator();
 #if defined(MEGATOY_PLATFORM_WEB)
   if (ImGui::Button("Open Releases Page")) {
-    open_url_in_browser(update::build_release_page_url());
+    platform::open_url(update::build_release_page_url());
   }
 #else
   ImGui::BeginDisabled(state.status == UpdateStatus::Checking);

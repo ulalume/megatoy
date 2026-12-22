@@ -9,14 +9,10 @@
 namespace ym2612 {
 
 class Channel;
+class Resampler;
 
-/**
- * YM2612 device: an emulated chip running at its native rate, resampled to
- * the host output rate.
- *
- * Rendering produces normalized floats so nothing downstream (audio output,
- * analyzers) has to know about the chip's internal scale.
- */
+/// YM2612 device: an emulated chip running at its native rate, resampled to
+/// the host output rate.
 class Device {
 public:
   Device();
@@ -55,8 +51,6 @@ public:
   void render(uint32_t frames, float *out);
 
 private:
-  struct Resampler; // owns the vendored libvgm resampler state + scratch
-
   Chip *active_chip();
 
   uint32_t sample_rate_ = 0;

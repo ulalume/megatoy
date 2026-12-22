@@ -51,15 +51,6 @@ add_library(nuked_opn2_core STATIC
 )
 target_include_directories(nuked_opn2_core PUBLIC ${nuked_opn2_SOURCE_DIR})
 
-# Sample rate conversion, vendored from libvgm (src/audio/resampler). Kept as
-# a separate C target so the project-wide C++ standard is not applied to it.
-add_library(megatoy_resampler STATIC
-  src/audio/resampler/Resampler.c
-  src/audio/resampler/logging.c
-)
-target_compile_definitions(megatoy_resampler PUBLIC HAVE_STDINT_H)
-target_include_directories(megatoy_resampler PUBLIC ${CMAKE_SOURCE_DIR}/src)
-
 # Fetched via FetchContent (cmake/deps.cmake); bump the pin there to follow
 # upstream. Every packaging path below flows through this variable.
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
@@ -114,6 +105,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/theme.cpp
   src/platform/std_file_system.cpp
   src/platform/import_pipeline.cpp
+  src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp
   src/update/update_checker.cpp
@@ -125,6 +117,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
   src/ym2612/nuked_chip.cpp
+  src/ym2612/resampler.cpp
   src/ym2612/ymfm_chip.cpp
 )
 
@@ -178,7 +171,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/library_undo.cpp
   src/gui/os_file_drop.cpp
   src/gui/ui_frame_contexts.cpp
-  src/gui/image/resource_manager.cpp
+  src/gui/image/picture.cpp
   src/gui/image/texture_utils.cpp
   src/gui/imgui_ini_bridge.cpp
   src/gui/clipboard.cpp
@@ -227,8 +220,7 @@ else()
 endif()
 # Add platform-specific source files
 if(APPLE)
-  list(APPEND MEGATOY_LOGIC_SOURCES src/system/open_default_browser.mm
-                                    src/platform/file_dialog_mac.mm
+  list(APPEND MEGATOY_LOGIC_SOURCES src/platform/file_dialog_mac.mm
                                     src/platform/trash_mac.mm
                                     src/audio/core_audio_transport.cpp)
   set_source_files_properties(src/platform/file_dialog_mac.mm
@@ -247,7 +239,6 @@ else()
   else()
     list(APPEND MEGATOY_CORE_SOURCES src/gui/window_chrome_sdl.cpp)
   endif()
-  list(APPEND MEGATOY_LOGIC_SOURCES src/system/open_default_browser.cpp)
   if(WIN32)
     list(APPEND MEGATOY_LOGIC_SOURCES src/platform/trash_windows.cpp)
   elseif(UNIX AND NOT EMSCRIPTEN)
@@ -293,7 +284,6 @@ target_link_libraries(megatoy_core PUBLIC
 target_link_libraries(megatoy_logic PUBLIC
   ymfm_core
   nuked_opn2_core
-  megatoy_resampler
   SDL3::SDL3
   nlohmann_json::nlohmann_json
   chord_detector::chord_detector
@@ -320,7 +310,6 @@ endif()
 if(APPLE)
   target_link_libraries(megatoy_logic PUBLIC
     "-framework AppKit"
-    "-framework ApplicationServices"
     "-framework AudioToolbox"
     "-framework CoreAudio"
     "-framework CoreFoundation"
@@ -329,15 +318,9 @@ if(APPLE)
   )
 endif()
 
-set(MEGATOY_PRESETS_RELATIVE_PATH_VALUE "presets")
-if(APPLE)
-  set(MEGATOY_PRESETS_RELATIVE_PATH_VALUE "../Resources/presets")
-endif()
-
 target_compile_definitions(megatoy_logic PUBLIC
   VGM_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
   USE_EMBEDDED_RESOURCES
-  MEGATOY_PRESETS_RELATIVE_PATH="${MEGATOY_PRESETS_RELATIVE_PATH_VALUE}"
 )
 
 target_compile_definitions(megatoy_core PUBLIC
@@ -349,7 +332,6 @@ endif()
 
 set(MEGATOY_MAIN_SOURCES src/main.cpp)
 if(WIN32)
-  list(APPEND MEGATOY_MAIN_SOURCES src/platform/windows_entry.cpp)
   set(MEGATOY_ICON_RC "${CMAKE_BINARY_DIR}/megatoy_icon.rc")
   configure_file(
     "${CMAKE_SOURCE_DIR}/cmake/windows_icon.rc.in"
@@ -368,10 +350,6 @@ else()
 endif()
 
 target_link_libraries(megatoy PRIVATE megatoy_core)
-
-if(TARGET SDL3::SDL3main)
-  target_link_libraries(megatoy PRIVATE SDL3::SDL3main)
-endif()
 
 if(APPLE)
   set(MEGATOY_BUNDLE_ICON "${CMAKE_SOURCE_DIR}/dist/icon.icns")
@@ -489,12 +467,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/ym2612/device.cpp
     src/ym2612/operator.cpp
     src/ym2612/nuked_chip.cpp
+    src/ym2612/resampler.cpp
     src/ym2612/ymfm_chip.cpp
   )
   set_target_properties(megatoy_audio PROPERTIES SUFFIX ".wasm")
   target_include_directories(megatoy_audio PRIVATE ${CMAKE_SOURCE_DIR}/src)
   target_link_libraries(megatoy_audio PRIVATE
-    ymfm_core nuked_opn2_core megatoy_resampler nlohmann_json::nlohmann_json)
+    ymfm_core nuked_opn2_core nlohmann_json::nlohmann_json)
   target_link_options(megatoy_audio PRIVATE
     "-sSTANDALONE_WASM"
     "--no-entry"

@@ -24,7 +24,8 @@ struct Environment {
   TempDir root;
   std::filesystem::path folder = root / "patches";
   platform::StdFileSystem file_system;
-  megatoy::system::PathService directories = own_directories();
+  megatoy::system::PathService directories{file_system, root / "config",
+                                           own_presets()};
   PreferenceManager preferences{directories};
   /// Owned by `audio`.
   SilentTransport *transport = new SilentTransport;
@@ -66,13 +67,10 @@ struct Environment {
 private:
   /// The presets beside the executable differ by system; here there is one,
   /// "init.dmp".
-  megatoy::system::PathService own_directories() {
-    megatoy::system::PathService service(file_system, root / "config");
+  std::filesystem::path own_presets() const {
     const auto presets = root / "presets";
     add_patch(presets / "init.dmp");
-    const_cast<megatoy::system::DirectoryPaths &>(service.paths())
-        .builtin_presets_root = presets;
-    return service;
+    return presets;
   }
 };
 

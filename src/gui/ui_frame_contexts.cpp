@@ -196,10 +196,7 @@ PatchSelectorContext make_patch_selector_context(AppContext &ctx) {
       {},
       {},
 #endif
-      [&ctx]() {
-        trigger_save(ctx.services.patch_session,
-                     ctx.app_state().ui_state().save_export_state);
-      },
+      [&ctx]() { trigger_save(ctx.services.patch_session); },
       [&ctx]() {
         request_save_as(ctx.app_state().ui_state().save_export_state);
       },

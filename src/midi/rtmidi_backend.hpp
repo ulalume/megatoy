@@ -10,7 +10,7 @@
 
 class RtMidiBackend : public MidiBackend {
 public:
-  RtMidiBackend();
+  RtMidiBackend() = default;
   ~RtMidiBackend() override;
 
   RtMidiBackend(const RtMidiBackend &) = delete;
@@ -61,6 +61,5 @@ private:
   std::vector<std::string> available_ports_;
   /// The ports the connections were last matched to.
   std::vector<std::string> synced_ports_;
-  bool waiting_for_ports_;
-  bool ports_dirty_;
+  bool ports_dirty_ = false;
 };

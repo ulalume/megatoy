@@ -47,11 +47,9 @@ std::random_device::result_type std::random_device::_M_getval() {
 }
 #endif
 
-bool gfx::create_texture_from_rgba(const std::uint8_t *, int, int,
-                                   GLuint &texture_id, bool) {
-  static GLuint last = 0;
-  texture_id = ++last;
-  return true;
+ImTextureID gfx::create_texture_from_rgba(const void *, int, int, bool) {
+  static ImTextureID last = 0;
+  return ++last;
 }
 
 /// The menus are the ones ImGui draws on every system.
@@ -629,9 +627,6 @@ void documents(Stage &s) {
 void dialogs(Stage &s) {
   s.ui.confirmation_state = UIState::ConfirmationState::exit(2);
   s.shot("quit with changes");
-  s.click("Cancel");
-  s.ui.save_export_state.overwrite_confirmation_pending = true;
-  s.shot("overwrite");
   s.click("Cancel");
   s.ui.danger_confirmation_state.request("Title", "Message", "Do It", [] {});
   s.shot("danger");

@@ -11,8 +11,6 @@ MegatoyStyle g_style{};
 
 MegatoyStyle &mutable_style() { return g_style; }
 
-const MegatoyStyle &style() { return g_style; }
-
 void derive_widget_colors() {
   const ImVec4 *imgui = ImGui::GetStyle().Colors;
   ImVec4 *colors = g_style.colors;

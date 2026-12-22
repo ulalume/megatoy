@@ -23,8 +23,8 @@ endfunction()
 
 megatoy_add_test(megatoy_tests megatoy_logic ${MEGATOY_TEST_SOURCES}
   src/platform/web/web_patch_url.cpp)
-# Defines what the libraries have for the system's Trash and dialogs, so that
-# those are not linked.
+# Defines what the libraries have for the system's Trash, dialogs and browser,
+# so that those are not linked.
 megatoy_add_test(megatoy_gui_tests megatoy_core
   tests/support/fake_desktop.cpp ${MEGATOY_GUI_TEST_SOURCES})
 # ImGui as the app links it, but telling the tests what items it makes. An

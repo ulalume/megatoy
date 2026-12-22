@@ -205,9 +205,10 @@ void render_icon_picker(PatchSelectorContext &context) {
 
 namespace {
 
-/// Whether the search row shows, and whether its box takes the keyboard in
-/// the next frame.
+/// The search box's text, whether its row shows, and whether the box takes
+/// the keyboard in the next frame.
 struct SearchRow {
+  std::string text;
   bool open = false;
   bool focus = false;
 };
@@ -217,16 +218,20 @@ SearchRow &search_row() {
   return row;
 }
 
-bool is_filtering(const PatchSelectorContext &context) {
-  const auto search = patches::parse_search(context.prefs.metadata_search_query);
+bool is_filtering() {
+  const auto search = library_search();
   return !search.text_lower.empty() || search.stars.active();
 }
 
 } // namespace
 
-void render_search_button(PatchSelectorContext &context) {
+patches::SearchQuery library_search() {
+  return patches::parse_search(search_row().text);
+}
+
+void render_search_button() {
   auto &row = search_row();
-  const bool filtering = is_filtering(context);
+  const bool filtering = is_filtering();
   const bool pressed = tab_style_button(
       "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, row.open, filtering,
       row.open || filtering ? ImGui::GetColorU32(ImGuiCol_Text)
@@ -248,18 +253,16 @@ void render_search_button(PatchSelectorContext &context) {
   }
 }
 
-bool search_row_open(const PatchSelectorContext &context) {
+bool search_row_open() {
   auto &row = search_row();
-  row.open = row.open || is_filtering(context);
+  row.open = row.open || is_filtering();
   return row.open;
 }
 
-void render_search_row(PatchSelectorContext &context) {
+void render_search_row() {
   auto &row = search_row();
-  auto &prefs = context.prefs;
   char search_buffer[128];
-  std::strncpy(search_buffer, prefs.metadata_search_query.c_str(),
-               sizeof(search_buffer));
+  std::strncpy(search_buffer, row.text.c_str(), sizeof(search_buffer));
   search_buffer[sizeof(search_buffer) - 1] = '\0';
 
   // Into the box as the row opens; back into it once a rating is picked,
@@ -290,7 +293,7 @@ void render_search_row(PatchSelectorContext &context) {
           "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
           search_buffer, sizeof(search_buffer),
           ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
-    prefs.metadata_search_query = std::string(search_buffer);
+    row.text = search_buffer;
   }
   const bool typing = ImGui::IsItemActive();
   const bool box_left = ImGui::IsItemDeactivated();
@@ -302,10 +305,10 @@ void render_search_row(PatchSelectorContext &context) {
   const ImRect box(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
   // Escape leaves the box, and clears the search and shuts the row.
   if (box_left && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-    prefs.metadata_search_query.clear();
+    row.text.clear();
     row.open = false;
   }
-  if (!prefs.metadata_search_query.empty()) {
+  if (!row.text.empty()) {
     const float size = box.GetHeight();
     ImGui::SetCursorScreenPos(ImVec2(box.Max.x - size, box.Min.y));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
@@ -313,7 +316,7 @@ void render_search_row(PatchSelectorContext &context) {
                           ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (ImGui::Button(ICON_MEGATOY_XMARK "##clear_search",
                       ImVec2(size, size))) {
-      prefs.metadata_search_query.clear();
+      row.text.clear();
       row.focus = true;
     }
     ImGui::PopStyleColor(2);
@@ -322,11 +325,9 @@ void render_search_row(PatchSelectorContext &context) {
   // The stars, dragged as the editor's rating is to show the patches rated
   // that many or more.
   ImGui::SetCursorScreenPos(ImVec2(box.Max.x + style.ItemSpacing.x, box.Min.y));
-  int stars = patches::least_stars(
-      patches::parse_search(prefs.metadata_search_query).stars);
+  int stars = patches::least_stars(library_search().stars);
   if (star_rating_slider("##stars", stars, "Rating")) {
-    prefs.metadata_search_query =
-        patches::with_least_stars(prefs.metadata_search_query, stars);
+    row.text = patches::with_least_stars(row.text, stars);
   }
   const bool rating = ImGui::IsItemActive();
   if (ImGui::IsItemDeactivated()) {
@@ -334,7 +335,7 @@ void render_search_row(PatchSelectorContext &context) {
   }
 
   // Left with nothing in it, the row shuts.
-  if (box_left && !rating && !row.focus && !is_filtering(context)) {
+  if (box_left && !rating && !row.focus && !is_filtering()) {
     row.open = false;
   }
 }
