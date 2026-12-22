@@ -1,6 +1,6 @@
 #include "app/library_actions.hpp"
 #include "app/library_undo.hpp"
-#include "gui/ui_frame_contexts.hpp"
+#include "gui/components/confirmation_dialog.hpp"
 #include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
@@ -12,7 +12,6 @@ namespace {
 
 namespace fs = std::filesystem;
 using namespace app;
-using namespace ui::renderer_detail;
 
 TEST_CASE("a renamed patch keeps its rating and unsaved changes") {
   LibraryApp app;
@@ -312,14 +311,13 @@ TEST_CASE("a name can be typed as soon as its prompt opens") {
   LibraryApp app;
   const HeadlessImGui gui;
   AppUi window(app);
-  FrameContexts contexts(window.context);
-  const auto type = [&contexts](const char *text) {
+  const auto type = [&window](const char *text) {
     for (int frame = 0; frame < 6; ++frame) {
       if (frame == 3) {
         ImGui::GetIO().AddInputCharactersUTF8(text);
       }
       ImGui::NewFrame();
-      ui::render_confirmation_dialog(contexts.confirmation);
+      ui::render_confirmation_dialog(window.context);
       ImGui::EndFrame();
     }
   };

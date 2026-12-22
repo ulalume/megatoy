@@ -1,6 +1,8 @@
 #include "patch_drop.hpp"
+#include "app/drop_actions.hpp"
 #include "common.hpp"
 #include "gui/components/menu_rows.hpp"
+#include "gui/ui_context.hpp"
 #include "modal.hpp"
 #include <algorithm>
 #include <imgui.h>
@@ -13,8 +15,8 @@ constexpr const char *kFallbackErrorMessage = "Unsupported file format.";
 
 // Load failures are announced as status toasts; only the instrument picker
 // -- an actual decision -- opens a dialog.
-void render_patch_drop_feedback(PatchDropContext &context) {
-  auto &drop = context.drop_state;
+void render_patch_drop_feedback(UiContext &ctx) {
+  auto &drop = ctx.state.drop_state;
 
   if (drop.show_picker_for_multiple_instruments) {
     ImGui::OpenPopup(kInstrumentPopupTitle);
@@ -25,8 +27,8 @@ void render_patch_drop_feedback(PatchDropContext &context) {
   // is not loaded, which is what Cancel does.
   auto picker =
       begin_modal(kInstrumentPopupTitle, ModalDismiss::EscapeOrOutsideClick);
-  if (picker.dismissed && context.cancel_selection) {
-    context.cancel_selection();
+  if (picker.dismissed) {
+    app::cancel_drop(ctx);
   }
   if (picker.visible) {
     if (!drop.instruments.empty()) {
@@ -55,26 +57,20 @@ void render_patch_drop_feedback(PatchDropContext &context) {
 
       align_buttons_right({dialog_button_width(), dialog_button_width()});
       if (ImGui::Button("Cancel", ImVec2(dialog_button_width(), 0))) {
-        if (context.cancel_selection) {
-          context.cancel_selection();
-        }
+        app::cancel_drop(ctx);
         ImGui::CloseCurrentPopup();
       }
       ImGui::SameLine();
       if (ImGui::Button("Load", ImVec2(dialog_button_width(), 0))) {
-        if (context.apply_selection) {
-          context.apply_selection(
-              static_cast<size_t>(drop.selected_instrument));
-        }
+        app::apply_dropped_patch(ctx,
+                                 static_cast<size_t>(drop.selected_instrument));
         ImGui::CloseCurrentPopup();
       }
     } else {
       ImGui::TextUnformatted(kFallbackErrorMessage);
       align_buttons_right({dialog_button_width()});
       if (ImGui::Button("OK", ImVec2(dialog_button_width(), 0))) {
-        if (context.cancel_selection) {
-          context.cancel_selection();
-        }
+        app::cancel_drop(ctx);
         ImGui::CloseCurrentPopup();
       }
     }
@@ -82,9 +78,7 @@ void render_patch_drop_feedback(PatchDropContext &context) {
     end_modal();
   } else if (!drop.instruments.empty() &&
              !ImGui::IsPopupOpen(kInstrumentPopupTitle)) {
-    if (context.cancel_selection) {
-      context.cancel_selection();
-    }
+    app::cancel_drop(ctx);
   }
 }
 

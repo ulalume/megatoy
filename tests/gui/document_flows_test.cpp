@@ -1,8 +1,8 @@
 #include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
+#include "gui/components/confirmation_dialog.hpp"
 #include "gui/input/document_shortcuts.hpp"
 #include "gui/save_export_popups.hpp"
-#include "gui/ui_frame_contexts.hpp"
 #include "gui/window_title.hpp"
 #include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
@@ -14,17 +14,12 @@ namespace {
 
 namespace fs = std::filesystem;
 using namespace app;
-using namespace ui::renderer_detail;
-using Answers = ui::ConfirmationDialogContext;
 
 /// Presses one of the buttons of the dialog about unsaved changes.
-void reply(LibraryApp &app,
-           std::function<void(patches::DocumentId)> Answers::*button) {
-  const auto document = app.state.confirmation_state.pending_document;
-  app.state.confirmation_state = {};
+void reply(LibraryApp &app, const char *button) {
   AppUi window(app);
-  FrameContexts frame(window.context);
-  (frame.confirmation.*button)(document);
+  press_in_dialog(button,
+                  [&] { ui::render_confirmation_dialog(window.context); });
 }
 
 /// Runs the Save As that was asked for, as drawing the editor does.
@@ -56,7 +51,7 @@ TEST_CASE("closing asks where there are unsaved changes") {
   request_close_document(app.context, b);
   CHECK(app.question() == "Save changes to \"b\" before closing?\n[Save]");
   app.state.reveal_document.reset();
-  reply(app, &Answers::keep_open);
+  reply(app, "Cancel");
   CHECK(app.state.reveal_document == b);
   app.expect(R"(
 patches/a.dmp 1
@@ -67,7 +62,7 @@ active "b" 5 modified patches/b.dmp
 )");
 
   request_close_document(app.context, b);
-  reply(app, &Answers::discard_and_close);
+  reply(app, "Discard Changes");
   CHECK(app.state.reveal_document == c);
   request_close_document(app.context, c);
   request_close_document(app.context, app.session.active_document_id());
@@ -93,14 +88,14 @@ TEST_CASE("saving before a close keeps open what was not saved") {
   app.edit(7);
 
   request_close_document(app.context, a);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   fs::remove_all(app.root / "disk");
   request_close_document(app.context, out);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   CHECK(app.session.active_document_id() == out);
   // An instrument of a bank is saved as a file of its own.
   request_close_document(app.context, instrument);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   draw_save_as(app);
   CHECK(fake_desktop.offered == app.folder / "v2.dmp");
   app.expect(R"(
@@ -115,7 +110,7 @@ error: Failed to write disk/out.dmp
   megatoy::status::clear();
   fake_desktop.choose(app.folder / "solo.dmp");
   request_close_document(app.context, instrument);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   draw_save_as(app);
   app.expect(R"(
 patches/a.dmp 5
@@ -169,7 +164,7 @@ TEST_CASE("the app closes only once everything is saved") {
 
   fs::remove_all(app.root / "disk");
   CHECK(ask_to_exit(app) == "Save changes to \"out\" before exiting?\n[Save]");
-  reply(app, &Answers::save_and_exit);
+  reply(app, "Save");
   CHECK(!app.state.exit_requested);
   app.expect(R"(
 patches/a.dmp 5
@@ -181,7 +176,7 @@ error: Failed to write disk/out.dmp
 
   fs::create_directories(app.root / "disk");
   ask_to_exit(app);
-  reply(app, &Answers::save_and_exit);
+  reply(app, "Save");
   CHECK(app.state.exit_requested);
   CHECK(app.session.modified_document_count() == 0);
 }
@@ -202,8 +197,7 @@ TEST_CASE("the app stays open while an untitled patch has no file") {
 
   app.edit(6);
   ask_to_exit(app);
-  AppUi window(app);
-  FrameContexts(window.context).confirmation.confirm_exit();
+  reply(app, "Discard Changes");
   CHECK(app.state.exit_requested);
   app.expect(R"(
 patches/new.dmp 5

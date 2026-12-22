@@ -69,4 +69,7 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId document);
 /// that does not finish leaves the app open.
 void save_and_exit(AppContext &ctx, patches::DocumentId document);
 
+/// Exit without asking about unsaved changes, which are lost.
+void discard_and_exit(AppContext &ctx);
+
 } // namespace app

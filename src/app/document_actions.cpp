@@ -196,4 +196,9 @@ void save_and_exit(AppContext &ctx, patches::DocumentId document) {
   }
 }
 
+void discard_and_exit(AppContext &ctx) {
+  ctx.state.exit_requested = true;
+  ctx.services.patch_session.mark_all_clean();
+}
+
 } // namespace app

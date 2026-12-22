@@ -6,7 +6,9 @@
 #include "app/frame.hpp"
 #include "app/library_undo.hpp"
 #include "app/services.hpp"
+#include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/folder_scan_dialog.hpp"
+#include "gui/components/patch_drop.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
 #include "gui/gui_manager.hpp"
@@ -78,8 +80,8 @@ void render_all(UiContext &ctx) {
   os_file_drop::submit_source();
   render_main_menu(contexts.main_menu);
   render_footer_bar(contexts.footer_bar);
-  render_patch_drop_feedback(contexts.patch_drop);
-  render_confirmation_dialog(contexts.confirmation);
+  render_patch_drop_feedback(ctx);
+  render_confirmation_dialog(ctx);
   render_patch_duplicate_dialog(ctx);
 #if defined(MEGATOY_PLATFORM_WEB)
   render_folder_import_ui();

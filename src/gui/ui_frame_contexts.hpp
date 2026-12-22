@@ -1,10 +1,8 @@
 #pragma once
 
-#include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"
 #include "gui/components/midi_keyboard.hpp"
-#include "gui/components/patch_drop.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "gui/components/patch_selector.hpp"
@@ -26,8 +24,6 @@ struct FrameContexts {
   UiContext *owner;
   MainMenuContext main_menu;
   FooterBarContext footer_bar;
-  PatchDropContext patch_drop;
-  ConfirmationDialogContext confirmation;
   PatchEditorContext patch_editor;
   PatchSelectorContext patch_selector;
   PreferencesContext preferences;

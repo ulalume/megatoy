@@ -1,9 +1,10 @@
 #include "app/drop_actions.hpp"
 #include "app/file_prompts.hpp"
+#include "gui/components/patch_drop.hpp"
 #include "gui/os_file_drop.hpp"
-#include "gui/ui_frame_contexts.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "support/app_ui.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
 #include <thread>
@@ -11,7 +12,6 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace ui::renderer_detail;
 
 void drop(LibraryApp &app, const fs::path &path) {
   app::handle_drop(app.context, path);
@@ -31,24 +31,29 @@ TEST_CASE("a dropped file opens and one with several patches asks which") {
   add_patch(app.root / "disk/solo.dmp", 4);
   app.add_bank("disk/bank.opm", {1, 2, 6});
   AppUi window(app);
-  auto pick = FrameContexts(window.context).patch_drop;
+  auto &waiting = app.state.drop_state;
+  const auto press = [&](const char *button) {
+    press_in_dialog(button,
+                    [&] { ui::render_patch_drop_feedback(window.context); });
+  };
 
   drop(app, app.root / "disk/solo.dmp");
   app.edit(5);
   const auto before = app.text();
   drop(app, app.root / "disk/bank.opm");
-  CHECK(pick.drop_state.show_picker_for_multiple_instruments);
-  CHECK(pick.drop_state.instruments.size() == 3);
-  pick.cancel_selection();
-  CHECK(pick.drop_state.instruments.empty());
+  CHECK(waiting.show_picker_for_multiple_instruments);
+  CHECK(waiting.instruments.size() == 3);
+  press("Cancel");
+  CHECK(waiting.instruments.empty());
   drop(app, app.root / "disk/bank.opm");
-  pick.apply_selection(3);
-  CHECK(pick.drop_state.instruments.empty());
+  app::apply_dropped_patch(app.context, 3);
+  CHECK(waiting.instruments.empty());
   app.expect(before);
 
   drop(app, app.root / "disk/bank.opm");
-  pick.apply_selection(2);
-  CHECK(pick.drop_state.instruments.empty());
+  waiting.selected_instrument = 2;
+  press("Load");
+  CHECK(waiting.instruments.empty());
   app.expect(R"(
 disk/bank.opm 1 2 6
 disk/solo.dmp 4

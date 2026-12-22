@@ -75,29 +75,6 @@ FooterBarContext make_footer_bar_context(UiContext &ctx) {
           ctx.services.audio_manager.default_buffer_frames()};
 }
 
-PatchDropContext make_patch_drop_context(UiContext &ctx) {
-  auto &state = ctx.state;
-  return {state.drop_state, [&ctx]() { app::cancel_drop(ctx); },
-          [&ctx](size_t index) { app::apply_dropped_patch(ctx, index); }};
-}
-
-ConfirmationDialogContext make_confirmation_context(UiContext &ctx) {
-  auto &state = ctx.state;
-  return {
-      state.confirmation_state,
-      state.danger_confirmation_state,
-      state.text_prompt_state,
-      state.new_patch_prompt_state,
-      [&ctx](patches::DocumentId id) { app::close_document(ctx, id); },
-      [&ctx](patches::DocumentId id) { app::save_and_close_document(ctx, id); },
-      [&ctx](patches::DocumentId id) { app::reveal_document(ctx, id); },
-      [&ctx]() {
-        ctx.state.exit_requested = true;
-        ctx.services.patch_session.mark_all_clean();
-      },
-      [&ctx](patches::DocumentId id) { app::save_and_exit(ctx, id); }};
-}
-
 /// The undo step opens on the document whose window is being drawn, which
 /// the context names only once it exists; FrameContexts sets begin_history.
 PatchEditorContext make_patch_editor_context(UiContext &ctx) {
@@ -285,8 +262,6 @@ WaveformContext make_waveform_context(UiContext &ctx) {
 FrameContexts::FrameContexts(UiContext &ctx)
     : owner(&ctx), main_menu(make_main_menu_context(ctx)),
       footer_bar(make_footer_bar_context(ctx)),
-      patch_drop(make_patch_drop_context(ctx)),
-      confirmation(make_confirmation_context(ctx)),
       patch_editor(make_patch_editor_context(ctx)),
       patch_selector(make_patch_selector_context(ctx)),
       preferences(make_preferences_context(ctx)),
