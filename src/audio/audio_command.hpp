@@ -12,15 +12,9 @@
 namespace audio {
 
 /**
- * Something to do to the chip, handed to the audio thread.
- *
- * Every chip write -- notes and patch edits alike -- goes through here, so
- * exactly one thread ever touches the chip: nothing races the renderer, and
- * note timing follows the audio buffer rather than the UI's frame rate.
- *
- * A note carries only pitch and velocity. The instrument to play it with is
- * whatever the engine last received, which keeps this small enough to fill in
- * from a MIDI driver callback without reading the UI's patch.
+ * Something to do to the chip, handed to the audio thread. Every chip write
+ * goes through here, so that only one thread touches the chip. A note is
+ * played with the instrument the engine last received.
  */
 struct AudioCommand {
   enum class Type : uint8_t {
@@ -51,103 +45,65 @@ struct AudioCommand {
   ym2612::ChipType chip_type = ym2612::ChipType::Ym2612;
   ym2612::CoreType core_type = ym2612::CoreType::Nuked;
 
-  // ApplyPatch only. The patch *name* is deliberately absent: it never
-  // reaches a register, and keeping the command trivially copyable keeps the
-  // queue free of allocation.
+  // ApplyPatch only, without the name: the command has to stay trivially
+  // copyable, so that the queue never allocates and the web can post its bytes.
   ym2612::GlobalSettings global{};
   ym2612::ChannelSettings channel{};
   ym2612::ChannelInstrument instrument{};
 
   static AudioCommand note_on(ym2612::Note note, uint8_t velocity,
                               uint8_t source = 0) {
-    AudioCommand command;
-    command.type = Type::NoteOn;
-    command.note = note;
-    command.velocity = velocity;
-    command.source = source;
-    return command;
+    return {.type = Type::NoteOn,
+            .note = note,
+            .velocity = velocity,
+            .source = source};
   }
 
   static AudioCommand note_off(ym2612::Note note, uint8_t source = 0) {
-    AudioCommand command;
-    command.type = Type::NoteOff;
-    command.note = note;
-    command.source = source;
-    return command;
+    return {.type = Type::NoteOff, .note = note, .source = source};
   }
 
   /// Everything `source` holds comes up, its pedal with it: it is gone.
   static AudioCommand release_source(uint8_t source) {
-    AudioCommand command;
-    command.type = Type::ReleaseSource;
-    command.source = source;
-    return command;
+    return {.type = Type::ReleaseSource, .source = source};
   }
 
   static AudioCommand sustain(uint8_t source, bool pedal_down) {
-    AudioCommand command;
-    command.type = Type::Sustain;
-    command.source = source;
-    command.pedal_down = pedal_down;
-    return command;
+    return {.type = Type::Sustain, .source = source, .pedal_down = pedal_down};
   }
 
-  static AudioCommand all_notes_off() {
-    AudioCommand command;
-    command.type = Type::AllNotesOff;
-    return command;
-  }
+  static AudioCommand all_notes_off() { return {.type = Type::AllNotesOff}; }
 
   static AudioCommand apply_patch(const ym2612::GlobalSettings &global,
                                   const ym2612::ChannelSettings &channel,
                                   const ym2612::ChannelInstrument &instrument) {
-    AudioCommand command;
-    command.type = Type::ApplyPatch;
-    command.global = global;
-    command.channel = channel;
-    command.instrument = instrument;
-    return command;
+    return {.type = Type::ApplyPatch,
+            .global = global,
+            .channel = channel,
+            .instrument = instrument};
   }
 
   static AudioCommand pitch_bend(uint16_t value) {
-    AudioCommand command;
-    command.type = Type::PitchBend;
-    command.pitch_bend_value = value;
-    return command;
+    return {.type = Type::PitchBend, .pitch_bend_value = value};
   }
 
   static AudioCommand mod_wheel(uint8_t value) {
-    AudioCommand command;
-    command.type = Type::ModWheel;
-    command.mod_wheel_value = value;
-    return command;
+    return {.type = Type::ModWheel, .mod_wheel_value = value};
   }
 
   static AudioCommand set_chip_type(ym2612::ChipType type) {
-    AudioCommand command;
-    command.type = Type::SetChipType;
-    command.chip_type = type;
-    return command;
+    return {.type = Type::SetChipType, .chip_type = type};
   }
 
   static AudioCommand set_core_type(ym2612::CoreType type) {
-    AudioCommand command;
-    command.type = Type::SetCore;
-    command.core_type = type;
-    return command;
+    return {.type = Type::SetCore, .core_type = type};
   }
 };
 
 /**
- * Single-producer, single-consumer ring buffer.
- *
- * push() never blocks and never allocates, so it is safe to call from a MIDI
- * driver callback. It drops the command and reports false when full, which
- * takes a whole buffer's worth of unprocessed input to happen.
- *
- * One queue per producer: the engine keeps a separate instance for the UI and
- * for MIDI and drains both, which avoids needing a multi-producer design for
- * the sake of two well-known writers.
+ * Single-producer, single-consumer ring buffer. push() never blocks and never
+ * allocates, so a MIDI driver callback can call it; when full, it drops the
+ * command and reports false.
  */
 class AudioCommandQueue {
 public:
@@ -173,11 +129,6 @@ public:
     out = buffer_[read];
     read_.store((read + 1) % capacity_, std::memory_order_release);
     return true;
-  }
-
-  bool empty() const {
-    return read_.load(std::memory_order_acquire) ==
-           write_.load(std::memory_order_acquire);
   }
 
 private:

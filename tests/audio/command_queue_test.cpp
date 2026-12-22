@@ -33,17 +33,15 @@ TEST_CASE("queue basics") {
   audio::AudioCommandQueue queue(4);
   audio::AudioCommand out;
 
-  CHECK(queue.empty());
   CHECK(!queue.pop(out));
 
   const auto note = ym2612::Note::from_midi_note(60);
   CHECK(queue.push(audio::AudioCommand::note_on(note, 100)));
-  CHECK(!queue.empty());
   CHECK(queue.pop(out));
   CHECK(out.type == audio::AudioCommand::Type::NoteOn);
   CHECK(out.note == note);
   CHECK(out.velocity == 100);
-  CHECK(queue.empty());
+  CHECK(!queue.pop(out));
 
   // Capacity 4 holds three before reporting full, and refuses rather than
   // overwriting an entry the consumer has not taken yet.
