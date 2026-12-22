@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+# --parallel without a number starts every compile at once under make.
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
 jobs:
   create_release:
     runs-on: ubuntu-latest
@@ -68,7 +72,7 @@ jobs:
       - name: Configure CMake
         run: cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
       - name: Build
-        run: cmake --build "$BUILD_DIR" --config $BUILD_TYPE --parallel
+        run: cmake --build "$BUILD_DIR" --config $BUILD_TYPE
       - name: Test
         run: ctest --test-dir "$BUILD_DIR" --timeout 120 --output-on-failure
       - name: Install
@@ -128,7 +132,7 @@ jobs:
       - name: Configure CMake
         run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
       - name: Build
-        run: cmake --build build-release --config $BUILD_TYPE --parallel
+        run: cmake --build build-release --config $BUILD_TYPE
       - name: Test
         run: ctest --test-dir build-release --timeout 120 --output-on-failure
       - name: Install
@@ -172,7 +176,7 @@ jobs:
       - name: Configure CMake
         run: cmake -S . -B build-release -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
       - name: Build
-        run: cmake --build build-release --config $BUILD_TYPE --parallel
+        run: cmake --build build-release --config $BUILD_TYPE
       - name: Test
         run: ctest --test-dir build-release --timeout 120 --output-on-failure
       - name: Install
@@ -230,7 +234,7 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-windows-static
       - name: Build
         shell: bash
-        run: cmake --build build-release --config $BUILD_TYPE --parallel
+        run: cmake --build build-release --config $BUILD_TYPE
       - name: Test
         shell: bash
         run: ctest --test-dir build-release --timeout 120 --build-config $BUILD_TYPE --output-on-failure
@@ -287,7 +291,7 @@ jobs:
       - name: Configure CMake
         run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=$BUILD_TYPE
       - name: Build
-        run: cmake --build build-web --target megatoy --parallel
+        run: cmake --build build-web --target megatoy
       - name: Package Artifact
         run: |
           set -euo pipefail
