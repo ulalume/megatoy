@@ -51,15 +51,6 @@ add_library(nuked_opn2_core STATIC
 )
 target_include_directories(nuked_opn2_core PUBLIC ${nuked_opn2_SOURCE_DIR})
 
-# Sample rate conversion, vendored from libvgm (src/audio/resampler). Kept as
-# a separate C target so the project-wide C++ standard is not applied to it.
-add_library(megatoy_resampler STATIC
-  src/audio/resampler/Resampler.c
-  src/audio/resampler/logging.c
-)
-target_compile_definitions(megatoy_resampler PUBLIC HAVE_STDINT_H)
-target_include_directories(megatoy_resampler PUBLIC ${CMAKE_SOURCE_DIR}/src)
-
 # Fetched via FetchContent (cmake/deps.cmake); bump the pin there to follow
 # upstream. Every packaging path below flows through this variable.
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
@@ -125,6 +116,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
   src/ym2612/nuked_chip.cpp
+  src/ym2612/resampler.cpp
   src/ym2612/ymfm_chip.cpp
 )
 
@@ -293,7 +285,6 @@ target_link_libraries(megatoy_core PUBLIC
 target_link_libraries(megatoy_logic PUBLIC
   ymfm_core
   nuked_opn2_core
-  megatoy_resampler
   SDL3::SDL3
   nlohmann_json::nlohmann_json
   chord_detector::chord_detector
@@ -489,12 +480,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/ym2612/device.cpp
     src/ym2612/operator.cpp
     src/ym2612/nuked_chip.cpp
+    src/ym2612/resampler.cpp
     src/ym2612/ymfm_chip.cpp
   )
   set_target_properties(megatoy_audio PROPERTIES SUFFIX ".wasm")
   target_include_directories(megatoy_audio PRIVATE ${CMAKE_SOURCE_DIR}/src)
   target_link_libraries(megatoy_audio PRIVATE
-    ymfm_core nuked_opn2_core megatoy_resampler nlohmann_json::nlohmann_json)
+    ymfm_core nuked_opn2_core nlohmann_json::nlohmann_json)
   target_link_options(megatoy_audio PRIVATE
     "-sSTANDALONE_WASM"
     "--no-entry"

@@ -52,9 +52,9 @@ constexpr License kLicenses[] = {
     {"ymfm", "BSD-3-Clause", "ymfm-BSD-3-Clause.txt"},
     {"Nuked-OPN2", "LGPL-2.1+", "nuked-opn2-LGPL-2.1.txt"},
     {"libvgm resampler", "-", nullptr,
-     "megatoy carries a copy of libvgm's emu/Resampler and the headers it "
-     "needs. The upstream repository declares no top-level license, and these "
-     "files carry no license header.\n\nhttps://github.com/ValleyBell/libvgm"},
+     "megatoy's resampler is derived from libvgm's emu/Resampler. The upstream "
+     "repository declares no top-level license, and that file carries no "
+     "license header.\n\nhttps://github.com/ValleyBell/libvgm"},
     {"Dear ImGui", "MIT", "imgui-MIT.txt"},
     {"SDL3", "zlib", "sdl3-zlib.txt"},
     {"nativefiledialog-extended", "zlib", "nativefiledialog-extended-zlib.txt"},
