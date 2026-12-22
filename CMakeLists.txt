@@ -318,6 +318,9 @@ add_executable(web_patch_url_test tests/platform/web_patch_url_test.cpp
   src/platform/web/web_patch_url.cpp)
 target_link_libraries(web_patch_url_test PRIVATE megatoy_logic)
 add_test(NAME web_patch_url_test COMMAND web_patch_url_test)
+add_executable(flush_queue_test tests/platform/flush_queue_test.cpp)
+target_include_directories(flush_queue_test PRIVATE src)
+add_test(NAME flush_queue_test COMMAND flush_queue_test)
 add_executable(persistent_parse_cache_test
   tests/patches/persistent_parse_cache_test.cpp)
 target_include_directories(persistent_parse_cache_test PRIVATE src)

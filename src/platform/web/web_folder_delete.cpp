@@ -3,10 +3,9 @@
 #if defined(MEGATOY_PLATFORM_WEB)
 
 #include "platform/web/local_storage.hpp"
+#include "platform/web/web_storage_persistence.hpp"
 
 #include <algorithm>
-#include <cstdint>
-#include <emscripten.h>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -14,27 +13,17 @@
 
 namespace platform::web {
 
-EM_JS_DEPS(megatoy_folder_delete, "$stringToNewUTF8");
-
 namespace {
 
 constexpr const char *kPendingDeletionsKey = "megatoy.pendingFolderDeletions";
 
 struct ActiveDelete {
-  /// Identity handed to JavaScript. Deliberately NOT the slot address: a
-  /// finished deletion frees the slot, and the next one can land on the very
-  /// same heap address, so a stale JS callback would mistake the new flow for
-  /// its own. A monotonic token can never be reused, and nothing ever
-  /// dereferences it. (Same reasoning as PendingSelection in
-  /// web_folder_import.cpp.)
-  void *token = nullptr;
   std::filesystem::path path;
   std::string name;
   std::function<void(bool, std::string)> on_complete;
 };
 
 std::unique_ptr<ActiveDelete> g_active_delete;
-std::uintptr_t g_next_delete_token = 1;
 bool g_delete_finished = false;
 
 std::vector<std::string> read_pending_list() {
@@ -72,51 +61,20 @@ void write_pending_list(const std::vector<std::string> &paths) {
   write_local_storage(kPendingDeletionsKey, nlohmann::json(paths).dump());
 }
 
-void finish_active(bool ok, std::string error) {
-  if (!g_active_delete) {
-    return;
-  }
-  auto active = std::move(g_active_delete);
+/// A failed flush keeps the tombstone: the next startup replays the deletion
+/// rather than letting IndexedDB hand the folder back.
+void finish_active(bool ok, const std::string &error) {
+  const auto active = std::exchange(g_active_delete, nullptr);
   g_delete_finished = true;
   if (ok) {
     clear_pending_deletion(active->path);
   }
   if (active->on_complete) {
-    active->on_complete(ok, std::move(error));
+    active->on_complete(ok, error);
   }
 }
 
 } // namespace
-
-// clang-format off
-EM_JS(void, megatoy_delete_sync_js, (void *token), {
-  FS.syncfs(false, function(error) {
-    var ptr = 0;
-    if (error) ptr = stringToNewUTF8("" + error);
-    Module["_megatoy_folder_delete_sync_done"](token, error ? 0 : 1, ptr);
-    if (ptr) _free(ptr);
-  });
-});
-// clang-format on
-
-extern "C" {
-
-/// An unknown token means the flow it belonged to is already settled, so the
-/// late callback has nothing to report to.
-EMSCRIPTEN_KEEPALIVE void megatoy_folder_delete_sync_done(void *token, int ok,
-                                                          const char *error) {
-  if (!g_active_delete || g_active_delete->token != token) {
-    return;
-  }
-  // A failed flush keeps the tombstone: the next startup replays the deletion
-  // rather than letting IndexedDB hand the folder back.
-  finish_active(
-      ok != 0,
-      ok ? std::string{}
-         : std::string(error != nullptr ? error : "storage sync failed"));
-}
-
-} // extern "C"
 
 void add_pending_deletion(const std::filesystem::path &path) {
   auto value = path.string();
@@ -150,28 +108,16 @@ std::vector<std::filesystem::path> pending_deletions() {
   return result;
 }
 
-void on_persist_succeeded() {
-  auto paths = read_pending_list();
-  if (paths.empty()) {
-    return;
-  }
-
-  // The flush that just committed covered every MEMFS change made before it
-  // started, so any recorded directory that is no longer there is now no
-  // longer in IndexedDB either. One that still exists was not fully removed
-  // (a replay is mid-flight, or removal failed), and one that cannot be checked
-  // may be there too; their tombstones stay.
-  std::vector<std::string> remaining;
-  for (auto &value : paths) {
+void retire_deletions(const std::vector<std::filesystem::path> &recorded) {
+  for (const auto &path : recorded) {
+    // One still there was not fully removed (a replay is mid-flight, or
+    // removal failed), and one that cannot be checked may be there too; their
+    // tombstones stay.
     std::error_code ec;
-    if (std::filesystem::exists(std::filesystem::path(value), ec) || ec) {
-      remaining.push_back(std::move(value));
+    if (!std::filesystem::exists(path, ec) && !ec) {
+      clear_pending_deletion(path);
     }
   }
-  if (remaining.size() == paths.size()) {
-    return;
-  }
-  write_pending_list(remaining);
 }
 
 bool begin_folder_delete(
@@ -182,7 +128,6 @@ bool begin_folder_delete(
   }
 
   auto active = std::make_unique<ActiveDelete>();
-  active->token = reinterpret_cast<void *>(g_next_delete_token++);
   active->path = path;
   active->name = path.filename().string();
   if (active->name.empty()) {
@@ -206,11 +151,9 @@ bool begin_folder_delete(
   }
 
   // MEMFS is already clear, so the UI can show the folder as gone; the flush
-  // below is what makes that true after a reload. It is deliberately not the
-  // debounced persist -- there is no completion to wait on there.
-  auto *token = active->token;
+  // below is what makes that true after a reload.
   g_active_delete = std::move(active);
-  megatoy_delete_sync_js(token);
+  flush_storage(finish_active);
   return true;
 }
 

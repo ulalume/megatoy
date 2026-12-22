@@ -96,7 +96,7 @@ bool bootstrap_workspace(megatoy::workspace::Workspace &workspace,
   // below could mistake the folder for a library the user still has.
   //
   // The tombstone deliberately stays: only a committed flush proves the files
-  // are gone for good, and that is where on_persist_succeeded() retires it.
+  // are gone for good, and that is where retire_deletions() retires it.
   bool pending_deletions_remain = false;
   for (const auto &pending : pending_deletions()) {
     // Same guard as the delete path itself: only a directory sitting directly

@@ -54,14 +54,14 @@ void clear_pending_deletion(const std::filesystem::path &path);
 std::vector<std::filesystem::path> pending_deletions();
 
 /**
- * Retire the tombstones a committed flush has made good on.
+ * Retire the tombstones a committed flush has made good on: those `recorded`
+ * as it began.
  *
- * Called from the debounced persist's success path, which is what a startup
- * replay ends up scheduling: the replay re-deletes and leaves the tombstone
- * in place, and only the flush that follows can prove the deletion reached
+ * A startup replay relies on this: it re-deletes and leaves the tombstone in
+ * place, and only the flush that follows can prove the deletion reached
  * IndexedDB.
  */
-void on_persist_succeeded();
+void retire_deletions(const std::vector<std::filesystem::path> &recorded);
 
 } // namespace platform::web
 

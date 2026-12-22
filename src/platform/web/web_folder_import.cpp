@@ -156,15 +156,6 @@ EM_JS(void, megatoy_import_decide_js, (void *request, int proceed), {
   if (common) common.decide(request, !!proceed);
 });
 
-EM_JS(void, megatoy_import_sync_js, (void *request), {
-  FS.syncfs(false, function(error) {
-    var ptr = 0;
-    if (error) ptr = stringToNewUTF8("" + error);
-    Module["_megatoy_folder_import_sync_done"](request, error ? 0 : 1, ptr);
-    if (ptr) _free(ptr);
-  });
-});
-
 EM_JS(void, megatoy_import_settled_js, (void *request), {
   var common = Module.__megatoyFolderImportCommon;
   if (common) common.settle(request);
@@ -291,6 +282,21 @@ void abort_active(bool cancelled, std::string error) {
   finish_active(false, cancelled, std::move(error));
 }
 
+/// Browser storage has what was imported, or could not keep it.
+void finish_sync(bool ok, const std::string &error) {
+  const bool cancelled =
+      g_active_import->cancel_requested.load(std::memory_order_relaxed);
+  if (!ok || cancelled) {
+    abort_active(cancelled, cancelled ? std::string{} : error);
+    return;
+  }
+  for (auto &[relative, warmed] : g_active_import->warmed_containers) {
+    import_pipeline::store_warmed_container(
+        g_active_import->final_path / relative, std::move(warmed));
+  }
+  finish_active(true, false, {});
+}
+
 void finish_validation() {
   auto &request = *g_active_import;
   if (request.cancel_requested.load(std::memory_order_relaxed)) {
@@ -310,7 +316,7 @@ void finish_validation() {
                               std::memory_order_relaxed);
   request.total_files.store(request.validated_files.size(),
                             std::memory_order_relaxed);
-  megatoy_import_sync_js(&request);
+  flush_storage(finish_sync);
 }
 
 void validate_next_file() {
@@ -552,29 +558,6 @@ EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_copy_done(void *request_pointer,
   g_active_import->current_files.store(0, std::memory_order_relaxed);
   g_active_import->total_files.store(g_active_import->staged_files.size(),
                                      std::memory_order_relaxed);
-}
-
-EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_sync_done(void *request_pointer,
-                                                          int ok,
-                                                          const char *error) {
-  if (!g_active_import || g_active_import.get() != request_pointer) {
-    return;
-  }
-  if (!ok ||
-      g_active_import->cancel_requested.load(std::memory_order_relaxed)) {
-    const bool cancelled =
-        g_active_import->cancel_requested.load(std::memory_order_relaxed);
-    abort_active(cancelled,
-                 cancelled
-                     ? std::string{}
-                     : (error != nullptr ? error : "storage sync failed"));
-    return;
-  }
-  for (auto &[relative, warmed] : g_active_import->warmed_containers) {
-    import_pipeline::store_warmed_container(
-        g_active_import->final_path / relative, std::move(warmed));
-  }
-  finish_active(true, false, {});
 }
 
 EMSCRIPTEN_KEEPALIVE void
