@@ -40,6 +40,12 @@ target_include_directories(megatoy_imgui_items PUBLIC
 target_compile_definitions(megatoy_imgui_items PUBLIC IMGUI_ENABLE_TEST_ENGINE)
 target_link_libraries(megatoy_gui_tests PRIVATE megatoy_imgui_items)
 
+# Run by tests/tools/drawing/compare.py.
+add_executable(ui_drawing EXCLUDE_FROM_ALL
+  tests/support/fake_desktop.cpp tests/tools/drawing/ui_drawing.cpp)
+target_link_libraries(ui_drawing PRIVATE
+  megatoy_core megatoy_imgui_items doctest::doctest)
+
 megatoy_add_test(folder_watcher_test megatoy_logic
   ${MEGATOY_FOLDER_WATCHER_TEST_SOURCES})
 

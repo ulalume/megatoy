@@ -57,7 +57,9 @@ class TestPlatform final : public platform::PlatformServicesProvider {
 public:
   platform::StdFileSystem &file_system() override { return file_system_; }
   std::unique_ptr<AudioTransport> create_audio_transport() override {
-    return std::make_unique<SilentTransport>();
+    auto created = std::make_unique<SilentTransport>();
+    transport = created.get();
+    return created;
   }
   std::unique_ptr<MidiBackend> create_midi_backend() override {
     return nullptr;
@@ -66,6 +68,9 @@ public:
   release_info_provider() override {
     return nullptr;
   }
+
+  /// The one the app plays through.
+  SilentTransport *transport = nullptr;
 
 private:
   platform::StdFileSystem file_system_;
