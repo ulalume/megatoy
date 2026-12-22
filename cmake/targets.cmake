@@ -318,15 +318,9 @@ if(APPLE)
   )
 endif()
 
-set(MEGATOY_PRESETS_RELATIVE_PATH_VALUE "presets")
-if(APPLE)
-  set(MEGATOY_PRESETS_RELATIVE_PATH_VALUE "../Resources/presets")
-endif()
-
 target_compile_definitions(megatoy_logic PUBLIC
   VGM_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
   USE_EMBEDDED_RESOURCES
-  MEGATOY_PRESETS_RELATIVE_PATH="${MEGATOY_PRESETS_RELATIVE_PATH_VALUE}"
 )
 
 target_compile_definitions(megatoy_core PUBLIC

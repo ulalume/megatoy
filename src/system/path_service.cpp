@@ -1,37 +1,15 @@
 #include "path_service.hpp"
 
-#include "platform/std_file_system.hpp"
-
+#include "core/utf8_utils.hpp"
 #include "platform/platform_config.hpp"
 #include "workspace/path_policy.hpp"
 
-#include <array>
+#include <SDL3/SDL_filesystem.h>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <system_error>
-
-#if defined(_WIN32)
-#include <windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
-#else
-#include <limits.h>
-#include <unistd.h>
-#endif
-
-#ifndef MEGATOY_PRESETS_RELATIVE_PATH
-#define MEGATOY_PRESETS_RELATIVE_PATH "presets"
-#endif
-
-namespace {
-
-platform::StdFileSystem &default_vfs() {
-  static platform::StdFileSystem fs;
-  return fs;
-}
-
-} // namespace
+#include <utility>
 
 namespace megatoy::system {
 
@@ -66,45 +44,15 @@ static fs::path config_path(std::string_view filename) {
 #endif
 }
 
-fs::path PathService::executable_directory_impl() {
-#if defined(_WIN32)
-  std::wstring buffer(MAX_PATH, L'\0');
-  DWORD len = ::GetModuleFileNameW(nullptr, buffer.data(),
-                                   static_cast<DWORD>(buffer.size()));
-  if (len == 0 || len >= buffer.size())
-    return fs::current_path();
-  buffer.resize(len);
-  return fs::path(buffer).parent_path();
-#elif defined(__APPLE__)
-  uint32_t size = 0;
-  _NSGetExecutablePath(nullptr, &size);
-  std::string buffer(size, '\0');
-  if (_NSGetExecutablePath(buffer.data(), &size) != 0)
-    return fs::current_path();
-  return fs::path(buffer.c_str()).parent_path();
-#elif defined(MEGATOY_PLATFORM_WEB)
-  return fs::path("/app");
-#else
-  std::array<char, PATH_MAX> buffer{};
-  ssize_t len = ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
-  if (len <= 0)
-    return fs::current_path();
-  buffer[static_cast<size_t>(len)] = '\0';
-  return fs::path(buffer.data()).parent_path();
-#endif
-}
-
-fs::path PathService::executable_directory() {
-  static const fs::path dir = executable_directory_impl();
-  return dir;
-}
-
 fs::path PathService::builtin_presets_directory() {
 #if defined(MEGATOY_PLATFORM_WEB)
   return fs::path("/app/assets/presets");
 #else
-  return workspace::normalize_path(executable_directory() /
-                                   MEGATOY_PRESETS_RELATIVE_PATH);
+  // The executable's folder or, in a macOS bundle, Contents/Resources.
+  const char *folder = SDL_GetBasePath();
+  return workspace::normalize_path(
+      (folder != nullptr ? utf8::to_path(folder) : fs::current_path()) /
+      "presets");
 #endif
 }
 
@@ -136,11 +84,10 @@ fs::path PathService::preferences_file_path() {
 
 fs::path PathService::imgui_ini_file_path() { return config_path("imgui.ini"); }
 
-PathService::PathService() : PathService(default_vfs()) {}
-
-PathService::PathService(::platform::StdFileSystem &vfs, fs::path config_root)
+PathService::PathService(::platform::StdFileSystem &vfs, fs::path config_root,
+                         fs::path builtin_presets)
     : vfs_(vfs) {
-  paths_.builtin_presets_root = builtin_presets_directory();
+  paths_.builtin_presets_root = std::move(builtin_presets);
   if (config_root.empty()) {
 #if defined(MEGATOY_PLATFORM_WEB)
     // Inside the persistent mount, unlike the rest of the configuration.
