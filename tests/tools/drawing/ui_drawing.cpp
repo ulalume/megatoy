@@ -551,7 +551,7 @@ void play_note(Stage &s, int frames) {
   s.point_at(s.find("KeyboardScroll", kKeyboard).GetCenter());
   s.hold(true);
   for (; frames > 0; --frames) {
-    s.app.platform.transport->render_ac_peak(735);
+    s.app.transport->render_ac_peak(735);
     s.frame();
   }
 }
@@ -561,7 +561,7 @@ void sound(Stage &s) {
   s.shot("note held", 1);
   s.hold(false);
   s.leave();
-  s.app.platform.transport->render_ac_peak(44100);
+  s.app.transport->render_ac_peak(44100);
   s.shot("quiet", 30);
 }
 

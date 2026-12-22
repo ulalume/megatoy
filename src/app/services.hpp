@@ -5,7 +5,7 @@
 #include "audio/spectrum_analyzer.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/platform_services.hpp"
+#include "platform/std_file_system.hpp"
 #include "preferences/preference_manager.hpp"
 #include "system/path_service.hpp"
 #include <cstdint>
@@ -18,11 +18,13 @@ struct AppState;
 struct AppServices {
   static constexpr std::uint32_t SampleRate = 44100;
 
-  explicit AppServices(platform::PlatformServicesProvider &platform_services);
+  /// `transport` is what the app plays through, see AudioManager.
+  explicit AppServices(std::unique_ptr<AudioTransport> transport);
 
   void initialize_app(AppState &state);
   void shutdown_app();
 
+  platform::StdFileSystem file_system;
   megatoy::system::PathService path_service;
   PreferenceManager preference_manager;
   AudioManager audio_manager;

@@ -77,9 +77,6 @@ EMSCRIPTEN_KEEPALIVE void megatoy_audio_report(uint32_t frames,
 
 } // extern "C"
 
-AudioManager::AudioManager() = default;
-
-// The engine needs no transport here; app_services passes none.
 AudioManager::AudioManager(std::unique_ptr<AudioTransport>) {}
 
 AudioManager::~AudioManager() { shutdown(); }

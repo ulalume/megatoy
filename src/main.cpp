@@ -11,18 +11,17 @@
 #include "midi/midi_commands.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "platform/frame_scheduler.hpp"
+#include "platform/host.hpp"
 #include "platform/run_loop.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
 #include "platform/web/web_files.hpp"
 #include "platform/web/web_folder_import.hpp"
-#include "platform/web/web_platform_services.hpp"
 #include "system/path_service.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #else
-#include "platform/native/desktop_platform_services.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #endif
@@ -168,13 +167,8 @@ void draw_frame(ui::UiContext &ctx) {
 #endif
 
 int main(int argc, char *argv[]) {
-#if defined(MEGATOY_PLATFORM_WEB)
-  MEGATOY_APP_STORAGE platform::web::WebPlatformServices platform_services;
-#else
-  DesktopPlatformServices platform_services;
-#endif
-
-  MEGATOY_APP_STORAGE AppServices services(platform_services);
+  MEGATOY_APP_STORAGE AppServices services(
+      platform::host::make_audio_transport());
   MEGATOY_APP_STORAGE AppState state;
   services.initialize_app(state);
 
@@ -210,7 +204,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   MEGATOY_APP_STORAGE MidiInputManager midi(
-      platform_services.create_midi_backend());
+      platform::host::make_midi_backend());
   // Performance messages go straight from the driver's thread to the audio
   // thread, so their timing does not depend on how fast the UI is drawing.
   midi.set_note_sink(

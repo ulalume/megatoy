@@ -26,7 +26,7 @@
  */
 class AudioManager {
 public:
-  AudioManager();
+  /// `transport` is unused on the web and never null elsewhere.
   explicit AudioManager(std::unique_ptr<AudioTransport> transport);
   ~AudioManager();
 

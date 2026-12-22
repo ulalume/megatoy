@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -31,10 +32,9 @@ std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
 
 } // namespace
 
-AppServices::AppServices(platform::PlatformServicesProvider &platform_services)
-    : path_service(platform_services.file_system()),
-      preference_manager(path_service),
-      audio_manager(platform_services.create_audio_transport()),
+AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
+    : path_service(file_system), preference_manager(path_service),
+      audio_manager(std::move(transport)),
       persistent_parse_cache(load_persistent_parse_cache()),
       patch_session(path_service, preference_manager, audio_manager,
                     persistent_parse_cache.get()),

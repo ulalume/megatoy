@@ -2,13 +2,10 @@
 
 #if !defined(MEGATOY_PLATFORM_WEB)
 
-#include "audio/native_audio_transport.hpp"
 #include "audio/performance.hpp"
 #include <algorithm>
 #include <iostream>
 #include <memory>
-
-AudioManager::AudioManager() : AudioManager(make_native_audio_transport()) {}
 
 AudioManager::AudioManager(std::unique_ptr<AudioTransport> transport)
     : engine_(), transport_(std::move(transport)) {}
@@ -18,10 +15,6 @@ AudioManager::~AudioManager() { shutdown(); }
 bool AudioManager::initialize(uint32_t sample_rate, int buffer_frames) {
   if (engine_.is_running()) {
     return true;
-  }
-
-  if (!transport_) {
-    transport_ = make_native_audio_transport();
   }
 
   if (!engine_.initialize(sample_rate)) {
@@ -38,7 +31,7 @@ bool AudioManager::initialize(uint32_t sample_rate, int buffer_frames) {
 }
 
 bool AudioManager::set_buffer_frames(int buffer_frames) {
-  if (!transport_ || !engine_.is_running()) {
+  if (!engine_.is_running()) {
     return true;
   }
   if (resolve_buffer_frames(buffer_frames) == buffer_frames_) {
@@ -68,7 +61,7 @@ bool AudioManager::set_buffer_frames(int buffer_frames) {
 }
 
 bool AudioManager::reopen_device() {
-  if (!transport_ || !engine_.is_running()) {
+  if (!engine_.is_running()) {
     return false;
   }
   transport_->stop();
@@ -95,23 +88,18 @@ bool AudioManager::start_transport(int buffer_frames) {
 }
 
 int AudioManager::resolve_buffer_frames(int preference) const {
-  if (preference > 0) {
-    return preference;
-  }
-  return transport_ ? transport_->default_buffer_frames() : 0;
+  return preference > 0 ? preference : transport_->default_buffer_frames();
 }
 
 void AudioManager::shutdown() {
-  if (transport_) {
-    transport_->stop();
-  }
+  transport_->stop();
   engine_.shutdown();
 }
 
 int AudioManager::buffer_frames() const { return buffer_frames_; }
 
 int AudioManager::default_buffer_frames() const {
-  return transport_ ? transport_->default_buffer_frames() : 0;
+  return transport_->default_buffer_frames();
 }
 
 const audio::ScopeBuffer &AudioManager::scope_buffer() const {

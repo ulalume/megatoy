@@ -1,6 +1,25 @@
 #include "platform/host.hpp"
 
+#if defined(__APPLE__)
+#include "audio/core_audio_transport.hpp"
+#else
+#include "audio/sdl_audio_transport.hpp"
+#endif
+#include "midi/rtmidi_backend.hpp"
+
 namespace platform::host {
+
+std::unique_ptr<AudioTransport> make_audio_transport() {
+#if defined(__APPLE__)
+  return std::make_unique<CoreAudioTransport>();
+#else
+  return std::make_unique<SdlAudioTransport>();
+#endif
+}
+
+std::unique_ptr<MidiBackend> make_midi_backend() {
+  return std::make_unique<RtMidiBackend>();
+}
 
 void files_written() {}
 

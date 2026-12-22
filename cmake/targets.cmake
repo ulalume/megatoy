@@ -183,7 +183,6 @@ set(MEGATOY_CORE_SOURCES
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   list(APPEND MEGATOY_LOGIC_SOURCES
     src/platform/web/web_audio_worklet.cpp
-    src/platform/web/web_platform_services.cpp
     src/platform/web/host.cpp
     src/platform/web/web_download.cpp
     src/platform/web/web_keyboard_layout.cpp
@@ -209,12 +208,10 @@ else()
     src/gui/components/folder_scan_dialog.cpp
   )
   list(APPEND MEGATOY_LOGIC_SOURCES
-    src/audio/native_audio_transport.cpp
     src/audio/sdl_audio_transport.cpp
     src/midi/rtmidi_backend.cpp
     src/patches/background_folder_scan.cpp
     src/patches/chosen_workspace_folder.cpp
-    src/platform/native/desktop_platform_services.cpp
     src/platform/native/host.cpp
     src/update/update_checker.cpp
   )
