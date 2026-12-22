@@ -1,7 +1,6 @@
 #include "main_menu.hpp"
 
 #include "about_dialog.hpp"
-#include "app/file_prompts.hpp"
 #include "app/save_actions.hpp"
 #include "changelog_dialog.hpp"
 #include "gui/components/folded_tab_button.hpp"
@@ -452,15 +451,7 @@ void render_main_menu(MainMenuContext &context) {
   // The folder picker is modal, so it is opened after the menu closes.
   if (context.open_add_folder_dialog) {
     context.open_add_folder_dialog = false;
-    auto sync = context.sync_workspace;
-    request_add_workspace_folder(
-        context.preferences,
-        [sync]() {
-          if (sync) {
-            sync();
-          }
-        },
-        context.confirm_replace_folders);
+    context.add_workspace_folder();
   }
 
   if (open_about) {

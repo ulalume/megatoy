@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+struct AppContext;
+
 namespace ui {
 
 /// What was chosen, plus whether a file of that name is being replaced.
@@ -27,5 +29,9 @@ void render_patch_save_dialog(
     const std::vector<formats::SaveFormatInfo> &formats,
     const megatoy::workspace::Workspace &workspace,
     const PatchSaveDialogAction &on_save);
+
+/// The name, format and folder of a copy, asked for outside the browser
+/// window the menu item was clicked in.
+void render_patch_duplicate_dialog(AppContext &ctx);
 
 } // namespace ui

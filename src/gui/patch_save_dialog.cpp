@@ -1,4 +1,7 @@
 #include "patch_save_dialog.hpp"
+#include "app/context.hpp"
+#include "app/library_actions.hpp"
+#include "app/services.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/modal.hpp"
 #include "patches/filename_utils.hpp"
@@ -175,6 +178,21 @@ void render_patch_save_dialog(
   if (on_save) {
     on_save(state.folder, state.stem, state.extension, overwrites);
   }
+}
+
+void render_patch_duplicate_dialog(AppContext &ctx) {
+  auto &dialog = ctx.state.patch_duplicate_state.dialog;
+  if (!dialog.requested && !dialog.open) {
+    return;
+  }
+  const auto &session = ctx.services.patch_session;
+  render_patch_save_dialog(
+      "Duplicate", "Duplicate", dialog, session.save_formats(),
+      session.repository().workspace(),
+      [&ctx](const std::filesystem::path &folder, const std::string &stem,
+             const std::string &extension, bool overwrite) {
+        app::save_patch_duplicate(ctx, folder, stem, extension, overwrite);
+      });
 }
 
 } // namespace ui

@@ -9,7 +9,7 @@
 #include <system_error>
 #include <utility>
 
-namespace ui::library_undo {
+namespace app {
 
 namespace {
 
@@ -85,8 +85,8 @@ documents_at(const patches::PatchSession &session,
 
 } // namespace
 
-void offer(std::string message, std::vector<std::filesystem::path> touched,
-           std::function<void()> undo) {
+void offer_undo(std::string message, std::vector<std::filesystem::path> touched,
+                std::function<void()> undo) {
   withdraw();
   Offer made;
   for (const auto &path : touched) {
@@ -101,7 +101,7 @@ void offer(std::string message, std::vector<std::filesystem::path> touched,
   g_offer = std::move(made);
 }
 
-void check(const patches::PatchSession &session) {
+void check_undo_offer(const patches::PatchSession &session) {
   if (!g_offer) {
     return;
   }
@@ -141,4 +141,4 @@ void check(const patches::PatchSession &session) {
   }
 }
 
-} // namespace ui::library_undo
+} // namespace app

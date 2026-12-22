@@ -3,9 +3,14 @@
 #include "patches/patch_repository.hpp"
 #include "platform/platform_config.hpp"
 
+#include <filesystem>
+#include <string>
+#include <vector>
+
 struct AppContext;
 
-namespace ui::renderer_detail {
+/// What the Library asks for: changes to the files it lists.
+namespace app {
 
 void request_workspace_folder_removal(AppContext &ctx,
                                       const std::filesystem::path &path);
@@ -21,7 +26,11 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry);
 void request_new_patch(AppContext &ctx, const std::filesystem::path &folder);
 void request_new_folder(AppContext &ctx, const std::filesystem::path &parent);
 void request_patch_duplicate(AppContext &ctx, const patches::PatchEntry &entry);
-void render_patch_duplicate_dialog(AppContext &ctx);
+/// Write the copy waiting in AppState::patch_duplicate_state as its dialog was
+/// answered, and open it.
+void save_patch_duplicate(AppContext &ctx, const std::filesystem::path &folder,
+                          const std::string &stem, const std::string &extension,
+                          bool overwrite);
 #if defined(MEGATOY_PLATFORM_WEB)
 /// Asks for files and copies them into My Patches as request_files_copy does.
 void request_files_import(AppContext &ctx);
@@ -29,4 +38,4 @@ void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
                           const std::string &extension);
 #endif
 
-} // namespace ui::renderer_detail
+} // namespace app

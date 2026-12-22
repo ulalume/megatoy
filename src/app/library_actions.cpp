@@ -6,8 +6,6 @@
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "gui/components/common.hpp"
-#include "gui/patch_save_dialog.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
@@ -33,7 +31,7 @@
 #include <utility>
 #include <vector>
 
-namespace ui::renderer_detail {
+namespace app {
 
 void request_workspace_folder_removal(AppContext &ctx,
                                       const std::filesystem::path &path) {
@@ -182,7 +180,7 @@ static void report_done(const std::string &message,
                         std::vector<std::filesystem::path> touched,
                         std::function<void()> undo) {
   if (undo) {
-    library_undo::offer(message, std::move(touched), std::move(undo));
+    offer_undo(message, std::move(touched), std::move(undo));
   } else {
     megatoy::status::success(message);
   }
@@ -585,7 +583,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
         const auto result =
             patch_session.create_patch_in(folder, name, extension);
         if (result.is_success()) {
-          app::reveal_document(ctx, patch_session.active_document_id());
+          reveal_document(ctx, patch_session.active_document_id());
           megatoy::status::success("Created \"" +
                                    result.path.filename().string() + "\".");
         } else {
@@ -637,8 +635,8 @@ writable_entry_folder(AppContext &ctx, const patches::PatchEntry &entry) {
 
 static void announce_saved_patch(AppContext &ctx,
                                  const std::filesystem::path &path) {
-  megatoy::status::success(
-      "Saved " + app::saved_path_label(ctx.services.patch_session, path));
+  megatoy::status::success("Saved " +
+                           saved_path_label(ctx.services.patch_session, path));
 }
 
 /// Open a copy just written, kept open. `patch` is what was written, for a
@@ -652,7 +650,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
   if (!document) {
     document = session.open_or_activate_patch(patch, path, /*pinned=*/true);
   }
-  app::reveal_document(ctx, *document);
+  reveal_document(ctx, *document);
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -664,7 +662,7 @@ void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
     megatoy::status::error("Could not read \"" + entry.name + "\".");
     return;
   }
-  app::download_patch_as(patch, extension, patches::entry_stem(entry));
+  download_patch_as(patch, extension, patches::entry_stem(entry));
 }
 #endif
 
@@ -725,43 +723,28 @@ void request_patch_duplicate(AppContext &ctx,
 #endif
 }
 
-/// The copy's name, format and folder, asked for outside the browser window
-/// the menu item was clicked in.
-void render_patch_duplicate_dialog(AppContext &ctx) {
-  auto &duplicate = ctx.state.patch_duplicate_state;
-  if (!duplicate.dialog.requested && !duplicate.dialog.open) {
-    return;
+void save_patch_duplicate(AppContext &ctx, const std::filesystem::path &folder,
+                          const std::string &stem, const std::string &extension,
+                          bool overwrite) {
+  auto &repository = ctx.services.patch_session.repository();
+  const auto &duplicate = ctx.state.patch_duplicate_state;
+  const auto result = repository.save_patch_in(folder, duplicate.patch, stem,
+                                               overwrite, extension);
+  switch (result.status) {
+  case patches::SavePatchResult::Status::Success:
+    repository.copy_patch_metadata(duplicate.metadata, result.path);
+    repository.refresh();
+    announce_saved_patch(ctx, result.path);
+    open_duplicate(ctx, result.path, duplicate.patch);
+    break;
+  case patches::SavePatchResult::Status::Duplicate:
+    megatoy::status::error("A patch named \"" + stem + "\" already exists.");
+    break;
+  default:
+    megatoy::status::error(result.error_message.empty() ? "Failed to save patch"
+                                                        : result.error_message);
+    break;
   }
-  auto &session = ctx.services.patch_session;
-  render_patch_save_dialog(
-      "Duplicate", "Duplicate", duplicate.dialog, session.save_formats(),
-      session.repository().workspace(),
-      [&ctx](const std::filesystem::path &folder, const std::string &stem,
-             const std::string &extension, bool overwrite) {
-        auto &patch_session = ctx.services.patch_session;
-        const auto result = patch_session.repository().save_patch_in(
-            folder, ctx.state.patch_duplicate_state.patch, stem, overwrite,
-            extension);
-        switch (result.status) {
-        case patches::SavePatchResult::Status::Success:
-          patch_session.repository().copy_patch_metadata(
-              ctx.state.patch_duplicate_state.metadata, result.path);
-          patch_session.repository().refresh();
-          announce_saved_patch(ctx, result.path);
-          open_duplicate(ctx, result.path,
-                         ctx.state.patch_duplicate_state.patch);
-          break;
-        case patches::SavePatchResult::Status::Duplicate:
-          megatoy::status::error("A patch named \"" + stem +
-                                 "\" already exists.");
-          break;
-        default:
-          megatoy::status::error(result.error_message.empty()
-                                     ? "Failed to save patch"
-                                     : result.error_message);
-          break;
-        }
-      });
 }
 
-} // namespace ui::renderer_detail
+} // namespace app

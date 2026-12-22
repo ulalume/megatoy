@@ -21,7 +21,8 @@ struct MainMenuContext {
   /// Copy files chosen in the browser's file picker into My Patches. Absent
   /// outside the browser.
   std::function<void()> import_files;
-  std::function<void()> sync_workspace;
+  /// Ask for a folder to add to the workspace.
+  std::function<void()> add_workspace_folder;
   std::function<void(const std::filesystem::path &)> remove_workspace_folder;
   patches::PatchSession &patch_session;
   AppState::SaveAsState &save_as;
@@ -37,8 +38,6 @@ struct MainMenuContext {
   std::function<void()> new_patch;
   /// Close the active document, asking first when it has unsaved changes.
   std::function<void()> close_patch;
-  /// Ask before a folder being added merges in the ones inside it.
-  PreferenceManager::ConfirmReplace confirm_replace_folders;
   /// Raised to bring the preferences to the front.
   bool &open_preferences;
   bool &open_change_log;

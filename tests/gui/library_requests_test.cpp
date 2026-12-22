@@ -11,6 +11,7 @@
 namespace {
 
 namespace fs = std::filesystem;
+using namespace app;
 using namespace ui::renderer_detail;
 
 TEST_CASE("a renamed patch keeps its rating and unsaved changes") {
@@ -409,7 +410,7 @@ TEST_CASE("undo is withdrawn once what it would undo is written outside") {
                         fs::last_write_time(path) + std::chrono::hours(1));
   };
   const auto offered = [&app] {
-    ui::library_undo::check(app.session);
+    check_undo_offer(app.session);
     return !megatoy::status::entries().empty();
   };
 
@@ -444,11 +445,11 @@ TEST_CASE("undo is withdrawn once what it would undo is edited") {
   // The open documents are compared at most every 250 ms.
   const auto offered_later = [&app] {
     std::this_thread::sleep_for(std::chrono::milliseconds(260));
-    ui::library_undo::check(app.session);
+    check_undo_offer(app.session);
     return !megatoy::status::entries().empty();
   };
 
-  ui::library_undo::check(app.session);
+  check_undo_offer(app.session);
   app.open("patches/keys/bass.dmp");
   CHECK(offered_later());
   app::activate_document(app.context, lead);

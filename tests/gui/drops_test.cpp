@@ -106,9 +106,7 @@ TEST_CASE("a dropped or picked folder joins the workspace") {
   const auto &workspace = app.services.preference_manager.workspace();
   const auto before = app.text();
   const auto pick = [&app] {
-    ui::request_add_workspace_folder(app.services.preference_manager,
-                                     [&app] { app.session.sync_workspace(); },
-                                     {});
+    app::request_add_workspace_folder(app.context);
     finish_scan();
   };
 

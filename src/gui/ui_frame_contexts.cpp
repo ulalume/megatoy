@@ -2,6 +2,7 @@
 
 #include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
+#include "app/file_prompts.hpp"
 #include "app/library_actions.hpp"
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
@@ -43,13 +44,13 @@ MainMenuContext make_main_menu_context(UiContext &ctx) {
           state.prefs,
           state.open_add_folder_dialog,
 #if defined(MEGATOY_PLATFORM_WEB)
-          [&ctx]() { request_files_import(ctx); },
+          [&ctx]() { app::request_files_import(ctx); },
 #else
           {},
 #endif
-          [&ctx]() { ctx.services.patch_session.sync_workspace(); },
+          [&ctx]() { app::request_add_workspace_folder(ctx); },
           [&ctx](const std::filesystem::path &path) {
-            request_workspace_folder_removal(ctx, path);
+            app::request_workspace_folder_removal(ctx, path);
           },
           ctx.services.patch_session,
           state.save_as_state,
@@ -69,10 +70,6 @@ MainMenuContext make_main_menu_context(UiContext &ctx) {
           [&ctx]() {
             app::request_close_document(
                 ctx, ctx.services.patch_session.active_document_id());
-          },
-          [&ctx](const std::string &message, std::function<void()> proceed) {
-            ctx.state.danger_confirmation_state.request_merge_folders(
-                message, std::move(proceed));
           },
           state.open_preferences,
           state.open_change_log,
@@ -172,7 +169,7 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
         }
       },
       [&ctx](const patches::PatchEntry &entry, const std::string &extension) {
-        download_patch_entry(ctx, entry, extension);
+        app::download_patch_entry(ctx, entry, extension);
       },
       [&ctx](const std::string &extension) {
         app::download_current_patch(ctx.services.patch_session, extension);
@@ -191,7 +188,7 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
 #endif
       [&ctx]() { ctx.state.open_add_folder_dialog = true; },
 #if defined(MEGATOY_PLATFORM_WEB)
-      [&ctx]() { request_files_import(ctx); },
+      [&ctx]() { app::request_files_import(ctx); },
 #else
       {},
 #endif
@@ -200,34 +197,34 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
             path);
       },
       [&ctx](const std::filesystem::path &path) {
-        request_workspace_folder_removal(ctx, path);
+        app::request_workspace_folder_removal(ctx, path);
       },
       [&ctx](const patches::PatchEntry &entry) {
-        request_patch_rename(ctx, entry);
+        app::request_patch_rename(ctx, entry);
       },
       [&ctx](const patches::PatchEntry &entry) {
-        request_patch_deletion(ctx, entry);
+        app::request_patch_deletion(ctx, entry);
       },
       [&ctx](const patches::PatchEntry &entry,
              const patches::PatchEntry &destination) {
-        request_patch_move(ctx, entry, destination);
+        app::request_patch_move(ctx, entry, destination);
       },
       [&ctx](const patches::PatchEntry &entry,
              const patches::PatchEntry &destination) {
-        request_patch_copy(ctx, entry, destination);
+        app::request_patch_copy(ctx, entry, destination);
       },
       [&ctx](const std::vector<std::filesystem::path> &files,
              const patches::PatchEntry &destination) {
-        request_files_copy(ctx, files, destination);
+        app::request_files_copy(ctx, files, destination);
       },
       [&ctx](const patches::PatchEntry &entry) {
-        request_patch_duplicate(ctx, entry);
+        app::request_patch_duplicate(ctx, entry);
       },
       [&ctx](const std::filesystem::path &folder) {
-        request_new_patch(ctx, folder);
+        app::request_new_patch(ctx, folder);
       },
       [&ctx](const std::filesystem::path &folder) {
-        request_new_folder(ctx, folder);
+        app::request_new_folder(ctx, folder);
       }};
 }
 
@@ -274,7 +271,7 @@ PreferencesContext make_preferences_context(UiContext &ctx) {
       },
       [&ctx]() { ctx.services.patch_session.sync_workspace(); },
       [&ctx](const std::filesystem::path &path) {
-        request_workspace_folder_removal(ctx, path);
+        app::request_workspace_folder_removal(ctx, path);
       },
       [&ctx](ui::styles::ThemeId theme_id) { ctx.gui.set_theme(theme_id); },
       [&ctx](float preference) { ctx.gui.apply_ui_scale(preference); },

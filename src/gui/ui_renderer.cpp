@@ -3,7 +3,6 @@
 
 #include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
-#include "app/library_actions.hpp"
 #include "app/library_undo.hpp"
 #include "app/services.hpp"
 #include "gui/components/folder_scan_dialog.hpp"
@@ -13,6 +12,7 @@
 #include "gui/input/document_shortcuts.hpp"
 #include "gui/layouts.hpp"
 #include "gui/os_file_drop.hpp"
+#include "gui/patch_save_dialog.hpp"
 #include "gui/save_export_popups.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/web_storage_dialogs.hpp"
@@ -155,7 +155,7 @@ void render_all(UiContext &ctx) {
       drop_actions::handle_drop(env, path);
     }
   }
-  library_undo::check(ctx.services.patch_session);
+  app::check_undo_offer(ctx.services.patch_session);
   render_status_toasts();
   window_chrome::end_frame();
 

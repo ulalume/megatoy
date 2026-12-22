@@ -40,7 +40,7 @@ AppServices::AppServices(platform::PlatformServicesProvider &platform_services)
                     persistent_parse_cache.get()),
       spectrum_analyzer(2048) {
   if (megatoy::platform::is_desktop()) {
-    patch_session.set_save_path_prompt(ui::ask_save_path);
+    patch_session.set_save_path_prompt(app::ask_save_path);
   }
 }
 

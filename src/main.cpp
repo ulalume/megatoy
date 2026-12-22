@@ -1,5 +1,6 @@
 #include "platform/platform_config.hpp"
 
+#include "app/file_prompts.hpp"
 #include "app/services.hpp"
 #include "audio/audio_command.hpp"
 #include "core/status.hpp"
@@ -221,31 +222,11 @@ int main(int argc, char *argv[]) {
   MEGATOY_APP_STORAGE ui::UiContext context{{services, state}, gui, view};
   app::announce_version_change(context);
 
-  // Lambdas cannot capture statics on the web build; a reference with
-  // automatic storage duration is capturable on both platforms.
-  AppServices &services_ref = services;
-
 #if defined(MEGATOY_PLATFORM_WEB)
   // Folders dragged onto the page are imported into persistent storage.
   platform::web::set_drop_import_handler(
-      [&services_ref](platform::web::FolderImportResult result) {
-        auto &services = services_ref;
-        if (result.cancelled) {
-          return;
-        }
-        if (!result.ok) {
-          megatoy::status::error("Folder drop failed: " + result.error);
-          return;
-        }
-        if (services.preference_manager.add_workspace_folder(result.path)) {
-          services.patch_session.sync_workspace();
-          megatoy::status::success(platform::import_pipeline::import_summary(
-              result.folder_name, result.file_count,
-              result.filtered_count + result.validation_failures.size()));
-        } else {
-          megatoy::status::warning("\"" + result.folder_name +
-                                   "\" is already in the workspace.");
-        }
+      [&ctx = context](platform::web::FolderImportResult result) {
+        app::add_imported_folder(ctx, result, "Folder drop failed: ");
       });
   // Files dropped onto the page reach the places under the pointer as the
   // window's own drop events do.
@@ -266,12 +247,12 @@ int main(int argc, char *argv[]) {
       platform_services.create_midi_backend());
   // Performance messages go straight from the driver's thread to the audio
   // thread, so their timing does not depend on how fast the UI is drawing.
-  midi.set_note_sink([&services_ref](const MidiMessage &message) {
-    auto &services = services_ref;
-    for (const auto &command : midi_commands::from_message(message)) {
-      services.audio_manager.submit_from_midi(command);
-    }
-  });
+  midi.set_note_sink(
+      [&audio = services.audio_manager](const MidiMessage &message) {
+        for (const auto &command : midi_commands::from_message(message)) {
+          audio.submit_from_midi(command);
+        }
+      });
   midi.init();
   context.midi = &midi;
 

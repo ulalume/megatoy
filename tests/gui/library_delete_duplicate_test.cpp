@@ -4,7 +4,7 @@
 
 namespace {
 
-using namespace ui::renderer_detail;
+using namespace app;
 using Trash = FakeDesktop::Trash;
 
 constexpr const char *kPadsDetached = R"(open "pack" 6
