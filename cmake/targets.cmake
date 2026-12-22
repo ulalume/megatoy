@@ -105,6 +105,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/theme.cpp
   src/platform/std_file_system.cpp
   src/platform/import_pipeline.cpp
+  src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp
   src/update/update_checker.cpp
@@ -219,8 +220,7 @@ else()
 endif()
 # Add platform-specific source files
 if(APPLE)
-  list(APPEND MEGATOY_LOGIC_SOURCES src/system/open_default_browser.mm
-                                    src/platform/file_dialog_mac.mm
+  list(APPEND MEGATOY_LOGIC_SOURCES src/platform/file_dialog_mac.mm
                                     src/platform/trash_mac.mm
                                     src/audio/core_audio_transport.cpp)
   set_source_files_properties(src/platform/file_dialog_mac.mm
@@ -239,7 +239,6 @@ else()
   else()
     list(APPEND MEGATOY_CORE_SOURCES src/gui/window_chrome_sdl.cpp)
   endif()
-  list(APPEND MEGATOY_LOGIC_SOURCES src/system/open_default_browser.cpp)
   if(WIN32)
     list(APPEND MEGATOY_LOGIC_SOURCES src/platform/trash_windows.cpp)
   elseif(UNIX AND NOT EMSCRIPTEN)
@@ -311,7 +310,6 @@ endif()
 if(APPLE)
   target_link_libraries(megatoy_logic PUBLIC
     "-framework AppKit"
-    "-framework ApplicationServices"
     "-framework AudioToolbox"
     "-framework CoreAudio"
     "-framework CoreFoundation"

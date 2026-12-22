@@ -1,5 +1,6 @@
 #include "support/fake_desktop.hpp"
 
+#include "platform/open_url.hpp"
 #include "platform/trash.hpp"
 
 #include <optional>
@@ -58,3 +59,5 @@ DialogResult save_file(const fs::path &default_dir, const std::string &stem,
 }
 
 } // namespace platform::file_dialog
+
+void platform::open_url(const std::string &) {}

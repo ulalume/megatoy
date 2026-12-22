@@ -9,14 +9,11 @@
 #include "gui/image/resource_manager.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "platform/open_url.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
-#include "system/open_default_browser.hpp"
 #include "update/release_provider.hpp"
 #include "update/update_checker.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include <emscripten.h>
-#endif
 #include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
 #include <cctype>
@@ -166,22 +163,6 @@ AboutModalState &about_modal_state() {
   return state;
 }
 
-bool open_external_url(const std::string &url) {
-  auto result = megatoy::system::open_default_browser(url);
-  return result.success;
-}
-
-#if defined(MEGATOY_PLATFORM_WEB)
-void open_url_in_browser(const std::string &url) {
-  EM_ASM(
-      {
-        var target = UTF8ToString($0);
-        window.open(target, '_blank');
-      },
-      url.c_str());
-}
-#endif
-
 void poll_update_request(AboutModalState &state) {
   if (!state.pending_request.has_value()) {
     return;
@@ -237,7 +218,7 @@ void render_update_status(const AboutModalState &state) {
       oss << "New version available: " << state.latest_version;
       std::string label = oss.str();
       if (ImGui::TextLink(label.c_str())) {
-        open_external_url(state.release_url);
+        platform::open_url(state.release_url);
       }
     }
     break;
@@ -443,7 +424,7 @@ void render_about_dialog() {
   ImGui::Separator();
 #if defined(MEGATOY_PLATFORM_WEB)
   if (ImGui::Button("Open Releases Page")) {
-    open_url_in_browser(update::build_release_page_url());
+    platform::open_url(update::build_release_page_url());
   }
 #else
   ImGui::BeginDisabled(state.status == UpdateStatus::Checking);

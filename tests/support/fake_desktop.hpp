@@ -6,7 +6,7 @@
 #include <utility>
 
 /// What the system's Trash and file dialogs do in the tests of the UI, which
-/// are linked with stand-ins for them.
+/// are linked with stand-ins for them and for the browser.
 struct FakeDesktop {
   enum class Trash { Works, Missing, Refuses, KeepsPlaceSecret };
   Trash trash = Trash::Works;
