@@ -612,7 +612,7 @@ void documents(Stage &s) {
   s.click("##open_patches");
   s.shot("open patches");
   s.press(ImGuiKey_Escape);
-  s.app.state.disk_versions[s.session.active_document_id()] = make_patch(1);
+  s.session.active_document().set_disk_version(make_patch(1));
   s.shot("one written by another program");
   s.click("##main_menu_button");
   s.click("File", "##Popup");

@@ -279,10 +279,12 @@ TEST_CASE("open documents follow what changes outside") {
   app.add("patches/new.dmp", 0);
   fs::last_write_time(app.folder, later);
   follow_outside_changes(app.context, /*check_outside_files=*/false);
-  const auto &on_disk = app.state.disk_versions;
-  CHECK(on_disk.contains(b));
-  CHECK(on_disk.at(b).instrument.algorithm == 7);
-  CHECK(!on_disk.contains(a));
+  const auto on_disk = [&](patches::DocumentId id) {
+    const auto &version = app.session.find_document(id)->disk_version();
+    return version ? version->instrument.algorithm : -1;
+  };
+  CHECK(on_disk(b) == 7);
+  CHECK(on_disk(a) == -1);
   app.expect(R"(
 disk/out.dmp 4
 patches/a.dmp 6
@@ -295,6 +297,30 @@ active "b" 5 modified patches/b.dmp
   app::activate_document(app.context, a);
   app::undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
+
+  // The choice lasts until the edit is undone, or saved over the file.
+  const auto write_again = [&](int algorithm) {
+    later += std::chrono::hours(1);
+    write("patches/b.dmp", algorithm);
+    fs::last_write_time(app.folder, later);
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+  };
+  app::activate_document(app.context, b);
+  app::undo(app.context);
+  CHECK(on_disk(b) == 7);
+  write_again(6);
+  CHECK(app.session.current_patch().instrument.algorithm == 6);
+  CHECK(on_disk(b) == -1);
+  app.edit(5);
+  write_again(3);
+  CHECK(on_disk(b) == 3);
+  CHECK(app.session.save_current_patch().is_success());
+  CHECK(on_disk(b) == -1);
+  app.edit(4);
+  write_again(3);
+  CHECK(on_disk(b) == 3);
+  write_again(5);
+  CHECK(on_disk(b) == -1);
 }
 
 TEST_CASE("undoing an edit leaves the patch the file it has now") {

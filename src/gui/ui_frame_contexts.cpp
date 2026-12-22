@@ -109,7 +109,6 @@ PatchEditorContext make_patch_editor_context(UiContext &ctx) {
       [&ctx](patches::DocumentId id) -> DocumentUi & {
         return ctx.view.document_ui(id);
       },
-      state.disk_versions,
       state.operator_clipboard,
       {},
       [&ctx]() { app::commit_change(ctx); },

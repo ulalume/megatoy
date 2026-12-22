@@ -313,8 +313,7 @@ bool PatchSession::outside_file_changed() const {
   return disk_versions_.outside_file_changed(documents_);
 }
 
-void PatchSession::accept_disk_version(DocumentId id,
-                                       const ym2612::Patch &patch,
+void PatchSession::accept_disk_version(DocumentId id, ym2612::Patch patch,
                                        bool replace) {
   auto *document = find_document(id);
   if (document == nullptr) {

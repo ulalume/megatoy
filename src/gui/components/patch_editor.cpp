@@ -674,15 +674,11 @@ void render_disk_change_bar(PatchEditorContext &context, patches::DocumentId id,
   ImGui::SameLine();
   const bool reload = ImGui::Button("Reload");
   ImGui::SameLine();
-  const bool keep = ImGui::Button("Keep Mine");
-  if (reload && context.reload_from_disk) {
-    context.reload_from_disk(id, disk_version);
-  }
-  if (keep) {
+  // Either answer ends `disk_version`.
+  if (ImGui::Button("Keep Mine")) {
     context.session.accept_disk_version(id, disk_version, /*replace=*/false);
-  }
-  if (reload || keep) {
-    context.disk_versions.erase(id);
+  } else if (reload && context.reload_from_disk) {
+    context.reload_from_disk(id, disk_version);
   }
   ImGui::Separator();
 }
@@ -825,9 +821,8 @@ void render_document_window(PatchEditorContext &context,
     // Keyed by document, so a window slot that showed another document
     // keeps nothing of it.
     ImGui::PushID(static_cast<int>(id));
-    if (const auto version = context.disk_versions.find(id);
-        version != context.disk_versions.end()) {
-      render_disk_change_bar(context, id, version->second);
+    if (const auto &version = document.disk_version()) {
+      render_disk_change_bar(context, id, *version);
     }
     render_document_header(context, document, patch, ui, save_as, is_active);
     ImGui::Spacing();

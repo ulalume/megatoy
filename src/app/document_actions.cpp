@@ -120,12 +120,12 @@ void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
     return;
   }
   for (auto &version : session.take_disk_versions()) {
-    const auto *document = session.find_document(version.document);
+    auto *document = session.find_document(version.document);
     if (document == nullptr) {
       continue;
     }
     if (document->is_modified()) {
-      ctx.state.disk_versions[version.document] = std::move(version.patch);
+      document->set_disk_version(std::move(version.patch));
     } else {
       reload_from_disk(ctx, version.document, version.patch);
     }

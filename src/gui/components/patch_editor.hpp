@@ -17,8 +17,6 @@ struct PatchEditorContext {
   PreferenceManager::UIPreferences &prefs;
   /// One document's editor state.
   std::function<DocumentUi &(patches::DocumentId)> document_ui;
-  /// AppState::disk_versions.
-  std::map<patches::DocumentId, ym2612::Patch> &disk_versions;
   ym2612::OperatorClipboard &operator_clipboard;
   /// Opens an undo step on the document being drawn, making it the active
   /// one first.

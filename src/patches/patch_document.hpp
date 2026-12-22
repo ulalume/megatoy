@@ -3,6 +3,7 @@
 #include "ym2612/patch.hpp"
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -44,7 +45,7 @@ public:
     return file_missing_ || original_patch_ != patch_;
   }
   void mark_as_clean() {
-    original_patch_ = patch_;
+    set_original_patch(patch_);
     file_missing_ = false;
   }
   /// Its file was there and has been removed outside megatoy.
@@ -53,6 +54,15 @@ public:
   /// Take `patch` as what the file holds, leaving the contents as they are.
   void set_original_patch(const ym2612::Patch &patch) {
     original_patch_ = patch;
+    disk_version_.reset();
+  }
+  /// What another program wrote to the file since, while the user has yet to
+  /// choose between it and unsaved changes.
+  const std::optional<ym2612::Patch> &disk_version() const {
+    return disk_version_;
+  }
+  void set_disk_version(std::optional<ym2612::Patch> patch) {
+    disk_version_ = std::move(patch);
   }
 
   /// The file Save targets.
@@ -82,6 +92,7 @@ private:
   DocumentId id_;
   ym2612::Patch patch_;
   ym2612::Patch original_patch_;
+  std::optional<ym2612::Patch> disk_version_;
   std::string path_;
   std::string selection_path_;
   bool pinned_ = true;

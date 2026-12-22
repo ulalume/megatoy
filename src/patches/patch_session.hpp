@@ -153,8 +153,7 @@ public:
   bool outside_file_changed() const;
   /// Take `patch` as what the document's file holds, and show it in place of
   /// the contents when `replace`.
-  void accept_disk_version(DocumentId id, const ym2612::Patch &patch,
-                           bool replace);
+  void accept_disk_version(DocumentId id, ym2612::Patch patch, bool replace);
   /**
    * Rate an entry's patch, 0 for none, or give it an icon, in its
    * folder's metadata. False when the entry cannot carry metadata or the

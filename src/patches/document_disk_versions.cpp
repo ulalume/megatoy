@@ -81,6 +81,8 @@ DocumentDiskVersions::take(const Documents &documents) {
     }
     if (patch != document->original_patch()) {
       versions.push_back({document->id(), std::move(patch)});
+    } else {
+      document->set_disk_version(std::nullopt);
     }
   }
   return versions;

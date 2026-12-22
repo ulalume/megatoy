@@ -11,7 +11,6 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -39,9 +38,6 @@ struct AppState {
   std::optional<patches::DocumentId> reveal_document;
   /// Shared by every document, so an operator can be carried across.
   ym2612::OperatorClipboard operator_clipboard;
-  /// What the file of a document with unsaved changes holds after it was
-  /// written outside megatoy, until the user picks one.
-  std::map<patches::DocumentId, ym2612::Patch> disk_versions;
   std::chrono::steady_clock::time_point next_workspace_check{};
 
   struct DropState {
