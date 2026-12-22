@@ -7,10 +7,8 @@
 
 #include <SDL3/SDL.h>
 
-/**
- * The GUI system: the SDL3 window and its events, ImGui setup and rendering,
- * the theme and scale from the preferences, and the file dialog's lifetime.
- */
+/// The SDL3 window and its events, ImGui setup and rendering, the theme and
+/// scale from the preferences, and the file dialog's lifetime.
 class GuiManager {
 public:
   explicit GuiManager(PreferenceManager &preferences);
@@ -27,10 +25,9 @@ public:
 
   void shutdown();
 
-  /// Whether the app is to close; also true while there is no window.
-  bool get_should_close() const;
-
-  void set_should_close(bool value);
+  /// Whether the system asked to close the window since the last call, or
+  /// there is none.
+  bool take_close_request();
 
   /// Begin a new frame and apply any requested layout reset; the footer is
   /// fitted to `waveform_shown`, the waveform's preference.
@@ -38,11 +35,8 @@ public:
 
   void end_frame();
 
-  /**
-   * Wait up to `timeout_ms` for an event, then drain the SDL queue.
-   * Returns immediately when input arrives so an idle frame cap adds no
-   * interaction latency.
-   */
+  /// Wait up to `timeout_ms` for an event, then drain the SDL queue. Returns
+  /// as soon as input arrives.
   bool poll_events(int timeout_ms = 0);
 
   bool is_minimized() const;
@@ -90,7 +84,7 @@ private:
   SDL_Window *window_;
   SDL_GLContext gl_context_;
   bool initialized_;
-  bool should_close_;
+  bool close_requested_ = false;
   SDL_WindowID window_id_;
 
   // Window state

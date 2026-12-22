@@ -4,7 +4,7 @@
 
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
-#include "platform/std_file_system.hpp"
+#include "platform/file_system.hpp"
 #include "platform/web/web_download.hpp"
 #include <algorithm>
 #include <fstream>
@@ -18,16 +18,16 @@ namespace platform::web {
 namespace {
 
 std::optional<std::vector<uint8_t>>
-read_bytes(const StdFileSystem &vfs, const std::filesystem::path &path) {
-  auto stream = vfs.open_read(path);
+read_bytes(const std::filesystem::path &path) {
+  std::ifstream stream(path, std::ios::binary);
   if (!stream) {
     return std::nullopt;
   }
-  return std::vector<uint8_t>{std::istreambuf_iterator<char>(*stream),
+  return std::vector<uint8_t>{std::istreambuf_iterator<char>(stream),
                               std::istreambuf_iterator<char>()};
 }
 
-bool add_directory(mz_zip_archive &archive, const StdFileSystem &vfs,
+bool add_directory(mz_zip_archive &archive,
                    const std::filesystem::path &directory,
                    const std::string &archive_prefix) {
   const std::string directory_entry = archive_prefix + "/";
@@ -35,7 +35,7 @@ bool add_directory(mz_zip_archive &archive, const StdFileSystem &vfs,
                              MZ_NO_COMPRESSION)) {
     return false;
   }
-  auto entries = vfs.read_directory(directory);
+  auto entries = read_directory(directory);
   std::sort(entries.begin(), entries.end(),
             [](const auto &lhs, const auto &rhs) {
               return lhs.path.filename().generic_string() <
@@ -46,7 +46,7 @@ bool add_directory(mz_zip_archive &archive, const StdFileSystem &vfs,
     const std::string name =
         archive_prefix + "/" + entry.path.filename().generic_string();
     if (entry.is_directory) {
-      if (!add_directory(archive, vfs, entry.path, name)) {
+      if (!add_directory(archive, entry.path, name)) {
         return false;
       }
       continue;
@@ -54,7 +54,7 @@ bool add_directory(mz_zip_archive &archive, const StdFileSystem &vfs,
     if (!entry.is_regular_file) {
       continue;
     }
-    auto bytes = read_bytes(vfs, entry.path);
+    auto bytes = read_bytes(entry.path);
     if (!bytes) {
       continue;
     }
@@ -68,14 +68,14 @@ bool add_directory(mz_zip_archive &archive, const StdFileSystem &vfs,
 
 } // namespace
 
-bool download_workspace_path(const StdFileSystem &vfs,
-                             const std::filesystem::path &path) {
-  if (!vfs.exists(path)) {
+bool download_workspace_path(const std::filesystem::path &path) {
+  std::error_code ec;
+  if (!std::filesystem::exists(path, ec)) {
     return false;
   }
 
-  if (!vfs.is_directory(path)) {
-    auto bytes = read_bytes(vfs, path);
+  if (!std::filesystem::is_directory(path, ec)) {
+    auto bytes = read_bytes(path);
     if (!bytes) {
       return false;
     }
@@ -94,7 +94,7 @@ bool download_workspace_path(const StdFileSystem &vfs,
   if (root_name.empty()) {
     root_name = "patches";
   }
-  const bool added = add_directory(archive, vfs, path, root_name);
+  const bool added = add_directory(archive, path, root_name);
   void *data = nullptr;
   size_t size = 0;
   const bool finalized =

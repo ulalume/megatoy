@@ -1,8 +1,8 @@
 #pragma once
 
-#include "app_state.hpp"
 #include "audio/channel_allocator.hpp"
 #include "gui/envelope/envelope_handles.hpp"
+#include "gui/view_state.hpp"
 #include "ym2612/types.hpp"
 #include <cstdint>
 #include <imgui.h>
@@ -56,14 +56,14 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame);
  * background and frame.
  */
 ui::envelope::EnvelopeHandles render_envelope_image(
-    const ym2612::OperatorSettings &op, const UIState::EnvelopeState &state,
-    ImVec2 size, const EnvelopeVoices &voices, bool carrier, bool selected);
+    const ym2612::OperatorSettings &op, const EnvelopeState &state, ImVec2 size,
+    const EnvelopeVoices &voices, bool carrier, bool selected);
 
 /// One handle, in the colour of the stretch it belongs to and brighter under
 /// the pointer, exactly as that stretch itself lights up.
 void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
                           ui::envelope::HandleIndex handle,
-                          UIState::EnvelopeState::SliderState state);
+                          EnvelopeState::SliderState state);
 
 void end_envelope_image();
 } // namespace ui

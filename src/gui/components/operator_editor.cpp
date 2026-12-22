@@ -1,5 +1,7 @@
 #include "operator_editor.hpp"
-#include "core/status.hpp"
+#include "app/document_actions.hpp"
+#include "app/operator_commands.hpp"
+#include "app/services.hpp"
 #include "envelope_image.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/named_slider.hpp"
@@ -10,6 +12,7 @@
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
 #include "patch_editor.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
@@ -24,14 +27,13 @@
 
 namespace ui {
 
-inline void
-update_slider_state(UIState::EnvelopeState::SliderState &slider_state) {
+inline void update_slider_state(EnvelopeState::SliderState &slider_state) {
   if (ImGui::IsItemActive()) {
-    slider_state = UIState::EnvelopeState::SliderState::Active;
+    slider_state = EnvelopeState::SliderState::Active;
   } else if (ImGui::IsItemHovered()) {
-    slider_state = UIState::EnvelopeState::SliderState::Hover;
+    slider_state = EnvelopeState::SliderState::Hover;
   } else {
-    slider_state = UIState::EnvelopeState::SliderState::None;
+    slider_state = EnvelopeState::SliderState::None;
   }
 }
 
@@ -42,15 +44,14 @@ float frame_padding() { return ui::scale::px(8.0f); }
 // Clearance either side of the header where the top border breaks for it.
 float header_gap() { return ui::scale::px(4.0f); }
 
-ym2612::MultiEditMode multi_edit_mode(const PatchEditorContext &context) {
-  return context.prefs.multi_operator_edit_absolute
-             ? ym2612::MultiEditMode::Absolute
-             : ym2612::MultiEditMode::Relative;
+ym2612::MultiEditMode multi_edit_mode(const UIPreferences &prefs) {
+  return prefs.multi_operator_edit_absolute ? ym2612::MultiEditMode::Absolute
+                                            : ym2612::MultiEditMode::Relative;
 }
 
 /// Clicking replaces the selection; shift toggles, so a mis-picked operator
 /// can come back out of what a paste is about to overwrite.
-void note_operator_click(OperatorSelection &selection, int slot) {
+void note_operator_click(app::OperatorSelection &selection, int slot) {
   if (ImGui::GetIO().KeyShift) {
     selection.toggle_extend(slot);
   } else {
@@ -63,7 +64,7 @@ void note_operator_click(OperatorSelection &selection, int slot) {
  * selection collapses onto it. Shift extends rather than toggles -- a
  * shift-drag must not drop the operator under the cursor mid-drag.
  */
-void note_operator_edit(OperatorSelection &selection, int slot) {
+void note_operator_edit(app::OperatorSelection &selection, int slot) {
   if (ImGui::GetIO().KeyShift) {
     selection.extend(slot);
   } else {
@@ -100,11 +101,9 @@ ImU32 operator_fill_color(bool selected, bool hovered) {
 }
 
 /// The frame's fill, under the pointer or not.
-void draw_operator_fill(const OperatorEditState &state, int slot,
-                        const ImVec2 &frame_min, const ImVec2 &frame_max,
-                        bool hovered) {
-  const ImU32 fill =
-      operator_fill_color(state.selection.contains(slot), hovered);
+void draw_operator_fill(const ImVec2 &frame_min, const ImVec2 &frame_max,
+                        bool selected, bool hovered) {
+  const ImU32 fill = operator_fill_color(selected, hovered);
   if ((fill & IM_COL32_A_MASK) == 0) {
     return;
   }
@@ -112,14 +111,9 @@ void draw_operator_fill(const OperatorEditState &state, int slot,
                                             ImGui::GetStyle().TabRounding);
 }
 
-/**
- * The frame, rounded as the tabs are, its top border broken where the header
- * sits across it, from `gap_from_x` to `gap_to_x`, as a section's line is by
- * its title.
- *
- * The half-pixel inset is what AddRect does internally; without it the line
- * falls between two pixels and blurs.
- */
+/// The frame, rounded as the tabs are, its top border broken for the header
+/// from `gap_from_x` to `gap_to_x`. Inset half a pixel, as AddRect does, or
+/// the line blurs over two.
 void draw_operator_frame(const ImVec2 &min, const ImVec2 &max, float gap_from_x,
                          float gap_to_x, ImU32 color) {
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
@@ -179,50 +173,38 @@ std::string history_key(int slot, const char *suffix) {
 
 /// "OP1 Total Level", or "OP1, OP3 Total Level" with several selected, so
 /// the Edit menu's "Undo ..." says how far the change reached.
-std::string history_label(const OperatorSelection &selection, int slot,
+std::string history_label(const app::OperatorSelection &selection, int slot,
                           const char *name) {
   const std::string who = selection.contains(slot) && selection.count() > 1
-                              ? operator_selection_label(selection)
-                              : operator_slot_label(slot);
+                              ? app::operator_selection_label(selection)
+                              : app::operator_slot_label(slot);
   return who + " " + name;
 }
 
-struct OperatorWidget {
-  PatchEditorContext &editor;
-  ym2612::ChannelInstrument &instrument;
-  int slot;
-};
-
-/**
- * One operator parameter, with the selection, the relative spreading and the
- * undo history in a single place rather than repeated per slider.
- *
- * `vertical_size` picks a vertical slider, named inside by the short name
- * before "##", so those get a tooltip with the full one.
- */
-void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
-                     const char *id, const ImVec2 *vertical_size,
-                     const char *value_format,
-                     UIState::EnvelopeState::SliderState *slider_state,
-                     UIState::EnvelopeState::SliderState handle_lit =
-                         UIState::EnvelopeState::SliderState::None) {
-  auto &state = widget.editor.operator_edit();
-  auto &op = ym2612::operator_at(widget.instrument, widget.slot);
+/// One operator parameter, spread across the selection as one undo step.
+/// `vertical_size` picks a vertical slider, named inside by the short name
+/// before "##" and in full by its tooltip.
+void operator_slider(
+    const DrawnDocument &drawn, int slot, ym2612::OperatorField field,
+    const char *id, const ImVec2 *vertical_size, const char *value_format,
+    EnvelopeState::SliderState *slider_state,
+    EnvelopeState::SliderState handle_lit = EnvelopeState::SliderState::None) {
+  auto &selection = drawn.operators.selection;
+  auto &instrument = drawn.document.patch().instrument;
+  const auto &op = ym2612::operator_at(instrument, slot);
   const int maximum = ym2612::operator_field_maximum(field);
   const auto labels = field_labels(field);
 
   // The handle on the graph and the slider set the same register, so pointing
   // at either shows on both -- as does pointing at the same field on another
   // selected operator, which the change spreads to.
-  const bool lit_elsewhere =
-      handle_lit != UIState::EnvelopeState::SliderState::None;
+  const bool lit_elsewhere = handle_lit != EnvelopeState::SliderState::None;
   if (lit_elsewhere) {
-    ImGui::PushStyleColor(
-        ImGuiCol_FrameBg,
-        ImGui::GetStyleColorVec4(
-            handle_lit == UIState::EnvelopeState::SliderState::Active
-                ? ImGuiCol_FrameBgActive
-                : ImGuiCol_FrameBgHovered));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg,
+                          ImGui::GetStyleColorVec4(
+                              handle_lit == EnvelopeState::SliderState::Active
+                                  ? ImGuiCol_FrameBgActive
+                                  : ImGuiCol_FrameBgHovered));
   }
 
   int value = ym2612::read_operator_field(op, field);
@@ -239,22 +221,21 @@ void operator_slider(OperatorWidget &widget, ym2612::OperatorField field,
   // Order matters on the frame a drag starts: the selection settles, then
   // the baseline is captured, and only then is the new value written.
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, widget.slot);
-    ym2612::capture_operator_baseline(state.baseline, widget.instrument, field,
-                                      widget.slot);
+    note_operator_edit(selection, slot);
+    ym2612::capture_operator_baseline(drawn.operators.baseline, instrument,
+                                      field, slot);
   }
 
-  track_patch_history(widget.editor,
-                      history_label(state.selection, widget.slot, labels.name),
-                      history_key(widget.slot, labels.key));
+  track_patch_history(drawn, history_label(selection, slot, labels.name),
+                      history_key(slot, labels.key));
 
   if (changed) {
     ym2612::apply_operator_field_edit(
-        widget.instrument, state.selection.selected, state.baseline, field,
-        widget.slot, value, multi_edit_mode(widget.editor));
+        instrument, selection.selected, drawn.operators.baseline, field, slot,
+        value, multi_edit_mode(drawn.ctx.state.prefs));
   }
   if (ImGui::IsItemDeactivated()) {
-    state.baseline.clear();
+    drawn.operators.baseline.clear();
   }
 
   if (vertical_size && ImGui::IsItemHovered()) {
@@ -316,22 +297,20 @@ HandleDrag &handle_drag() {
   return drag;
 }
 
-using Lit = UIState::EnvelopeState::HandleLit;
-using SliderState = UIState::EnvelopeState::SliderState;
+using Lit = EnvelopeState::HandleLit;
+using SliderState = EnvelopeState::SliderState;
 
 /// How a field is lit from outside its slider: by its handle on the graph,
 /// or by the same field on another selected operator.
-SliderState lit_from_outside(const UIState::EnvelopeState &state,
+SliderState lit_from_outside(const EnvelopeState &state,
                              SliderState Lit::*field) {
-  return UIState::EnvelopeState::stronger(state.handles.*field,
-                                          state.echoed.*field);
+  return EnvelopeState::stronger(state.handles.*field, state.echoed.*field);
 }
 
 /// Where a field lights up on the graph, or nullptr for one the graph says
 /// nothing about.
-UIState::EnvelopeState::SliderState *
-slider_state_for(UIState::EnvelopeState::HandleLit &states,
-                 ym2612::OperatorField field) {
+EnvelopeState::SliderState *slider_state_for(EnvelopeState::HandleLit &states,
+                                             ym2612::OperatorField field) {
   switch (field) {
   case ym2612::OperatorField::TotalLevel:
     return &states.total_level;
@@ -352,25 +331,25 @@ slider_state_for(UIState::EnvelopeState::HandleLit &states,
 
 /// One field of a drag, written the way a slider writes it: spread across the
 /// selection from the baseline taken on the grab.
-void write_handle_value(OperatorWidget &widget, ym2612::OperatorField field,
+void write_handle_value(const DrawnDocument &drawn, int slot,
+                        ym2612::OperatorField field,
                         const ym2612::OperatorEditBaseline &baseline,
                         int value) {
-  auto &state = widget.editor.operator_edit();
-  const auto &op = ym2612::operator_at(widget.instrument, widget.slot);
+  auto &instrument = drawn.document.patch().instrument;
+  const auto &op = ym2612::operator_at(instrument, slot);
   if (value == ym2612::read_operator_field(op, field)) {
     return;
   }
-  ym2612::apply_operator_field_edit(widget.instrument, state.selection.selected,
-                                    baseline, field, widget.slot, value,
-                                    multi_edit_mode(widget.editor));
+  ym2612::apply_operator_field_edit(
+      instrument, drawn.operators.selection.selected, baseline, field, slot,
+      value, multi_edit_mode(drawn.ctx.state.prefs));
   ImGui::MarkItemEdited(ImGui::GetItemID());
 }
 
 /// Whether a handle was put on the graph at all, and how it is to be lit.
 struct HandleTouch {
   bool placed = false;
-  UIState::EnvelopeState::SliderState lit =
-      UIState::EnvelopeState::SliderState::None;
+  EnvelopeState::SliderState lit = EnvelopeState::SliderState::None;
 };
 
 /**
@@ -378,11 +357,11 @@ struct HandleTouch {
  * grabbed, and the same write path a slider takes -- so a drag spreads across
  * the selection and comes back in one undo step like any other edit.
  */
-HandleTouch operator_handle(OperatorWidget &widget,
+HandleTouch operator_handle(const DrawnDocument &drawn, int slot,
                             const ui::envelope::EnvelopeHandles &handles,
                             const HandleSpec &spec,
                             ui::envelope::HandleIndex nearest,
-                            UIState::EnvelopeState::HandleLit &handle_states) {
+                            EnvelopeState::HandleLit &handle_states) {
   const ui::envelope::EnvelopeHandle &item = handles.items[spec.handle];
   const ImGuiID id = ImGui::GetID(spec.key);
   // A handle whose own rule has stopped showing it keeps its button while it
@@ -399,7 +378,8 @@ HandleTouch operator_handle(OperatorWidget &widget,
     return idle;
   }
 
-  auto &state = widget.editor.operator_edit();
+  auto &selection = drawn.operators.selection;
+  auto &instrument = drawn.document.patch().instrument;
   HandleDrag &drag = handle_drag();
   const HandleAxes axes = axes_of(spec.handle);
   const ui::envelope::PlotArea &plot = handles.plot;
@@ -417,24 +397,23 @@ HandleTouch operator_handle(OperatorWidget &widget,
   // The order a slider keeps on the frame a drag starts: the selection
   // settles, then the baselines, and only then is anything written.
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, widget.slot);
+    note_operator_edit(selection, slot);
     drag = HandleDrag{};
     drag.id = id;
     drag.grab_mouse = ImGui::GetIO().MousePos;
     drag.grab = ui::envelope::grab_handle(handles, spec.handle);
     if (axes.across) {
-      ym2612::capture_operator_baseline(drag.across, widget.instrument,
-                                        *axes.across, widget.slot);
+      ym2612::capture_operator_baseline(drag.across, instrument, *axes.across,
+                                        slot);
     }
     if (axes.down) {
-      ym2612::capture_operator_baseline(drag.down, widget.instrument,
-                                        *axes.down, widget.slot);
+      ym2612::capture_operator_baseline(drag.down, instrument, *axes.down,
+                                        slot);
     }
   }
 
-  track_patch_history(widget.editor,
-                      history_label(state.selection, widget.slot, spec.name),
-                      history_key(widget.slot, spec.key));
+  track_patch_history(drawn, history_label(selection, slot, spec.name),
+                      history_key(slot, spec.key));
 
   if (ImGui::IsItemActive() && drag.id == id) {
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -444,9 +423,8 @@ HandleTouch operator_handle(OperatorWidget &widget,
                                     mouse.y - drag.grab_mouse.y};
     const ui::envelope::HandleEdit edit = ui::envelope::drag_handle(
         drag.grab,
-        ui::envelope::to_operator_params(
-            ym2612::operator_at(widget.instrument, widget.slot)),
-        ui::envelope::reference_pitch(), moved);
+        ym2612::to_operator_params(ym2612::operator_at(instrument, slot)),
+        ym2612::reference_pitch(), moved);
     // In the order they were answered in: a knee's level settles before the
     // rate that is measured to it.
     for (int i = 0; i < edit.count; ++i) {
@@ -461,7 +439,7 @@ HandleTouch operator_handle(OperatorWidget &widget,
       if (baseline == nullptr) {
         continue;
       }
-      write_handle_value(widget, field, *baseline, edit.writes[i].value);
+      write_handle_value(drawn, slot, field, *baseline, edit.writes[i].value);
     }
   }
   if (ImGui::IsItemDeactivated()) {
@@ -486,21 +464,20 @@ HandleTouch operator_handle(OperatorWidget &widget,
   return touch;
 }
 
-/// The handles on one graph, each lit as the sliders for what it sets are,
-/// on this operator (`sliders`) or another selected one (`echoed`). Returns
-/// whether one of them is being dragged, which is what holds the time axis
-/// still.
-bool render_envelope_handles(OperatorWidget &widget,
+/// The handles on one graph, each lit as the sliders for what it sets are, on
+/// this operator (`sliders`) or another selected one (`echoed`). Returns
+/// whether one is being dragged, which holds the time axis still.
+bool render_envelope_handles(const DrawnDocument &drawn, int slot,
                              const ui::envelope::EnvelopeHandles &handles,
-                             UIState::EnvelopeState::HandleLit &handle_states,
-                             UIState::EnvelopeState::HandleLit sliders,
-                             UIState::EnvelopeState::HandleLit echoed) {
+                             EnvelopeState::HandleLit &handle_states,
+                             EnvelopeState::HandleLit sliders,
+                             EnvelopeState::HandleLit echoed) {
   constexpr size_t count = std::size(kHandleSpecs);
   const ui::envelope::HandleIndex nearest = ui::envelope::nearest_handle(
       handles, ui::envelope::to_point(ImGui::GetIO().MousePos));
   HandleTouch touched[count];
   for (size_t i = 0; i < count; ++i) {
-    touched[i] = operator_handle(widget, handles, kHandleSpecs[i], nearest,
+    touched[i] = operator_handle(drawn, slot, handles, kHandleSpecs[i], nearest,
                                  handle_states);
   }
 
@@ -511,7 +488,7 @@ bool render_envelope_handles(OperatorWidget &widget,
     if (!touched[i].placed) {
       continue;
     }
-    active |= touched[i].lit == UIState::EnvelopeState::SliderState::Active;
+    active |= touched[i].lit == EnvelopeState::SliderState::Active;
     // Lit too when a slider for what it stands for is pointed at, here or
     // on another selected operator.
     SliderState lit = touched[i].lit;
@@ -523,7 +500,7 @@ bool render_envelope_handles(OperatorWidget &widget,
       for (auto *from : {slider_state_for(sliders, *field),
                          slider_state_for(echoed, *field)}) {
         if (from != nullptr) {
-          lit = UIState::EnvelopeState::stronger(lit, *from);
+          lit = EnvelopeState::stronger(lit, *from);
         }
       }
     }
@@ -536,20 +513,24 @@ bool render_envelope_handles(OperatorWidget &widget,
  * A per-operator flag. Booleans have no delta, so spreading one is absolute
  * in both modes.
  */
-void operator_checkbox(OperatorWidget &widget, const char *id, const char *name,
-                       bool ym2612::OperatorSettings::*flag) {
-  auto &state = widget.editor.operator_edit();
-  bool value = ym2612::operator_at(widget.instrument, widget.slot).*flag;
+void operator_checkbox(const DrawnDocument &drawn, int slot, const char *id,
+                       const char *name, bool ym2612::OperatorSettings::*flag) {
+  auto &selection = drawn.operators.selection;
+  auto &instrument = drawn.document.patch().instrument;
+  bool value = ym2612::operator_at(instrument, slot).*flag;
   const bool changed = ImGui::Checkbox(id, &value);
   if (ImGui::IsItemActivated()) {
-    note_operator_edit(state.selection, widget.slot);
+    note_operator_edit(selection, slot);
   }
+  // Not track_patch_history(): a checkbox writes on the frame it is released,
+  // so the step has to close after that. No merge key: two toggles are two
+  // steps.
   if (changed) {
-    track_instant_patch_history(
-        widget.editor, history_label(state.selection, widget.slot, name), [&] {
-          ym2612::apply_operator_flag_edit(
-              widget.instrument, state.selection.selected, flag, value);
-        });
+    app::begin_change(drawn.ctx, drawn.document.id(),
+                      history_label(selection, slot, name), {});
+    ym2612::apply_operator_flag_edit(instrument, selection.selected, flag,
+                                     value);
+    app::commit_change(drawn.ctx);
   }
 }
 
@@ -574,7 +555,7 @@ struct OperatorHeader {
 void carry_operator(patches::DocumentId document, int slot) {
   const OperatorPayload payload{document, slot};
   ImGui::SetDragDropPayload(kOperatorPayload, &payload, sizeof(payload));
-  ImGui::TextUnformatted(operator_slot_label(slot).c_str());
+  ImGui::TextUnformatted(app::operator_slot_label(slot).c_str());
   ImGui::TextDisabled(ImGui::GetIO().ConfigMacOSXBehaviors
                           ? "Drop to swap, Option to copy"
                           : "Drop to swap, Alt to copy");
@@ -600,18 +581,17 @@ bool operator_name_drag_source(patches::DocumentId document, int slot) {
 /// A press on the frame's own background, once the pointer moves, drags the
 /// operator. The envelope graph is a child window, so a press there is not
 /// on the frame itself.
-void drag_from_background(OperatorEditState &state,
-                          patches::DocumentId document, int slot,
-                          bool pressed_on_background) {
+void drag_from_background(DocumentUi &ui, patches::DocumentId document,
+                          int slot, bool pressed_on_background) {
   if (pressed_on_background &&
       GImGui->HoveredWindow == ImGui::GetCurrentWindow()) {
-    state.background_press_slot = slot;
+    ui.background_press_slot = slot;
   }
-  if (state.background_press_slot != slot) {
+  if (ui.background_press_slot != slot) {
     return;
   }
   if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    state.background_press_slot = -1;
+    ui.background_press_slot = -1;
     return;
   }
   if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
@@ -629,35 +609,32 @@ bool was_dragged() {
 }
 
 /// The operator's name, sitting in the frame's top border.
-OperatorHeader render_operator_header(OperatorWidget &widget,
+OperatorHeader render_operator_header(patches::DocumentId document, int slot,
                                       const ImVec2 &header_min) {
-  const int slot = widget.slot;
   ImGui::SetCursorScreenPos(header_min);
   ImGui::BeginGroup();
   ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(operator_slot_label(slot).c_str());
-  const bool name_clicked =
-      operator_name_drag_source(widget.editor.document, slot);
+  ImGui::TextUnformatted(app::operator_slot_label(slot).c_str());
+  const bool name_clicked = operator_name_drag_source(document, slot);
   ImGui::EndGroup();
   return {ImGui::GetItemRectMax().x, name_clicked};
 }
 
-/// The whole frame takes an operator dropped from another one: swapped, or
-/// copied over this one while Option/Alt is held. One from another patch is
-/// always copied, leaving that patch as it was. True while one is held over
-/// it, for the frame's own border to show instead of ImGui's rectangle.
-bool operator_drop_target(PatchEditorContext &context,
-                          ym2612::ChannelInstrument &instrument, int slot,
+/// The whole frame takes an operator dropped from another one, copied rather
+/// than swapped while Option/Alt is held. True while one is held over it, for
+/// the frame's own border to show instead of ImGui's rectangle.
+bool operator_drop_target(const DrawnDocument &drawn, int slot,
                           const ImVec2 &min, const ImVec2 &max) {
   const ImGuiPayload *pending = ImGui::GetDragDropPayload();
   if (pending == nullptr || !pending->IsDataType(kOperatorPayload)) {
     return false;
   }
   const auto dragged = *static_cast<const OperatorPayload *>(pending->Data);
-  const bool from_other_patch = dragged.document != context.document;
+  const bool from_other_patch = dragged.document != drawn.document.id();
   const auto *source_document =
-      from_other_patch ? context.session.find_document(dragged.document)
-                       : nullptr;
+      from_other_patch
+          ? drawn.ctx.services.patch_session.find_document(dragged.document)
+          : nullptr;
   if (from_other_patch ? source_document == nullptr : dragged.slot == slot) {
     return false;
   }
@@ -670,32 +647,11 @@ bool operator_drop_target(PatchEditorContext &context,
                             ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
   const bool receiving = payload != nullptr && payload->IsPreview();
   if (payload != nullptr && payload->IsDelivery()) {
-    const int source =
-        static_cast<const OperatorPayload *>(payload->Data)->slot;
-    const bool copy = from_other_patch || ImGui::GetIO().KeyAlt;
-    const std::string from =
-        operator_slot_label(source) +
-        (from_other_patch ? " of " + source_document->patch().name : "");
-    const std::string to = operator_slot_label(slot);
-    const std::string label =
-        copy ? "Copy " + from + " to " + to
-             : "Swap " + operator_slot_label(std::min(source, slot)) + " and " +
-                   operator_slot_label(std::max(source, slot));
-    // Taken before the step opens: opening it makes this patch the active one.
-    const auto copied = ym2612::copy_operator(
-        from_other_patch ? source_document->patch().instrument : instrument,
-        source);
-    context.begin_history(label, {});
-    if (copy) {
-      ym2612::paste_operator(instrument, slot, copied);
-    } else {
-      ym2612::swap_operators(instrument, source, slot);
-    }
-    context.commit_history();
+    app::drop_operator(
+        drawn.ctx, from_other_patch ? *source_document : drawn.document,
+        dragged.slot, drawn.document, slot, ImGui::GetIO().KeyAlt);
     // The change happened here, so the keys (Undo among them) follow it.
     ImGui::SetWindowFocus();
-    megatoy::status::success(copy ? "Copied " + from + " to " + to + "."
-                                  : label + ".");
   }
   ImGui::EndDragDropTarget();
   return receiving;
@@ -706,34 +662,37 @@ bool operator_drop_target(PatchEditorContext &context,
  * graph above is wider than this, and the sliders deliberately do not follow
  * it -- widening them would claim they share the graph's axis.
  */
-void render_envelope_sliders(OperatorWidget &widget,
-                             UIState::EnvelopeState &envelope_state) {
+void render_envelope_sliders(const DrawnDocument &drawn, int slot) {
+  auto &envelope_state = drawn.ui.envelope_states[slot];
   const ImVec2 slider_size = vslider_size();
 
   ImGui::BeginGroup();
-  operator_slider(widget, ym2612::OperatorField::TotalLevel, "TL##Total Level",
-                  &slider_size, nullptr, &envelope_state.total_level,
+  operator_slider(drawn, slot, ym2612::OperatorField::TotalLevel,
+                  "TL##Total Level", &slider_size, nullptr,
+                  &envelope_state.total_level,
                   lit_from_outside(envelope_state, &Lit::total_level));
   ImGui::SameLine(0.0f, vslider_gap());
-  operator_slider(widget, ym2612::OperatorField::AttackRate, "AR##Attack Rate",
-                  &slider_size, nullptr, &envelope_state.attack_rate,
+  operator_slider(drawn, slot, ym2612::OperatorField::AttackRate,
+                  "AR##Attack Rate", &slider_size, nullptr,
+                  &envelope_state.attack_rate,
                   lit_from_outside(envelope_state, &Lit::attack_rate));
   ImGui::SameLine(0.0f, vslider_gap());
-  operator_slider(widget, ym2612::OperatorField::DecayRate, "DR##Decay Rate",
-                  &slider_size, nullptr, &envelope_state.decay_rate,
+  operator_slider(drawn, slot, ym2612::OperatorField::DecayRate,
+                  "DR##Decay Rate", &slider_size, nullptr,
+                  &envelope_state.decay_rate,
                   lit_from_outside(envelope_state, &Lit::decay_rate));
   ImGui::SameLine(0.0f, vslider_gap());
-  operator_slider(widget, ym2612::OperatorField::SustainLevel,
+  operator_slider(drawn, slot, ym2612::OperatorField::SustainLevel,
                   "SL##Sustain Level", &slider_size, nullptr,
                   &envelope_state.sustain_level,
                   lit_from_outside(envelope_state, &Lit::sustain_level));
   ImGui::SameLine(0.0f, vslider_gap());
-  operator_slider(widget, ym2612::OperatorField::SustainRate,
+  operator_slider(drawn, slot, ym2612::OperatorField::SustainRate,
                   "SR##Sustain Rate", &slider_size, nullptr,
                   &envelope_state.sustain_rate,
                   lit_from_outside(envelope_state, &Lit::sustain_rate));
   ImGui::SameLine(0.0f, vslider_gap());
-  operator_slider(widget, ym2612::OperatorField::ReleaseRate,
+  operator_slider(drawn, slot, ym2612::OperatorField::ReleaseRate,
                   "RR##Release Rate", &slider_size, nullptr,
                   &envelope_state.release_rate,
                   lit_from_outside(envelope_state, &Lit::release_rate));
@@ -742,18 +701,17 @@ void render_envelope_sliders(OperatorWidget &widget,
 
 /// Draws the graph alone, without its handles, where the operator is
 /// `folded`.
-void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
-                              int slot, UIState::EnvelopeState &envelope_state,
+void render_operator_contents(const DrawnDocument &drawn, int slot,
                               const EnvelopeVoices &voices, bool folded) {
-  auto &state = context.operator_edit();
-  auto &instrument = patch.instrument;
-  auto &op = ym2612::operator_at(instrument, slot);
-  OperatorWidget widget{context, instrument, slot};
+  auto &selection = drawn.operators.selection;
+  auto &envelope_state = drawn.ui.envelope_states[slot];
+  auto &instrument = drawn.document.patch().instrument;
+  const auto &op = ym2612::operator_at(instrument, slot);
 
   const ImGuiStyle &style = ImGui::GetStyle();
   const float content_width = ImGui::GetContentRegionAvail().x;
 
-  const bool sounds = context.session.playback()
+  const bool sounds = drawn.ctx.services.patch_session.playback()
                           .operator_enable[static_cast<std::size_t>(slot)];
   if (!sounds) {
     ImGui::BeginDisabled();
@@ -763,7 +721,7 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
         op, envelope_state,
         ImVec2(content_width - frame_padding(), envelope_graph_height()),
         voices, ym2612::is_carrier(slot, instrument.algorithm), false);
-    envelope_state.handles = UIState::EnvelopeState::HandleLit{};
+    envelope_state.handles = EnvelopeState::HandleLit{};
     envelope_state.handle_active = false;
     end_envelope_image();
     if (!sounds) {
@@ -774,14 +732,11 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
   ImGui::PushItemWidth(hslider_width());
 
   const float row_left = ImGui::GetCursorPosX();
-  operator_checkbox(widget, "Amplitude Modulation", "Amplitude Modulation",
+  operator_checkbox(drawn, slot, "Amplitude Modulation", "Amplitude Modulation",
                     &ym2612::OperatorSettings::amplitude_modulation_enable);
   if (slot == 0) {
-    // Feedback belongs to the channel, not to an operator -- there is one of
-    // it, and OP1's panel is only where it is drawn. So it spreads nowhere,
-    // but it still leads: editing it makes OP1 the primary operator. It
-    // stands at the row's right, out to the graph's right edge, no wider
-    // than kFeedbackMaxWidth.
+    // Feedback is the channel's, so an edit of it spreads nowhere, but makes
+    // OP1 the primary operator. It ends at the graph's right edge.
     constexpr float kFeedbackMaxWidth = 150.0f;
     ImGui::SameLine();
     const float row_end = row_left + content_width - frame_padding();
@@ -793,19 +748,17 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
     int feedback = instrument.feedback;
     const bool feedback_changed = named_slider_int("Feedback", &feedback, 0, 7);
     if (ImGui::IsItemActivated()) {
-      note_operator_edit(state.selection, 0);
+      note_operator_edit(selection, 0);
     }
-    track_patch_history(context, "OP1 Feedback", "instrument.feedback");
+    track_patch_history(drawn, "OP1 Feedback", "instrument.feedback");
     if (feedback_changed) {
       instrument.feedback = static_cast<uint8_t>(feedback);
     }
   }
   ImGui::Spacing();
 
-  // The graph is what the panel is read for, so it spans the panel in every
-  // layout, with the sliders underneath. frame_padding() comes off the right
-  // so it clears the border by as much as the contents do on the left. Only
-  // the pixels change: the time axis is unaffected.
+  // The graph spans the panel, clear of the border at the right by as much as
+  // the contents are at the left.
   const float block_left = ImGui::GetCursorPosX();
   // Carriers reach the output; modulators only feed other operators. Which
   // is which moves with the algorithm, so the graph says it on every one.
@@ -814,25 +767,25 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
                           envelope_graph_height());
   const ui::envelope::EnvelopeHandles handles =
       render_envelope_image(op, envelope_state, graph_size, voices, carrier,
-                            state.selection.contains(slot));
+                            selection.contains(slot));
   // Inside the graph's own window, which render_envelope_image leaves open:
   // an item anywhere else could not be hovered over the graph.
-  envelope_state.handles = UIState::EnvelopeState::HandleLit{};
-  const UIState::EnvelopeState::HandleLit sliders{
+  envelope_state.handles = EnvelopeState::HandleLit{};
+  const EnvelopeState::HandleLit sliders{
       envelope_state.total_level,  envelope_state.attack_rate,
       envelope_state.decay_rate,   envelope_state.sustain_level,
       envelope_state.sustain_rate, envelope_state.release_rate,
   };
-  envelope_state.handle_active = render_envelope_handles(
-      widget, handles, envelope_state.handles, sliders, envelope_state.echoed);
+  envelope_state.handle_active =
+      render_envelope_handles(drawn, slot, handles, envelope_state.handles,
+                              sliders, envelope_state.echoed);
   end_envelope_image();
   const float sliders_top = ImGui::GetCursorPosY();
-  render_envelope_sliders(widget, envelope_state);
+  render_envelope_sliders(drawn, slot);
 
-  // SSG-EG and the controls under it stand in the room right of RR, as tall
-  // as the sliders, when that is wide enough for the narrowest of them;
-  // otherwise they go under the sliders. Either way they reach the graph's
-  // right edge.
+  // SSG-EG and the controls under it stand right of the sliders, as tall as
+  // they are, where the narrowest fits, and under them otherwise. Either way
+  // they reach the graph's right edge.
   const float side_right = block_left + content_width - frame_padding();
   const float side_left = block_left + hslider_width() + style.ItemSpacing.x;
   const bool beside_rates =
@@ -866,7 +819,7 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
                      ssg_height));
   ImGui::SameLine();
 
-  operator_checkbox(widget, ssg_named ? "SSG-EG" : "##SSG-EG", "SSG-EG",
+  operator_checkbox(drawn, slot, ssg_named ? "SSG-EG" : "##SSG-EG", "SSG-EG",
                     &ym2612::OperatorSettings::ssg_enable);
   if (!ssg_named && ImGui::IsItemHovered()) {
     ImGui::SetTooltip("SSG-EG");
@@ -876,7 +829,7 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
   if (!ssg_enable) {
     ImGui::BeginDisabled();
   }
-  operator_slider(widget, ym2612::OperatorField::SsgType, "SSG EG Type",
+  operator_slider(drawn, slot, ym2612::OperatorField::SsgType, "SSG EG Type",
                   nullptr, nullptr, nullptr);
   if (!ssg_enable) {
     ImGui::EndDisabled();
@@ -884,18 +837,18 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
 
   ImGui::Dummy(ImVec2(0.0f, group_gap - side_row_gap() * 2.0f));
 
-  operator_slider(widget, ym2612::OperatorField::KeyScale, "Key Scale", nullptr,
-                  nullptr, nullptr);
+  operator_slider(drawn, slot, ym2612::OperatorField::KeyScale, "Key Scale",
+                  nullptr, nullptr, nullptr);
 
   static const char *multiple_labels[] = {
       "\u00d7\u00bd", "\u00d71",  "\u00d72",  "\u00d73", "\u00d74",  "\u00d75",
       "\u00d76",      "\u00d77",  "\u00d78",  "\u00d79", "\u00d710", "\u00d711",
       "\u00d712",     "\u00d713", "\u00d714", "\u00d715"};
-  operator_slider(widget, ym2612::OperatorField::Multiple, "Multiple", nullptr,
-                  multiple_labels[op.multiple], nullptr);
+  operator_slider(drawn, slot, ym2612::OperatorField::Multiple, "Multiple",
+                  nullptr, multiple_labels[op.multiple], nullptr);
 
   static const char *detune_labels[] = {"-3", "-2", "-1", "0", "1", "2", "3"};
-  operator_slider(widget, ym2612::OperatorField::Detune, "Detune", nullptr,
+  operator_slider(drawn, slot, ym2612::OperatorField::Detune, "Detune", nullptr,
                   detune_labels[ym2612::read_operator_field(
                       op, ym2612::OperatorField::Detune)],
                   nullptr);
@@ -914,17 +867,15 @@ void render_operator_contents(PatchEditorContext &context, ym2612::Patch &patch,
 
 } // namespace
 
-void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
-                            int slot, UIState::EnvelopeState &envelope_state,
+void render_operator_editor(const DrawnDocument &drawn, int slot,
                             const EnvelopeVoices &voices, bool stacked) {
-  auto &state = context.operator_edit();
-  OperatorWidget widget{context, patch.instrument, slot};
+  auto &selection = drawn.operators.selection;
 
   ImGui::PushID(slot);
 
   // A muted operator is drawn faint and answers only its context menu, which
   // turns it back on.
-  const bool sounds = context.session.playback()
+  const bool sounds = drawn.ctx.services.patch_session.playback()
                           .operator_enable[static_cast<std::size_t>(slot)];
 
   const ImVec2 block_min = ImGui::GetCursorScreenPos();
@@ -943,8 +894,8 @@ void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
   layers.SetCurrentChannel(draw_list, 1);
   const float header_x = block_min.x + ImGui::GetStyle().SeparatorTextPadding.x;
   ImGui::BeginDisabled(!sounds);
-  const OperatorHeader header =
-      render_operator_header(widget, ImVec2(header_x, block_min.y));
+  const OperatorHeader header = render_operator_header(
+      drawn.document.id(), slot, ImVec2(header_x, block_min.y));
   ImGui::EndDisabled();
   const float gap_from_x = header_x - header_gap();
   const float gap_to_x =
@@ -955,8 +906,8 @@ void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
              block_min.y + header_height + frame_padding()));
   ImGui::BeginGroup();
   // Stacked, an operator not being edited shows its graph alone.
-  render_operator_contents(context, patch, slot, envelope_state, voices,
-                           stacked && !state.selection.contains(slot));
+  render_operator_contents(drawn, slot, voices,
+                           stacked && !selection.contains(slot));
   ImGui::EndGroup();
 
   const float content_height =
@@ -964,10 +915,11 @@ void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
   // Side by side, all four drawn to the tallest one's height so the borders
   // line up. From the previous frame; measuring and applying in one would
   // need two passes. Stacked, each is as tall as it needs.
-  state.pending_frame_height =
-      std::max(state.pending_frame_height, content_height);
+  drawn.ui.next_operator_height =
+      std::max(drawn.ui.next_operator_height, content_height);
   const float frame_height =
-      stacked ? content_height : std::max(content_height, state.frame_height);
+      stacked ? content_height
+              : std::max(content_height, drawn.ui.operator_height);
   const ImVec2 frame_max(frame_min.x + frame_width, frame_min.y + frame_height);
   // Claim the full block so the columns row and the scroll extent account
   // for the header, the padding and any borrowed height.
@@ -989,75 +941,67 @@ void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
   const bool background_hovered = on_background && !ImGui::IsAnyItemActive();
   layers.SetCurrentChannel(draw_list, 0);
   if (sounds) {
-    draw_operator_fill(state, slot, frame_min, frame_max, background_hovered);
+    draw_operator_fill(frame_min, frame_max, selection.contains(slot),
+                       background_hovered);
   }
   layers.Merge(draw_list);
 
   if (header.name_clicked ||
       (on_background && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
-    note_operator_click(state.selection, slot);
-    state.click_claimed = true;
-    state.reveal_press_slot = slot;
+    note_operator_click(selection, slot);
+    drawn.ui.operator_click_claimed = true;
+    drawn.ui.reveal_press_slot = slot;
   }
-  if (state.reveal_press_slot == slot &&
+  if (drawn.ui.reveal_press_slot == slot &&
       ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-    state.reveal_press_slot = -1;
+    drawn.ui.reveal_press_slot = -1;
     if (!was_dragged()) {
       scroll_reveal::request(block_min.y, frame_max.y);
     }
   }
-  drag_from_background(state, context.document, slot,
+  drag_from_background(drawn.ui, drawn.document.id(), slot,
                        on_background &&
                            ImGui::IsMouseClicked(ImGuiMouseButton_Left));
 
   const bool receiving =
-      sounds && operator_drop_target(context, patch.instrument, slot, block_min,
-                                     frame_max);
+      sounds && operator_drop_target(drawn, slot, block_min, frame_max);
 
   // Anywhere in the frame, including on a slider, which ignores right-click.
   if (frame_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-    if (!state.selection.contains(slot)) {
-      state.selection.select_only(slot);
+    if (!selection.contains(slot)) {
+      selection.select_only(slot);
     }
-    state.click_claimed = true;
+    drawn.ui.operator_click_claimed = true;
     ImGui::OpenPopup("##operator_menu");
   }
   if (ui::begin_popup("##operator_menu")) {
-    OperatorCommandContext commands{patch.instrument, state,
-                                    context.operator_clipboard,
-                                    [&context](const std::string &label) {
-                                      context.begin_history(label, {});
-                                    },
-                                    [&context]() { context.commit_history(); }};
-    render_operator_command_items(commands);
+    ImGuiMenuBuilder menu;
+    operator_command_items(menu, drawn.ctx, drawn.document);
     // Whether the operator is heard, as the operators' menu sets it.
     ImGui::Separator();
-    if (ImGui::MenuItem(("Mute " + operator_slot_label(slot)).c_str(), nullptr,
-                        !sounds)) {
-      context.session.playback()
+    if (ImGui::MenuItem(("Mute " + app::operator_slot_label(slot)).c_str(),
+                        nullptr, !sounds)) {
+      drawn.ctx.services.patch_session.playback()
           .operator_enable[static_cast<std::size_t>(slot)] = !sounds;
     }
     ui::end_popup();
   }
 
-  draw_operator_frame(frame_min, frame_max, gap_from_x, gap_to_x,
-                      receiving ? ImGui::GetColorU32(ImGuiCol_DragDropTarget)
-                                : operator_frame_color(
-                                      sounds && state.selection.contains(slot),
-                                      sounds && state.selection.primary == slot,
-                                      background_hovered));
+  draw_operator_frame(
+      frame_min, frame_max, gap_from_x, gap_to_x,
+      receiving ? ImGui::GetColorU32(ImGuiCol_DragDropTarget)
+                : operator_frame_color(sounds && selection.contains(slot),
+                                       sounds && selection.primary == slot,
+                                       background_hovered));
 
   ImGui::PopID();
 }
 
-void echo_selection_highlights(PatchEditorContext &context) {
-  constexpr SliderState UIState::EnvelopeState::*kOwn[] = {
-      &UIState::EnvelopeState::total_level,
-      &UIState::EnvelopeState::attack_rate,
-      &UIState::EnvelopeState::decay_rate,
-      &UIState::EnvelopeState::sustain_level,
-      &UIState::EnvelopeState::sustain_rate,
-      &UIState::EnvelopeState::release_rate,
+void echo_selection_highlights(const DrawnDocument &drawn) {
+  constexpr SliderState EnvelopeState::*kOwn[] = {
+      &EnvelopeState::total_level,  &EnvelopeState::attack_rate,
+      &EnvelopeState::decay_rate,   &EnvelopeState::sustain_level,
+      &EnvelopeState::sustain_rate, &EnvelopeState::release_rate,
   };
   constexpr SliderState Lit::*kLit[] = {
       &Lit::total_level,   &Lit::attack_rate,  &Lit::decay_rate,
@@ -1065,13 +1009,13 @@ void echo_selection_highlights(PatchEditorContext &context) {
   };
   static_assert(std::size(kOwn) == std::size(kLit));
 
-  const OperatorSelection &selection = context.operator_edit().selection;
+  const auto &selection = drawn.operators.selection;
   Lit lit[4];
   for (int slot = 0; slot < 4; ++slot) {
-    const auto &state = context.envelope_state(slot);
+    const auto &state = drawn.ui.envelope_states[slot];
     for (std::size_t i = 0; i < std::size(kLit); ++i) {
-      lit[slot].*kLit[i] = UIState::EnvelopeState::stronger(
-          state.*kOwn[i], state.handles.*kLit[i]);
+      lit[slot].*kLit[i] =
+          EnvelopeState::stronger(state.*kOwn[i], state.handles.*kLit[i]);
     }
   }
   for (int slot = 0; slot < 4; ++slot) {
@@ -1082,15 +1026,15 @@ void echo_selection_highlights(PatchEditorContext &context) {
           continue;
         }
         for (const auto field : kLit) {
-          echoed.*field = UIState::EnvelopeState::stronger(echoed.*field,
-                                                           lit[other].*field);
+          echoed.*field =
+              EnvelopeState::stronger(echoed.*field, lit[other].*field);
         }
       }
     }
-    auto &state = context.envelope_state(slot);
+    auto &state = drawn.ui.envelope_states[slot];
     for (const auto field : kLit) {
-      echoed.*field = UIState::EnvelopeState::stronger(echoed.*field,
-                                                       state.quick_edit.*field);
+      echoed.*field =
+          EnvelopeState::stronger(echoed.*field, state.quick_edit.*field);
     }
     state.quick_edit = {};
     state.echoed = echoed;

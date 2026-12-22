@@ -7,10 +7,6 @@
 #include <filesystem>
 #include <string_view>
 
-namespace platform {
-class StdFileSystem;
-}
-
 namespace ym2612 {
 struct Patch;
 }
@@ -18,8 +14,7 @@ struct Patch;
 namespace platform::web {
 
 /// Download a workspace file directly, or a directory and its contents as ZIP.
-bool download_workspace_path(const StdFileSystem &vfs,
-                             const std::filesystem::path &path);
+bool download_workspace_path(const std::filesystem::path &path);
 
 /**
  * Serialize and download the current editor patch without saving it.

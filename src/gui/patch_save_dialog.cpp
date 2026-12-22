@@ -1,8 +1,11 @@
 #include "patch_save_dialog.hpp"
+#include "app/context.hpp"
+#include "app/library_actions.hpp"
+#include "app/services.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/modal.hpp"
-#include "gui/save_as_dialog.hpp"
 #include "patches/filename_utils.hpp"
+#include "patches/save_as_dialog.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -34,18 +37,16 @@ float fields_width() {
 
 } // namespace
 
-void render_patch_save_dialog(
-    const char *title, const char *primary_label, PatchSaveDialogState &state,
-    const std::vector<formats::SaveFormatInfo> &formats,
-    const megatoy::workspace::Workspace &workspace,
-    const PatchSaveDialogAction &on_save) {
+bool render_patch_save_dialog(const char *title, const char *primary_label,
+                              AppState::PatchSaveDialogState &state,
+                              const patches::PatchSession &session) {
   if (state.requested) {
     state.requested = false;
     state.open = true;
     ImGui::OpenPopup(title);
   }
   if (!state.open) {
-    return;
+    return false;
   }
 
   // Escape cancels, but only once the text field has let go of it -- see
@@ -54,8 +55,8 @@ void render_patch_save_dialog(
   auto modal = begin_modal(title, ModalDismiss::Escape, kDialogWidth * 1.25f);
   bool cancelled = modal.dismissed;
   bool save = false;
-  bool overwrites = false;
   if (modal.visible) {
+    const auto formats = session.save_formats();
     const float row_width = fields_width() - ImGui::GetStyle().ItemSpacing.x;
     // The format combo is as wide as its longest name, so none is cut short;
     // the name field takes what is left.
@@ -105,8 +106,9 @@ void render_patch_save_dialog(
       ui::end_combo();
     }
 
-    const auto choices = save_as_folder_choices(workspace.folders());
-    if (save_as_shows_folder_choice(choices)) {
+    const auto &workspace = session.repository().workspace();
+    const auto choices = patches::save_as_folder_choices(workspace.folders());
+    if (patches::save_as_shows_folder_choice(choices)) {
       std::string folder_preview = state.folder.filename().string();
       for (const auto &folder : choices) {
         if (folder.path == state.folder) {
@@ -134,14 +136,13 @@ void render_patch_save_dialog(
     }
 
     const std::string error = filename_error(state.stem);
-    overwrites = error.empty() && !state.folder.empty() &&
-                 std::filesystem::exists(save_as_target_path(
-                     state.folder, state.stem, state.extension));
-    warning_line(
-        !error.empty() ? std::string_view(error)
-        : overwrites
-            ? "A patch with this name exists and will be overwritten."
-            : std::string_view());
+    state.overwrites = error.empty() && !state.folder.empty() &&
+                       std::filesystem::exists(patches::save_as_target_path(
+                           state.folder, state.stem, state.extension));
+    warning_line(!error.empty() ? std::string_view(error)
+                 : state.overwrites
+                     ? "A patch with this name exists and will be overwritten."
+                     : std::string_view());
     save = entered && error.empty();
 
     ImGui::Spacing();
@@ -152,7 +153,7 @@ void render_patch_save_dialog(
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!error.empty());
-    if (ImGui::Button(overwrites ? "Overwrite" : primary_label,
+    if (ImGui::Button(state.overwrites ? "Overwrite" : primary_label,
                       ImVec2(width, 0))) {
       save = true;
     }
@@ -164,15 +165,15 @@ void render_patch_save_dialog(
     end_modal();
   }
 
-  if (!save && !cancelled) {
-    return;
-  }
-  state.open = false;
-  if (cancelled) {
-    return;
-  }
-  if (on_save) {
-    on_save(state.folder, state.stem, state.extension, overwrites);
+  state.open = !save && !cancelled;
+  return save && !cancelled;
+}
+
+void render_patch_duplicate_dialog(AppContext &ctx) {
+  if (render_patch_save_dialog("Duplicate", "Duplicate",
+                               ctx.state.patch_duplicate_state.dialog,
+                               ctx.services.patch_session)) {
+    app::save_patch_duplicate(ctx);
   }
 }
 

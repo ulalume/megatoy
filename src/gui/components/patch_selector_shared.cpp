@@ -1,11 +1,15 @@
 #include "patch_selector_shared.hpp"
-#include "gui/components/tab_style_button.hpp"
+#include "app/library_actions.hpp"
+#include "app/save_actions.hpp"
+#include "app/services.hpp"
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
+#include "gui/components/tab_style_button.hpp"
 
 #include "common.hpp"
-#include "gui/save_export_actions.hpp"
+#include "gui/save_export_popups.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "patch_tree_view.hpp"
 #include "patches/patch_entry_actions.hpp"
@@ -20,51 +24,34 @@
 #include <cstring>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <optional>
+#include <string>
 
 namespace ui::selector_detail {
 
-bool entry_can_rename(const PatchSelectorContext &context,
-                      const patches::PatchEntry &entry) {
-  const bool protected_folder = context.folder_is_protected &&
-                                context.folder_is_protected(entry.full_path);
-  return patches::entry_can_rename(context.repository, entry,
-                                   static_cast<bool>(context.rename_patch),
-                                   protected_folder);
+namespace {
+constexpr const char *kIconPicker = "##icon_picker";
 }
 
-bool entry_can_delete(const PatchSelectorContext &context,
-                      const patches::PatchEntry &entry) {
-  return patches::entry_can_delete(context.repository, entry,
-                                   static_cast<bool>(context.delete_patch));
+bool entry_can_rename(const AppContext &ctx, const patches::PatchEntry &entry) {
+  const auto &services = ctx.services;
+  return !services.preference_manager.workspace_folder_is_protected(
+             entry.full_path) &&
+         services.patch_session.repository().can_rename_patch(entry);
 }
 
-void entry_context_menu(PatchSelectorContext &context,
-                        const patches::PatchEntry &entry,
+void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
                         bool allow_remove_folder) {
   if (!ui::begin_popup_context_item()) {
     return;
   }
 
-  const patches::EntryMenuCapabilities available{
-      .create_patch = static_cast<bool>(context.create_patch_in),
-      .create_folder = static_cast<bool>(context.create_folder_in),
-      .save_current = static_cast<bool>(context.save_current_patch),
-      .download_folder = static_cast<bool>(context.download_entry),
-      .download_current = static_cast<bool>(context.download_current_patch),
-      .download_patch = static_cast<bool>(context.download_patch_entry),
-      .save_to_storage =
-          static_cast<bool>(context.save_current_patch_to_storage),
-      .save_as = static_cast<bool>(context.save_current_patch_as),
-      .duplicate = static_cast<bool>(context.duplicate_patch),
-      .rename = static_cast<bool>(context.rename_patch),
-      .delete_patch = static_cast<bool>(context.delete_patch),
-      .remove_folder = static_cast<bool>(context.remove_folder),
-      .reveal = static_cast<bool>(context.reveal_in_file_manager)};
-  const bool protected_folder = context.folder_is_protected &&
-                                context.folder_is_protected(entry.full_path);
+  auto &session = ctx.services.patch_session;
+  auto &library = ctx.view.library;
   const auto actions = patches::entry_menu_actions(
-      context.session, entry, available, protected_folder, allow_remove_folder);
+      session, entry, megatoy::platform::is_web(),
+      ctx.services.preference_manager.workspace_folder_is_protected(
+          entry.full_path),
+      allow_remove_folder);
 
   // Separators sit between groups, so one is drawn only once the group above
   // it has something in it.
@@ -82,83 +69,88 @@ void entry_context_menu(PatchSelectorContext &context,
 
   if (begin_group(actions.create_patch || actions.create_folder ||
                   actions.save_current || actions.download_folder ||
-                  actions.download_patch ||
-                  (actions.save_to_storage || actions.save_as) ||
-                  actions.duplicate)) {
+                  actions.download_patch || actions.save_to_storage ||
+                  actions.save_as || actions.duplicate)) {
     if (actions.create_patch && ImGui::MenuItem("New Patch...")) {
-      context.create_patch_in(entry.full_path);
+      app::request_new_patch(ctx, entry.full_path);
     }
     if (actions.create_folder && ImGui::MenuItem("New Folder...")) {
       // Open now, so the new folder is in view once it exists.
       open_tree_directory(entry.relative_path);
-      context.create_folder_in(entry.full_path);
+      app::request_new_folder(ctx, entry.full_path);
     }
     if (actions.save_current) {
       ImGui::BeginDisabled(!actions.save_enabled);
-      if (ImGui::MenuItem(context.session.save_label_for(true))) {
-        context.pending_menu_action = PendingMenuAction::SaveCurrent;
+      if (ImGui::MenuItem(session.save_label_for(true))) {
+        library.after_tree = [&session] { app::save_in_place(session); };
       }
       ImGui::EndDisabled();
     }
+#if defined(MEGATOY_PLATFORM_WEB)
     if (actions.download_folder && ImGui::MenuItem("Download")) {
-      context.download_entry(entry);
+      app::download_folder(entry);
     }
-    std::optional<std::string> download_extension;
     if (actions.download_patch) {
-      download_extension = ui::download_format_menu(context.session);
-    }
-    if (actions.save_to_storage || actions.save_as) {
-      if (actions.save_to_storage) {
-        if (ImGui::MenuItem("Save to Browser Storage...")) {
-          context.save_current_patch_to_storage();
+      if (const auto extension = download_format_menu(session)) {
+        if (actions.is_current) {
+          app::download_current_patch(session, *extension);
+        } else {
+          app::download_patch_entry(ctx, entry, *extension);
         }
-      } else if (ImGui::MenuItem("Save As...")) {
-        context.save_current_patch_as();
       }
     }
-    // Written once the tree is drawn, as a rating is.
+#endif
+    if (actions.save_to_storage &&
+        ImGui::MenuItem("Save to Browser Storage...")) {
+      ctx.state.save_as_state.to_storage_requested = true;
+    }
+    if (actions.save_as && ImGui::MenuItem("Save As...")) {
+      ctx.state.save_as_state.requested = true;
+    }
     if (actions.duplicate && ImGui::MenuItem("Duplicate...")) {
-      context.pending_duplicate = entry.relative_path;
-    }
-    if (download_extension) {
-      if (actions.is_current) {
-        context.download_current_patch(*download_extension);
-      } else {
-        context.download_patch_entry(entry, *download_extension);
-      }
+      library.after_tree = [&ctx, path = entry.relative_path] {
+        const auto *source = ctx.services.patch_session.find_entry(path);
+        if (source != nullptr) {
+          // Copied: the write rebuilds the tree, and the entry with it.
+          app::request_patch_duplicate(ctx, patches::PatchEntry(*source));
+        }
+      };
     }
   }
 
-  // Written once the tree is drawn: the write rebuilds it, and `entry`
-  // with it.
   if (begin_group(actions.rate)) {
     if (ImGui::MenuItem("Icon...")) {
-      context.pending_icon_picker = entry.relative_path;
+      library.after_tree = [&library, path = entry.relative_path] {
+        library.icon_picker_entry = path;
+        ImGui::OpenPopup(kIconPicker);
+      };
     }
     if (ui::begin_menu("Rating")) {
       const int rating = entry.metadata ? entry.metadata->star_rating : 0;
       for (int stars = 0; stars <= 5; ++stars) {
         const char *label = stars == 0 ? "None" : kStarLabels[stars].data();
         if (ImGui::MenuItem(label, nullptr, stars == rating)) {
-          context.pending_rating = PendingRating{entry.relative_path, stars};
+          library.after_tree = [&session, path = entry.relative_path, stars] {
+            if (const auto *rated = session.find_entry(path)) {
+              session.set_entry_rating(*rated, stars);
+            }
+          };
         }
       }
       ui::end_menu();
     }
   }
 
-  // Whether a file manager exists is the composition root's call -- the
-  // callback is simply absent on platforms without one.
   if (begin_group(actions.reveal)) {
     if (ImGui::MenuItem(megatoy::system::reveal_in_file_manager_label())) {
       // An instrument inside a bank shows the bank, the file it is in.
-      context.reveal_in_file_manager(entry.full_path);
+      megatoy::system::reveal_in_file_manager(entry.full_path);
     }
   }
 
   if (begin_group(actions.rename || actions.delete_patch)) {
     if (actions.rename && ImGui::MenuItem("Rename...")) {
-      context.rename_patch(entry);
+      app::request_patch_rename(ctx, entry);
     }
     const std::string delete_label =
         platform::trash::available()
@@ -166,7 +158,7 @@ void entry_context_menu(PatchSelectorContext &context,
         : entry.is_directory && entry.format.empty() ? "Delete Folder..."
                                                      : "Delete...";
     if (actions.delete_patch && ImGui::MenuItem(delete_label.c_str())) {
-      context.delete_patch(entry);
+      app::request_patch_deletion(ctx, entry);
     }
   }
 
@@ -174,27 +166,25 @@ void entry_context_menu(PatchSelectorContext &context,
     const char *label =
         megatoy::platform::is_web() ? "Delete Folder..." : "Remove Folder";
     if (ImGui::MenuItem(label)) {
-      context.pending_remove_folder = entry.full_path;
+      library.after_tree = [&ctx, folder = entry.full_path] {
+        app::request_workspace_folder_removal(ctx, folder);
+      };
     }
   }
 
   ui::end_popup();
 }
 
-void render_icon_picker(PatchSelectorContext &context) {
-  static std::string picking;
-  if (context.pending_icon_picker) {
-    picking = std::move(*context.pending_icon_picker);
-    context.pending_icon_picker.reset();
-    ImGui::OpenPopup("##icon_picker");
-  }
-  if (!ImGui::BeginPopup("##icon_picker")) {
+void render_icon_picker(UiContext &ctx) {
+  if (!ImGui::BeginPopup(kIconPicker)) {
     return;
   }
-  if (const auto *entry = context.session.find_entry(picking)) {
+  auto &session = ctx.services.patch_session;
+  if (const auto *entry =
+          session.find_entry(ctx.view.library.icon_picker_entry)) {
     const std::string icon(patches::icon_of(entry));
-    if (auto picked = instrument_icon_list(icon)) {
-      context.pending_icon = PendingIcon{picking, std::move(*picked)};
+    if (const auto picked = instrument_icon_list(icon)) {
+      session.set_entry_icon(*entry, *picked);
       ImGui::CloseCurrentPopup();
     }
   } else {

@@ -48,7 +48,7 @@ struct UIPreferences {
   /**
    * The MIDI note every envelope graph is drawn at. The graph shows a shape
    * rather than a performance, so the note is a setting: 60 is middle C, and
-   * ui::envelope clamps it to C0..B7.
+   * ym2612::set_reference_midi_note() clamps it to C0..B7.
    */
   int envelope_reference_midi_note = 60;
 

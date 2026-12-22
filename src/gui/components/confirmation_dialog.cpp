@@ -1,7 +1,9 @@
 #include "confirmation_dialog.hpp"
+#include "app/document_actions.hpp"
 #include "common.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "modal.hpp"
 #include "patches/filename_utils.hpp"
@@ -45,7 +47,7 @@ Answer answer_buttons(const char *confirm_label, bool can_confirm) {
  * Confirm is refused while the name is one the folder cannot take -- empty,
  * unusable, or already there in the chosen format -- and says which.
  */
-void render_new_patch_prompt(UIState::NewPatchPromptState &prompt) {
+void render_new_patch_prompt(AppState::NewPatchPromptState &prompt) {
   constexpr const char *kTitle = "New Patch";
   if (prompt.requested) {
     ImGui::OpenPopup(kTitle);
@@ -131,8 +133,11 @@ void render_new_patch_prompt(UIState::NewPatchPromptState &prompt) {
 
 } // namespace
 
-void render_confirmation_dialog(ConfirmationDialogContext &context) {
-  auto &confirmation_state = context.state;
+void render_confirmation_dialog(UiContext &ctx) {
+  auto &confirmation_state = ctx.state.confirmation_state;
+  const auto document = confirmation_state.pending_document;
+  const bool closing = confirmation_state.operation ==
+                       AppState::ConfirmationState::Operation::Close;
 
   // Escape or a click outside stands in for Cancel; keeping the changes is
   // the answer that loses nothing.
@@ -142,18 +147,14 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     // The flag has to go with it: the reopen at the bottom of this function
     // would otherwise put the dialog straight back up.
     confirmation_state.show_unsaved_changes_dialog = false;
-    if (confirmation_state.operation ==
-            UIState::ConfirmationState::Operation::Close &&
-        context.keep_open) {
-      context.keep_open(confirmation_state.pending_document);
+    if (closing) {
+      app::reveal_document(ctx, document);
     }
   }
   if (unsaved.visible) {
     dialog_text(confirmation_state.dialog_message);
     ImGui::Spacing();
 
-    const bool closing = confirmation_state.operation ==
-                         UIState::ConfirmationState::Operation::Close;
     const auto finish = [&confirmation_state]() {
       confirmation_state.show_unsaved_changes_dialog = false;
       ImGui::CloseCurrentPopup();
@@ -161,7 +162,6 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     // The labels do not all fit the standard width, so the row is measured
     // rather than assumed. Discarding stands apart at the left, away from
     // the answers that keep the changes.
-    const auto document = confirmation_state.pending_document;
     const bool offers_save =
         patches::confirmation_offers_save(confirmation_state);
     const float discard_width = button_width("Discard Changes");
@@ -171,11 +171,9 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     if (ImGui::Button("Discard Changes", ImVec2(discard_width, 0))) {
       finish();
       if (closing) {
-        if (context.discard_and_close) {
-          context.discard_and_close(document);
-        }
-      } else if (context.confirm_exit) {
-        context.confirm_exit();
+        app::close_document(ctx, document);
+      } else {
+        app::discard_and_exit(ctx);
       }
     }
     ImGui::SameLine(0.0f, ui::scale::px(24.0f));
@@ -186,8 +184,8 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     }
     if (ImGui::Button("Cancel", ImVec2(cancel_width, 0))) {
       finish();
-      if (closing && context.keep_open) {
-        context.keep_open(document);
+      if (closing) {
+        app::reveal_document(ctx, document);
       }
     }
     if (offers_save) {
@@ -195,11 +193,9 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
       if (ImGui::Button("Save", ImVec2(save_width, 0))) {
         finish();
         if (closing) {
-          if (context.save_and_close) {
-            context.save_and_close(document);
-          }
-        } else if (context.save_and_exit) {
-          context.save_and_exit(document);
+          app::save_and_close_document(ctx, document);
+        } else {
+          app::save_and_exit(ctx, document);
         }
       }
     }
@@ -211,7 +207,7 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     ImGui::OpenPopup("Unsaved Changes");
   }
 
-  auto &danger = context.danger_state;
+  auto &danger = ctx.state.danger_confirmation_state;
   if (danger.requested && !danger.title.empty()) {
     ImGui::OpenPopup(danger.title.c_str());
     danger.requested = false;
@@ -246,7 +242,7 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     }
   }
 
-  auto &prompt = context.text_prompt_state;
+  auto &prompt = ctx.state.text_prompt_state;
   if (prompt.requested && !prompt.title.empty()) {
     ImGui::OpenPopup(prompt.title.c_str());
     prompt.requested = false;
@@ -298,7 +294,7 @@ void render_confirmation_dialog(ConfirmationDialogContext &context) {
     }
   }
 
-  render_new_patch_prompt(context.new_patch_prompt_state);
+  render_new_patch_prompt(ctx.state.new_patch_prompt_state);
 }
 
 } // namespace ui

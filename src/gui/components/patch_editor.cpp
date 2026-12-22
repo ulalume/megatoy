@@ -1,7 +1,10 @@
 #include "patch_editor.hpp"
-#include "audio/audio_manager.hpp"
-#include "gui/layouts.hpp"
+#include "app/document_actions.hpp"
+#include "app/operator_commands.hpp"
+#include "app/save_actions.hpp"
+#include "app/services.hpp"
 #include "gui/app_window.hpp"
+#include "gui/layouts.hpp"
 
 #include "common.hpp"
 #include "gui/areas.hpp"
@@ -13,7 +16,7 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/components/preview/algorithm_preview.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
-#include "gui/save_export_actions.hpp"
+#include "gui/save_export_popups.hpp"
 #include "gui/scroll_reveal.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/tab_bar_lines.hpp"
@@ -28,7 +31,6 @@
 #include "view_patch_drop.hpp"
 #include <algorithm>
 #include <filesystem>
-#include <functional>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <optional>
@@ -39,25 +41,22 @@
 
 namespace ui {
 
-void track_patch_history(PatchEditorContext &context, const std::string &label,
+void track_patch_history(const DrawnDocument &drawn, const std::string &label,
                          const std::string &merge_key) {
-  const std::string key = merge_key.empty() ? label : merge_key;
   if (ImGui::IsItemActivated()) {
-    context.begin_history(label, key);
+    app::begin_change(drawn.ctx, drawn.document.id(), label, merge_key);
   }
   if (ImGui::IsItemDeactivatedAfterEdit()) {
-    context.commit_history();
+    app::commit_change(drawn.ctx);
   }
 }
 
 namespace {
 
-#if defined(MEGATOY_PLATFORM_WEB)
 /// Bottom-left of the item just drawn, where a menu it opens belongs.
 ImVec2 menu_anchor_below_last_item() {
   return ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
 }
-#endif
 
 /// The glyph of the patch's instrument icon, or the none icon.
 const char *document_icon(const patches::PatchSession &session,
@@ -74,11 +73,11 @@ std::string document_tab_label(const patches::PatchSession &session,
 }
 
 /// The name of the document's editor window.
-std::string document_window_title(PatchEditorContext &context,
+std::string document_window_title(UiContext &ctx,
                                   const patches::PatchDocument &document) {
   return patch_editor_window_title(
-      document_tab_label(context.session, document),
-      context.document_ui(document.id()).window_slot);
+      document_tab_label(ctx.services.patch_session, document),
+      ctx.view.document_ui(document.id()).window_slot);
 }
 
 /// What the header's metadata asks to write, once it is drawn.
@@ -131,8 +130,8 @@ void render_header_icon(const patches::PatchEntry *entry, bool editable,
 }
 
 /// The rating, written once let go as the browser's star filter is.
-void render_header_rating(const patches::PatchEntry &entry,
-                          UIState::DocumentUi &ui, MetadataEdit &edit) {
+void render_header_rating(const patches::PatchEntry &entry, DocumentUi &ui,
+                          MetadataEdit &edit) {
   int rating = ui.pending_rating.value_or(
       entry.metadata ? entry.metadata->star_rating : 0);
   if (star_rating_slider("##rating", rating, "Rating")) {
@@ -145,52 +144,49 @@ void render_header_rating(const patches::PatchEntry &entry,
 }
 
 /// An icon-only button for Undo or Redo, square, faint when there is nothing
-/// to take back or do again. Named in full by its tooltip.
-void render_history_button(
-    const char *id, const char *icon, bool enabled, std::string_view label,
-    const std::function<void(patches::DocumentId)> &action,
-    patches::DocumentId document) {
+/// to take back or do again. Named in full by its tooltip. True when pressed.
+bool render_history_button(const char *id, const char *icon, bool enabled,
+                           const std::string &label) {
   ImGui::BeginDisabled(!enabled);
   const std::string text = std::string(icon) + id;
   const float side = ImGui::GetFrameHeight();
-  if (ImGui::Button(text.c_str(), ImVec2(side, side)) && action) {
-    action(document);
-  }
+  const bool pressed = ImGui::Button(text.c_str(), ImVec2(side, side));
   ImGui::EndDisabled();
   if (enabled && ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%.*s", static_cast<int>(label.size()), label.data());
+    ImGui::SetTooltip("%s", label.c_str());
   }
+  return pressed;
 }
 
 /// Undo and Redo of the document the editor shows, 1 px apart.
-void render_history_buttons(PatchEditorContext &context) {
-  if (!context.history) {
-    return;
-  }
-  const auto &history = context.history(context.document);
+void render_history_buttons(const DrawnDocument &drawn) {
+  const auto document = drawn.document.id();
+  const auto &history = drawn.ctx.services.histories[document];
   const auto named = [](const char *action, std::string_view change) {
     return change.empty() ? std::string(action)
                           : std::string(action) + " " + std::string(change);
   };
   ImGui::SameLine();
-  render_history_button("##undo", ICON_MEGATOY_UNDO, history.can_undo(),
-                        named("Undo", history.can_undo() ? history.undo_label()
-                                                         : std::string_view()),
-                        context.undo, context.document);
+  if (render_history_button("##undo", ICON_MEGATOY_UNDO, history.can_undo(),
+                            named("Undo", history.can_undo()
+                                              ? history.undo_label()
+                                              : std::string_view()))) {
+    app::undo(drawn.ctx, document);
+  }
   ImGui::SameLine(0.0f, ui::scale::px(1.0f));
-  render_history_button("##redo", ICON_MEGATOY_REDO, history.can_redo(),
-                        named("Redo", history.can_redo() ? history.redo_label()
-                                                         : std::string_view()),
-                        context.redo, context.document);
+  if (render_history_button("##redo", ICON_MEGATOY_REDO, history.can_redo(),
+                            named("Redo", history.can_redo()
+                                              ? history.redo_label()
+                                              : std::string_view()))) {
+    app::redo(drawn.ctx, document);
+  }
 }
 
 /// Save, and Save As... where it is offered, as one row, with Undo and Redo
 /// after them.
-void render_save_buttons(PatchEditorContext &context,
-                         patches::PatchDocument &document,
-                         const patches::SaveControls &controls,
-                         PatchEditorState &state) {
-  auto &patch_session = context.session;
+void render_save_buttons(const DrawnDocument &drawn,
+                         const patches::SaveControls &controls) {
+  auto &ctx = drawn.ctx;
   const bool save_button_is_disabled = !controls.save_enabled;
 
   if (save_button_is_disabled) {
@@ -200,14 +196,12 @@ void render_save_buttons(PatchEditorContext &context,
   const char *save_label = controls.save_label;
   ImVec2 pos = ImGui::GetCursorPos();
   if (ImGui::Button(save_label)) {
-    context.activate(document.id());
+    app::activate_document(ctx, drawn.document.id());
     if (controls.saves_in_place) {
-      trigger_save(patch_session);
+      app::save_in_place(ctx.services.patch_session);
     } else {
-      request_save_as(state);
-#if defined(MEGATOY_PLATFORM_WEB)
-      state.save_as_menu_anchor = menu_anchor_below_last_item();
-#endif
+      ctx.state.save_as_state.requested = true;
+      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
     }
   }
 
@@ -231,14 +225,12 @@ void render_save_buttons(PatchEditorContext &context,
   if (controls.show_save_as) {
     ImGui::SameLine();
     if (ImGui::Button("Save As...")) {
-      context.activate(document.id());
-      request_save_as(state);
-#if defined(MEGATOY_PLATFORM_WEB)
-      state.save_as_menu_anchor = menu_anchor_below_last_item();
-#endif
+      app::activate_document(ctx, drawn.document.id());
+      ctx.state.save_as_state.requested = true;
+      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
     }
   }
-  render_history_buttons(context);
+  render_history_buttons(drawn);
 }
 
 /// The names of the LFO's sliders and of the Algorithm slider, in full or as
@@ -286,8 +278,9 @@ float algorithm_width(const LfoNames &names) {
 
 /// The algorithm diagram over the Algorithm slider, `height` tall together,
 /// no wider than the room left.
-void render_algorithm(PatchEditorContext &context, ym2612::Patch &patch,
-                      const LfoNames &names, float height) {
+void render_algorithm(const DrawnDocument &drawn, const LfoNames &names,
+                      float height) {
+  auto &patch = drawn.document.patch();
   const float width =
       std::min(algorithm_width(names), ImGui::GetContentRegionAvail().x);
   const float slider_height =
@@ -302,7 +295,7 @@ void render_algorithm(PatchEditorContext &context, ym2612::Patch &patch,
   if (names.short_names) {
     ImGui::SetItemTooltip("%s", kLfoFullNames.algorithm);
   }
-  track_patch_history(context, "Algorithm", "instrument.algorithm");
+  track_patch_history(drawn, "Algorithm", "instrument.algorithm");
   if (algorithm_changed) {
     patch.instrument.algorithm = static_cast<uint8_t>(algorithm);
   }
@@ -313,12 +306,13 @@ void render_algorithm(PatchEditorContext &context, ym2612::Patch &patch,
  * The LFO's two sensitivities, `width` wide each, side by side or one above
  * the other.
  */
-void render_lfo_sliders(PatchEditorContext &context, ym2612::Patch &patch,
-                        const LfoNames &names, float width, bool beside) {
+void render_lfo_sliders(const DrawnDocument &drawn, const LfoNames &names,
+                        float width, bool beside) {
+  auto &patch = drawn.document.patch();
   // The sensitivities do nothing while the LFO is off, which is said by the
   // one being touched. A short name is told in full there too. The LFO's
   // switch and rate are how the patch is played, set from the menu bar.
-  const bool lfo_on = context.session.playback().lfo_enable;
+  const bool lfo_on = drawn.ctx.services.patch_session.playback().lfo_enable;
   const bool short_names = names.short_names;
   const auto tell = [&](const char *full_name) {
     const bool touched = ImGui::IsItemHovered() || ImGui::IsItemActive();
@@ -341,7 +335,7 @@ void render_lfo_sliders(PatchEditorContext &context, ym2612::Patch &patch,
       std::clamp<int>(patch.channel.amplitude_modulation_sensitivity, 0, 3);
   bool ams_changed = named_slider_int(names.ams, &ams, 0, 3, kAmsDepths[ams]);
   tell(kLfoFullNames.ams);
-  track_patch_history(context, "Amplitude Modulation Sensitivity",
+  track_patch_history(drawn, "Amplitude Modulation Sensitivity",
                       "channel.am_sensitivity");
   if (ams_changed) {
     patch.channel.amplitude_modulation_sensitivity = static_cast<uint8_t>(ams);
@@ -354,7 +348,7 @@ void render_lfo_sliders(PatchEditorContext &context, ym2612::Patch &patch,
       std::clamp<int>(patch.channel.frequency_modulation_sensitivity, 0, 7);
   bool fms_changed = named_slider_int(names.fms, &fms, 0, 7, kFmsDepths[fms]);
   tell(kLfoFullNames.fms);
-  track_patch_history(context, "Frequency Modulation Sensitivity",
+  track_patch_history(drawn, "Frequency Modulation Sensitivity",
                       "channel.fm_sensitivity");
   if (fms_changed) {
     patch.channel.frequency_modulation_sensitivity = static_cast<uint8_t>(fms);
@@ -379,18 +373,13 @@ void render_header_path(const std::string &path, float width) {
   }
 }
 
-/**
- * The header beside the patch's icon. Where the window is wide: the save
- * buttons with where the patch is kept, the rating, and the LFO's
- * sensitivities, one row each, and the algorithm at the right, as tall as
- * the icon. Where it is narrow: the save buttons, the path and the rating,
- * and below, the sensitivities one above the other beside the algorithm.
- */
-void render_document_header(PatchEditorContext &context,
-                            patches::PatchDocument &document,
-                            ym2612::Patch &patch, UIState::DocumentUi &ui,
-                            PatchEditorState &state, bool is_active) {
-  auto &patch_session = context.session;
+/// The header beside the patch's icon: the save buttons, the path, the rating,
+/// the LFO's sensitivities and the algorithm, the last two under the icon
+/// where the window is narrow.
+void render_document_header(const DrawnDocument &drawn, bool is_active) {
+  auto &ctx = drawn.ctx;
+  auto &patch_session = ctx.services.patch_session;
+  const auto &document = drawn.document;
   const ImGuiStyle &style = ImGui::GetStyle();
   const float spacing = style.ItemSpacing.x;
   const auto *entry = patch_session.document_entry(document);
@@ -407,7 +396,7 @@ void render_document_header(PatchEditorContext &context,
   const float left = ImGui::GetCursorPosX();
   const float right = left + ImGui::GetContentRegionAvail().x;
   const auto controls = patches::save_controls(patch_session, document);
-  render_save_buttons(context, document, controls, state);
+  render_save_buttons(drawn, controls);
   const float buttons_end =
       ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetScrollX();
 
@@ -444,7 +433,7 @@ void render_document_header(PatchEditorContext &context,
 
   if (editable) {
     ImGui::SetCursorPos(ImVec2(left, top + row * (wide ? 1.0f : 2.0f)));
-    render_header_rating(*entry, ui, edit);
+    render_header_rating(*entry, drawn.ui, edit);
   }
 
   if (wide) {
@@ -456,9 +445,9 @@ void render_document_header(PatchEditorContext &context,
         std::min(half, std::max(hslider_width(), lfo_fit_width(kLfoFullNames)));
     ImGui::SetCursorPos(
         ImVec2(rows_right - width * 2.0f - spacing, top + row * 2.0f));
-    render_lfo_sliders(context, patch, names, width, true);
+    render_lfo_sliders(drawn, names, width, true);
     ImGui::SetCursorPos(ImVec2(right - algorithm_width(*algorithm_names), top));
-    render_algorithm(context, patch, *algorithm_names, height);
+    render_algorithm(drawn, *algorithm_names, height);
   }
   ImGui::SetCursorPos(ImVec2(left, top));
   ImGui::Dummy(ImVec2(0.0f, height));
@@ -480,13 +469,13 @@ void render_document_header(PatchEditorContext &context,
       ImGui::SetCursorPos(ImVec2(column_left, column_top + height - row * 2.0f +
                                                   style.ItemSpacing.y));
       ImGui::BeginGroup();
-      render_lfo_sliders(context, patch, names, column, false);
+      render_lfo_sliders(drawn, names, column, false);
       ImGui::EndGroup();
       ImGui::SetCursorPos(ImVec2(column_left + column + spacing, column_top));
-      render_algorithm(context, patch, alg_names, height);
+      render_algorithm(drawn, alg_names, height);
     } else {
-      render_lfo_sliders(context, patch, kLfoShortNames, available, false);
-      render_algorithm(context, patch, kLfoShortNames, height);
+      render_lfo_sliders(drawn, kLfoShortNames, available, false);
+      render_algorithm(drawn, kLfoShortNames, height);
     }
   }
 
@@ -501,13 +490,14 @@ void render_document_header(PatchEditorContext &context,
   // Render popups in the same window/ID stack as the actions that open them.
   // They act on the active document, so only its window holds them.
   if (is_active) {
-    render_save_export_popups(patch_session, state);
+    render_save_export_popups(patch_session, ctx.state.save_as_state,
+                              ctx.view.save_as_menu);
   }
 }
 
-void render_operator_section(PatchEditorContext &context, ym2612::Patch &patch,
+void render_operator_section(const DrawnDocument &drawn,
                              const EnvelopeVoices &voices) {
-
+  auto &ui = drawn.ui;
   const auto avail_width = ImGui::GetContentRegionAvail().x;
   const float column_min_width = ui::scale::px(250.0f);
   const int columns = avail_width > column_min_width * 4   ? 4
@@ -517,40 +507,22 @@ void render_operator_section(PatchEditorContext &context, ym2612::Patch &patch,
 
   // The four frames share one height so their borders line up; each operator
   // reports what it needed and the tallest wins the next frame.
-  context.operator_edit().pending_frame_height = 0.0f;
-  context.operator_edit().click_claimed = false;
-  echo_selection_highlights(context);
+  ui.next_operator_height = 0.0f;
+  ui.operator_click_claimed = false;
+  echo_selection_highlights(drawn);
   for (int slot = 0; slot < 4; slot++) {
-    render_operator_editor(context, patch, slot, context.envelope_state(slot),
-                           voices, columns == 1);
+    render_operator_editor(drawn, slot, voices, columns == 1);
 
     ImGui::Spacing();
     ImGui::NextColumn();
   }
-  context.operator_edit().frame_height =
-      context.operator_edit().pending_frame_height;
+  ui.operator_height = ui.next_operator_height;
   ImGui::Columns(1);
 }
 
-OperatorCommandContext make_operator_commands(PatchEditorContext &context,
-                                              ym2612::Patch &patch) {
-  return {patch.instrument, context.operator_edit(), context.operator_clipboard,
-          [&context](const std::string &label) {
-            // Empty merge key: two pastes in a row stay two undo steps.
-            context.begin_history(label, {});
-          },
-          [&context]() { context.commit_history(); }};
-}
-
-/**
- * Copy, paste and swap while the patch editor has the keyboard.
- *
- * Gated on this window rather than handled globally: Ctrl+C in the patch
- * browser belongs to the browser, and WantTextInput keeps it out of the
- * search box and every other text field.
- */
-void handle_operator_shortcuts(PatchEditorContext &context,
-                               ym2612::Patch &patch) {
+/// Copy, paste and swap while the patch editor has the keyboard: Ctrl+C in
+/// the browser or a text field is theirs.
+void handle_operator_shortcuts(const DrawnDocument &drawn) {
   const ImGuiIO &io = ImGui::GetIO();
   if (io.WantTextInput ||
       !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
@@ -560,17 +532,16 @@ void handle_operator_shortcuts(PatchEditorContext &context,
     return;
   }
 
-  auto commands = make_operator_commands(context, patch);
   if (io.KeyShift) {
     if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
-      swap_operators_command(commands);
+      app::swap_operators(drawn.ctx, drawn.document);
     }
     return;
   }
   if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-    copy_operator_command(commands);
+    copy_operators(drawn.ctx, drawn.document);
   } else if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
-    paste_operator_command(commands);
+    paste_operators(drawn.ctx, drawn.document);
   }
 }
 
@@ -580,8 +551,8 @@ void handle_operator_shortcuts(PatchEditorContext &context,
  * Called after the operators are drawn so IsAnyItemHovered() already
  * accounts for them: a click inside an operator is a click on something.
  */
-void handle_operator_deselect(PatchEditorContext &context) {
-  auto &selection = context.operator_edit().selection;
+void handle_operator_deselect(app::OperatorSelection &selection,
+                              bool click_claimed) {
   if (selection.empty()) {
     return;
   }
@@ -597,7 +568,7 @@ void handle_operator_deselect(PatchEditorContext &context) {
   // An operator's own background is not "nothing": the click that selected
   // it looks exactly like a click on the window behind it, so the operators
   // say when one was theirs.
-  if (!context.operator_edit().click_claimed &&
+  if (!click_claimed &&
       ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
       ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
       !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive()) {
@@ -643,16 +614,17 @@ bool is_patch_editor_window(const ImGuiWindow *window) {
 
 /// Give every document a window slot, the lowest number no other open
 /// document holds.
-void assign_window_slots(PatchEditorContext &context) {
+void assign_window_slots(UiContext &ctx) {
+  const auto &documents = ctx.services.patch_session.documents();
   std::vector<int> taken;
-  for (const auto &document : context.session.documents()) {
-    const int slot = context.document_ui(document->id()).window_slot;
+  for (const auto &document : documents) {
+    const int slot = ctx.view.document_ui(document->id()).window_slot;
     if (slot > 0) {
       taken.push_back(slot);
     }
   }
-  for (const auto &document : context.session.documents()) {
-    auto &ui = context.document_ui(document->id());
+  for (const auto &document : documents) {
+    auto &ui = ctx.view.document_ui(document->id());
     if (ui.window_slot > 0) {
       continue;
     }
@@ -670,24 +642,21 @@ void assign_window_slots(PatchEditorContext &context) {
  * it had unsaved changes: take the file's contents, or keep the edits and
  * count the file's contents as what they differ from.
  */
-void render_disk_change_bar(PatchEditorContext &context, patches::DocumentId id,
-                            UIState::DocumentUi &ui) {
+void render_disk_change_bar(AppContext &ctx, patches::DocumentId id,
+                            const ym2612::Patch &disk_version) {
   ImGui::AlignTextToFramePadding();
   ImGui::TextColored(styles::color(styles::MegatoyCol::TextHighlight),
                      ICON_MEGATOY_TRIANGLE_EXCLAMATION
                      " The file was changed outside megatoy.");
   ImGui::SameLine();
-  if (ImGui::Button("Reload")) {
-    if (context.reload_from_disk) {
-      context.reload_from_disk(id, *ui.disk_version);
-    }
-    ui.disk_version.reset();
-  }
+  const bool reload = ImGui::Button("Reload");
   ImGui::SameLine();
+  // Either answer ends `disk_version`.
   if (ImGui::Button("Keep Mine")) {
-    context.session.accept_disk_version(id, *ui.disk_version,
-                                        /*replace=*/false);
-    ui.disk_version.reset();
+    ctx.services.patch_session.accept_disk_version(id, disk_version,
+                                                   /*replace=*/false);
+  } else if (reload) {
+    app::reload_from_disk(ctx, id, disk_version);
   }
   ImGui::Separator();
 }
@@ -703,20 +672,20 @@ struct EditorFrame {
   std::vector<patches::DocumentId> to_close;
 };
 
-void render_document_window(PatchEditorContext &context,
-                            PatchEditorState &state,
-                            patches::PatchDocument &document,
+void render_document_window(UiContext &ctx, patches::PatchDocument &document,
                             EditorFrame &frame) {
   const auto id = document.id();
-  context.document = id;
-  auto &ui = context.document_ui(id);
-  auto &session = context.session;
+  auto &ui = ctx.view.document_ui(id);
+  // Asked for while the window is not shown too, so that loading another patch
+  // and coming back to this one drops the selection.
+  auto &operators = app::operator_edit(ctx, document);
+  auto &session = ctx.services.patch_session;
 
-  const auto title = document_window_title(context, document);
+  const auto title = document_window_title(ctx, document);
   const ImGuiWindow *existing = ImGui::FindWindowByName(title.c_str());
   ImGuiDockNode *node = existing != nullptr ? existing->DockNode : nullptr;
   areas::keep_in_area(areas::Area::Main, title.c_str(), 0,
-                      context.editor_dock_id);
+                      ctx.view.editor_dock_id);
 
   // A document dropped on a view goes into that view's dock node, and takes
   // the keys there.
@@ -736,7 +705,7 @@ void render_document_window(PatchEditorContext &context,
     ui.window_placed = true;
     for (const ImGuiID dock_id :
          {drop_node != nullptr ? dropped_on : 0u,
-          static_cast<ImGuiID>(context.editor_dock_id), frame.first_dock_id}) {
+          static_cast<ImGuiID>(ctx.view.editor_dock_id), frame.first_dock_id}) {
       if (dock_id == 0) {
         continue;
       }
@@ -761,7 +730,7 @@ void render_document_window(PatchEditorContext &context,
   // Brought forward with the keyboard only when another editor window, or a
   // window sharing its dock node, has it -- a focused tab keeps its node
   // showing it. Otherwise whatever the user was typing into keeps the keys.
-  const bool reveal = context.reveal_document == id;
+  const bool reveal = ctx.state.reveal_document == id;
   const bool take_focus =
       reveal && (drop_node != nullptr || frame.editor_focused ||
                  (node != nullptr && frame.focused_node == node));
@@ -801,7 +770,7 @@ void render_document_window(PatchEditorContext &context,
   }
   if (reveal &&
       (take_focus || bring_window_forward(ImGui::GetCurrentWindow()))) {
-    context.reveal_document.reset();
+    ctx.state.reveal_document.reset();
   }
   if (frame.first_dock_id == 0) {
     frame.first_dock_id = ImGui::GetWindowDockID();
@@ -816,31 +785,30 @@ void render_document_window(PatchEditorContext &context,
                         ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
                         ImGui::IsMouseClicked(ImGuiMouseButton_Middle));
   if ((focused && !ui.window_focused) || clicked) {
-    context.activate(id);
+    app::activate_document(ctx, id);
   }
   ui.window_focused = focused;
 
   const bool is_active = id == session.active_document_id();
   if (is_active) {
-    context.editor_dock_id = ImGui::GetWindowDockID();
+    ctx.view.editor_dock_id = ImGui::GetWindowDockID();
   }
 
   if (visible) {
-    auto &patch = document.patch();
+    const DrawnDocument drawn{ctx, document, ui, operators};
     // Keyed by document, so a window slot that showed another document
     // keeps nothing of it.
     ImGui::PushID(static_cast<int>(id));
-    if (ui.disk_version) {
-      render_disk_change_bar(context, id, ui);
+    if (const auto &version = document.disk_version()) {
+      render_disk_change_bar(ctx, id, *version);
     }
-    render_document_header(context, document, patch, ui, state, is_active);
+    render_document_header(drawn, is_active);
     ImGui::Spacing();
     // Only the active document is what the chip is playing.
-    render_operator_section(context, patch,
-                            is_active ? frame.voices : EnvelopeVoices{});
-    render_patch_editor_tools(context, patch);
-    handle_operator_deselect(context);
-    handle_operator_shortcuts(context, patch);
+    render_operator_section(drawn, is_active ? frame.voices : EnvelopeVoices{});
+    render_patch_editor_tools(drawn);
+    handle_operator_deselect(operators.selection, ui.operator_click_claimed);
+    handle_operator_shortcuts(drawn);
     scroll_reveal::step();
     ImGui::PopID();
   }
@@ -869,12 +837,12 @@ ImGuiWindow *preferences_window() {
 
 /// The open documents and Preferences in the order their tabs show: dock
 /// node by dock node from the top left, then along each node's tabs.
-std::vector<ListedTab> tabs_in_order(PatchEditorContext &context) {
+std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
   std::vector<ListedTab> tabs;
-  for (const auto &document : context.session.documents()) {
-    tabs.push_back({document->id(),
-                    ImGui::FindWindowByName(
-                        document_window_title(context, *document).c_str())});
+  for (const auto &document : ctx.services.patch_session.documents()) {
+    tabs.push_back(
+        {document->id(), ImGui::FindWindowByName(
+                             document_window_title(ctx, *document).c_str())});
   }
   if (ImGuiWindow *window = preferences_window()) {
     tabs.push_back({std::nullopt, window});
@@ -921,8 +889,8 @@ struct ListedRow {
   bool closable = false;
 };
 
-ListedRow listed_row(PatchEditorContext &context, const ListedTab &tab) {
-  auto &session = context.session;
+ListedRow listed_row(const patches::PatchSession &session,
+                     const ListedTab &tab) {
   if (!tab.document) {
     return {.icon = PREFERENCES_ICON,
             .icon_scale = 1.0f,
@@ -978,12 +946,9 @@ bool square_close_button(ImGuiID id, const ImRect &bb) {
   return pressed;
 }
 
-/**
- * One row of the list, laid out as a patch row of the browser: the icon,
- * the name, and at the right the close button its tab has, or the mark of
- * unsaved changes until the pointer comes over the row. True when the row
- * is chosen; `close` is set when its close button is pressed.
- */
+/// One row of the list, as a patch row of the browser, its close button the
+/// mark of unsaved changes until the pointer is over the row. True when the
+/// row is chosen; `close` is set when its close button is pressed.
 bool listed_row_selectable(const ListedRow &row, float width, bool &close) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ui::patch_row_height();
@@ -1033,8 +998,7 @@ bool listed_row_selectable(const ListedRow &row, float width, bool &close) {
 
 /// A button at the left of the editors' tabs listing every open patch and
 /// Preferences, those the bar has no room for too.
-void render_open_patches_button(PatchEditorContext &context,
-                                ImGuiDockNode *node) {
+void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
   static const ImGuiID popup_id = ImHashStr("##open_patches");
   static bool open_at_press = false;
   const auto button =
@@ -1062,11 +1026,11 @@ void render_open_patches_button(PatchEditorContext &context,
   if (!open) {
     return;
   }
-  const auto tabs = tabs_in_order(context);
+  const auto tabs = tabs_in_order(ctx);
   std::vector<ListedRow> rows;
   float name_width = 0.0f;
   for (const auto &tab : tabs) {
-    rows.push_back(listed_row(context, tab));
+    rows.push_back(listed_row(ctx.services.patch_session, tab));
     name_width =
         ImMax(name_width, ImGui::CalcTextSize(rows.back().name.c_str()).x);
   }
@@ -1086,10 +1050,10 @@ void render_open_patches_button(PatchEditorContext &context,
     ImGui::PopID();
     if (tab.document) {
       if (close) {
-        context.request_close(*tab.document);
+        app::request_close_document(ctx, *tab.document);
       } else if (chosen) {
-        context.activate(*tab.document);
-        context.reveal_document = *tab.document;
+        app::activate_document(ctx, *tab.document);
+        app::reveal_document(ctx, *tab.document);
       }
     } else if (chosen && tab.window != nullptr) {
       bring_window_forward(tab.window);
@@ -1106,29 +1070,15 @@ bool patch_editor_has_focus() {
   return focused != nullptr && is_patch_editor_window(focused->RootWindow);
 }
 
-void render_patch_editors(PatchEditorContext &context,
-                          PatchEditorState &state) {
-  auto &session = context.session;
-  assign_window_slots(context);
-
-  // The selection belongs to the patch it was made in, so loading another
-  // one -- or undoing a load back to the previous one -- drops it. Patch Lab
-  // results keep it: they replace the contents of the same slot, and the
-  // user is still working on the operators they picked. The clipboard is
-  // deliberately untouched, so an operator can be carried across.
-  for (const auto &document : session.documents()) {
-    auto &edit = context.document_ui(document->id()).operator_edit;
-    if (edit.selection_patch_path != document->selection_path()) {
-      edit.selection_patch_path = document->selection_path();
-      edit.selection.clear();
-      edit.baseline.clear();
-    }
-  }
+void render_patch_editors(UiContext &ctx) {
+  auto &session = ctx.services.patch_session;
+  assign_window_slots(ctx);
 
   EditorFrame frame;
   // Read once, so all four graphs draw the same instant -- and so the audio
   // thread's publication is sampled once a frame rather than four times.
-  frame.voices = collect_envelope_voices(context.audio.voice_activity());
+  frame.voices =
+      collect_envelope_voices(ctx.services.audio_manager.voice_activity());
   frame.editor_focused = patch_editor_has_focus();
   if (const ImGuiWindow *focused = GImGui->NavWindow) {
     frame.focused_node = focused->RootWindow->DockNode;
@@ -1140,16 +1090,16 @@ void render_patch_editors(PatchEditorContext &context,
   }
   for (const auto id : ids) {
     if (auto *document = session.find_document(id)) {
-      render_document_window(context, state, *document, frame);
+      render_document_window(ctx, *document, frame);
     }
   }
   for (const auto id : frame.to_close) {
-    context.request_close(id);
+    app::request_close_document(ctx, id);
   }
 }
 
-void render_patch_editor_tab_buttons(PatchEditorContext &context) {
-  render_open_patches_button(context, layouts::top_left_editor_node());
+void render_patch_editor_tab_buttons(UiContext &ctx) {
+  render_open_patches_button(ctx, layouts::top_left_editor_node());
 
   // A new patch from the window's top right, as the folder icon adds a
   // folder at the right of the browser's search row.
@@ -1157,9 +1107,8 @@ void render_patch_editor_tab_buttons(PatchEditorContext &context) {
   const auto new_patch = tab_bar_button(
       layouts::top_right_node(), "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
       ImGuiTabItemFlags_Trailing, unshown_tab_height());
-  if (folded_tab_button_clicked(new_patch, new_patch_pressed) &&
-      context.new_patch) {
-    context.new_patch();
+  if (folded_tab_button_clicked(new_patch, new_patch_pressed)) {
+    app::new_patch(ctx);
   }
 }
 

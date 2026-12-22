@@ -1,4 +1,5 @@
 #include "keyboard_typing.hpp"
+#include "app/services.hpp"
 #include "typing_keyboard_layout.hpp"
 #include <algorithm>
 #include <array>
@@ -64,12 +65,16 @@ std::map<SDL_Scancode, bool> key_pressed_last_frame;
 /// Set by keep_typing_quiet() until typing is next checked.
 bool quiet_at_next_check = false;
 
+bool is_down(SDL_Scancode place) {
+  int count = 0;
+  const bool *held = SDL_GetKeyboardState(&count);
+  return place < count && held[place];
+}
+
 /// Moves `octave` a step, within 0..7, as either of its keys goes down. Kept
 /// `quiet`, it only sees the keys go down.
-void step_octave(const std::function<bool(SDL_Scancode)> &is_down,
-                 SDL_Scancode down, SDL_Scancode up, uint8_t &octave,
-                 bool quiet) {
-  const auto went_down = [&is_down](SDL_Scancode place) {
+void step_octave(const OctavePlaces &keys, uint8_t &octave, bool quiet) {
+  const auto went_down = [](SDL_Scancode place) {
     if (place == SDL_SCANCODE_UNKNOWN) {
       return false;
     }
@@ -78,18 +83,12 @@ void step_octave(const std::function<bool(SDL_Scancode)> &is_down,
         std::exchange(key_pressed_last_frame[place], pressed_now);
     return pressed_now && !was_pressed;
   };
-  if (went_down(down) && !quiet && octave > 0) {
+  if (went_down(keys.first) && !quiet && octave > 0) {
     octave--;
   }
-  if (went_down(up) && !quiet && octave < 7) {
+  if (went_down(keys.second) && !quiet && octave < 7) {
     octave++;
   }
-}
-
-bool held_in_sdl(SDL_Scancode place) {
-  int count = 0;
-  const bool *held = SDL_GetKeyboardState(&count);
-  return place < count && held[place];
 }
 
 } // namespace
@@ -115,20 +114,16 @@ create_key_mappings(Scale scale, Key key, uint8_t selected_octave,
 void keep_typing_quiet() { quiet_at_next_check = true; }
 
 void check_keyboard_typing(
-    KeyboardTypingContext &context,
+    AppContext &ctx, const std::vector<TypingKeys> &keyboards,
     const std::map<SDL_Scancode, ym2612::Note> &key_mappings) {
-  auto &input = context.input_state;
+  auto &input = ctx.state.input_state;
   auto &held = input.active_keyboard_notes;
-  const std::function<bool(SDL_Scancode)> is_down =
-      context.is_down ? context.is_down : held_in_sdl;
-
   const bool quiet = std::exchange(quiet_at_next_check, false);
 
-  step_octave(is_down, context.octave_down_key, context.octave_up_key,
-              input.keyboard_typing_octave, quiet);
-  step_octave(is_down, context.upper_octave_down_key,
-              context.upper_octave_up_key, input.keyboard_typing_upper_octave,
-              quiet);
+  step_octave(keyboards[0].octave, input.keyboard_typing_octave, quiet);
+  if (keyboards.size() > 1) {
+    step_octave(keyboards[1].octave, input.keyboard_typing_upper_octave, quiet);
+  }
 
   const auto another_key_holds = [&held](const ym2612::Note &note) {
     return std::any_of(held.begin(), held.end(), [&note](const auto &entry) {
@@ -145,8 +140,8 @@ void check_keyboard_typing(
     const ym2612::Note note = it->second;
     key_pressed_last_frame[place] = false;
     it = held.erase(it);
-    if (context.key_off && !another_key_holds(note)) {
-      context.key_off(note);
+    if (!another_key_holds(note)) {
+      ctx.services.audio_manager.submit(audio::AudioCommand::note_off(note));
     }
   }
 
@@ -155,8 +150,8 @@ void check_keyboard_typing(
     const bool was_pressed =
         std::exchange(key_pressed_last_frame[place], pressed_now);
     if (pressed_now && !was_pressed && !quiet) {
-      if (context.key_on && !another_key_holds(note)) {
-        context.key_on(note, 127);
+      if (!another_key_holds(note)) {
+        ctx.services.patch_session.note_on(note, 127, ctx.state.prefs);
       }
       held[static_cast<int>(place)] = note;
     }

@@ -188,8 +188,7 @@ TEST_CASE("read only refused") {
   add_patch(builtin / "preset.dmp", 1);
   add_patch(builtin / "sub" / "other.dmp", 2);
 
-  patches::PatchRepository repository(library.file_system, library.workspace,
-                                      builtin);
+  patches::PatchRepository repository(library.workspace, builtin);
   const auto preset = entry_at(repository, builtin / "preset.dmp");
   const auto sub = entry_at(repository, builtin / "sub");
   CHECK(!repository.can_move_patch(preset, sub));

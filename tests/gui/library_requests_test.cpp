@@ -1,6 +1,8 @@
-#include "gui/library_undo.hpp"
-#include "gui/ui_file_requests.hpp"
-#include "gui/ui_frame_contexts.hpp"
+#include "app/library_actions.hpp"
+#include "app/library_undo.hpp"
+#include "gui/components/confirmation_dialog.hpp"
+#include "gui/patch_save_dialog.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
@@ -10,7 +12,7 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace ui::renderer_detail;
+using namespace app;
 
 TEST_CASE("a renamed patch keeps its rating and unsaved changes") {
   LibraryApp app;
@@ -276,13 +278,13 @@ TEST_CASE("a new patch opens and a new folder leaves the editor alone") {
   app.edit(5);
 
   request_new_patch(app.context, app.folder);
-  auto &prompt = app.ui.new_patch_prompt_state;
+  auto &prompt = app.state.new_patch_prompt_state;
   CHECK(prompt.requested);
   CHECK(prompt.folder == app.folder);
   CHECK(prompt.extension == ".dmp");
   CHECK(prompt.formats.size() == app.session.save_formats().size());
   prompt.on_confirm("bass", ".tfi");
-  CHECK(app.ui.reveal_document == app.session.active_document_id());
+  CHECK(app.state.reveal_document == app.session.active_document_id());
   prompt.on_confirm("bass", ".tfi");
 
   request_new_folder(app.context, app.folder);
@@ -290,7 +292,7 @@ TEST_CASE("a new patch opens and a new folder leaves the editor alone") {
   CHECK(app.refusal("") == "Folder name cannot be empty.");
   CHECK(app.refusal("a/b") == "Folder name contains invalid characters.");
   CHECK(app.refusal("New folder") == "\"New folder\" already exists.");
-  const auto create = app.ui.text_prompt_state.on_confirm;
+  const auto create = app.state.text_prompt_state.on_confirm;
   app.answer("drums");
   create("drums");
   app.expect(R"(
@@ -309,24 +311,54 @@ error: "drums" already exists.
 TEST_CASE("a name can be typed as soon as its prompt opens") {
   LibraryApp app;
   const HeadlessImGui gui;
-  FrameContexts contexts(app.context);
-  const auto type = [&contexts](const char *text) {
+  AppUi window(app);
+  const auto type = [&window](const char *text) {
     for (int frame = 0; frame < 6; ++frame) {
       if (frame == 3) {
         ImGui::GetIO().AddInputCharactersUTF8(text);
       }
       ImGui::NewFrame();
-      ui::render_confirmation_dialog(contexts.confirmation);
+      ui::render_confirmation_dialog(window.context);
       ImGui::EndFrame();
     }
   };
   request_new_folder(app.context, app.folder);
   type("drums");
-  CHECK(app.ui.text_prompt_state.buffer == "drums");
-  app.ui.text_prompt_state.clear();
+  CHECK(app.state.text_prompt_state.buffer == "drums");
+  app.state.text_prompt_state.clear();
   request_new_patch(app.context, app.folder);
   type("bass");
-  CHECK(app.ui.new_patch_prompt_state.name == "bass");
+  CHECK(app.state.new_patch_prompt_state.name == "bass");
+}
+
+TEST_CASE("a copy named in the app's own dialog is written and opened") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  auto &duplicate = app.state.patch_duplicate_state;
+  const auto copy = [&](int algorithm, const char *button) {
+    duplicate.patch = make_patch(algorithm);
+    duplicate.dialog = {.requested = true,
+                        .stem = "lead copy",
+                        .extension = ".dmp",
+                        .folder = app.folder};
+    press_in_dialog(button,
+                    [&] { ui::render_patch_duplicate_dialog(app.context); });
+    CHECK(!duplicate.dialog.open);
+  };
+  const auto before = app.text();
+  copy(5, "Cancel");
+  app.expect(before);
+  copy(5, "Duplicate");
+  CHECK(app.session.current_patch().instrument.algorithm == 5);
+  app::close_document(app.context, app.session.active_document_id());
+  copy(6, "Overwrite");
+  app.expect(R"(
+patches/lead copy.dmp 6
+patches/lead.dmp 4
+active "lead copy" 6 patches/lead copy.dmp
+success: Saved patches/lead copy.dmp
+success: Saved patches/lead copy.dmp
+)");
 }
 
 TEST_CASE("a read only folder is not asked about") {
@@ -336,7 +368,7 @@ TEST_CASE("a read only folder is not asked about") {
   set_read_only(app.services.preference_manager.workspace(), app.folder);
   app.repository.refresh();
   request_new_patch(app.context, app.folder);
-  CHECK(!app.ui.new_patch_prompt_state.requested);
+  CHECK(!app.state.new_patch_prompt_state.requested);
   request_new_folder(app.context, app.folder);
   CHECK(app.question() == "");
 }
@@ -407,7 +439,7 @@ TEST_CASE("undo is withdrawn once what it would undo is written outside") {
                         fs::last_write_time(path) + std::chrono::hours(1));
   };
   const auto offered = [&app] {
-    ui::library_undo::check(app.session);
+    check_undo_offer(app.session);
     return !megatoy::status::entries().empty();
   };
 
@@ -442,14 +474,14 @@ TEST_CASE("undo is withdrawn once what it would undo is edited") {
   // The open documents are compared at most every 250 ms.
   const auto offered_later = [&app] {
     std::this_thread::sleep_for(std::chrono::milliseconds(260));
-    ui::library_undo::check(app.session);
+    check_undo_offer(app.session);
     return !megatoy::status::entries().empty();
   };
 
-  ui::library_undo::check(app.session);
+  check_undo_offer(app.session);
   app.open("patches/keys/bass.dmp");
   CHECK(offered_later());
-  patch_actions::activate_document(app.context, lead);
+  app::activate_document(app.context, lead);
   app.edit(6);
   CHECK(!offered_later());
 }

@@ -93,7 +93,7 @@ TEST_CASE("a drag of any slider or envelope handle makes one undo step") {
   DrawnApp drawn(ImVec2(1600, 1800));
   // What eases into its place is there in the next frame.
   ImGui::GetIO().DeltaTime = 1.0f;
-  drawn.app.state.ui_state().prefs.show_quick_edit = true;
+  drawn.app.state.prefs.show_quick_edit = true;
   drawn.frames(5);
 
   // How many widgets made a step of each name.

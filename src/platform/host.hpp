@@ -6,15 +6,26 @@
 #include "ym2612/patch.hpp"
 
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+class AudioTransport;
+class MidiBackend;
 
 namespace megatoy::workspace {
 class Workspace;
 }
 
 namespace platform::host {
+
+/// The device the engine plays through; none on the web, where the engine runs
+/// in an audio worklet (src/platform/web/web_audio_worklet.cpp).
+std::unique_ptr<AudioTransport> make_audio_transport();
+
+/// Where MIDI comes from; never null.
+std::unique_ptr<MidiBackend> make_midi_backend();
 
 /// Files in the workspace were written. A host whose storage is only
 /// flushed on request flushes it.

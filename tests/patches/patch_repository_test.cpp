@@ -79,7 +79,7 @@ TEST_CASE("container parse cache invalidates on change") {
   CHECK(container.children.front().metadata.has_value());
   CHECK(container.children.front().metadata->star_rating == 4);
 
-  patches::FilesystemPatchStorage storage(library.file_system, folder, "cache",
+  patches::FilesystemPatchStorage storage(folder, "cache",
                                           /*writable=*/true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
@@ -117,6 +117,23 @@ TEST_CASE("repository revision tracks refresh") {
   CHECK(repository.revision() > initial);
   const auto after_refresh = repository.revision();
   CHECK(repository.revision() == after_refresh);
+}
+
+TEST_CASE("a missing watched folder is a change once") {
+  Library library;
+  const auto builtin = library.root / "builtin";
+  patches::PatchRepository repository(library.workspace, builtin);
+  CHECK(!repository.has_directory_changed());
+
+  fs::create_directories(builtin);
+  CHECK(repository.has_directory_changed());
+  repository.refresh();
+  CHECK(!repository.has_directory_changed());
+
+  fs::remove(builtin);
+  CHECK(repository.has_directory_changed());
+  repository.refresh();
+  CHECK(!repository.has_directory_changed());
 }
 
 TEST_CASE("scan lists folders that hold nothing") {

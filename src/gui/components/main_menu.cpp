@@ -1,15 +1,22 @@
 #include "main_menu.hpp"
 
 #include "about_dialog.hpp"
+#include "app/document_actions.hpp"
+#include "app/file_prompts.hpp"
+#include "app/library_actions.hpp"
+#include "app/save_actions.hpp"
+#include "app/services.hpp"
 #include "changelog_dialog.hpp"
 #include "gui/components/folded_tab_button.hpp"
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/menu_builder.hpp"
-#include "gui/file_prompts.hpp"
+#include "gui/components/operator_commands.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
+#include "gui/gui_manager.hpp"
 #include "gui/image/picture.hpp"
 #include "gui/native_menu.hpp"
-#include "gui/save_export_actions.hpp"
+#include "gui/save_export_popups.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 #include "patches/save_controls.hpp"
@@ -24,15 +31,18 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace ui {
 
 namespace {
 
-void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
-                     const patches::SaveControls &controls) {
+void file_menu_items(MenuBuilder &menu, UiContext &ctx) {
   const ImGuiIO &io = ImGui::GetIO();
-  auto &session = context.patch_session;
+  auto &session = ctx.services.patch_session;
+  const auto controls =
+      patches::save_controls(session, session.active_document());
+  auto &save_as = ctx.state.save_as_state;
   const bool is_user_patch = controls.saves_in_place;
   const bool save_disabled = !controls.save_enabled;
   const bool mac_behavior = io.ConfigMacOSXBehaviors;
@@ -40,8 +50,8 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
   const char *new_shortcut = megatoy::platform::is_web()
                                  ? nullptr
                                  : (mac_behavior ? "Cmd+N" : "Ctrl+N");
-  if (menu.item("New Patch", new_shortcut) && context.new_patch) {
-    context.new_patch();
+  if (menu.item("New Patch", new_shortcut)) {
+    app::new_patch(ctx);
   }
   menu.separator();
 
@@ -51,26 +61,26 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
   // shortcuts offer the same two at the pointer, so neither row shows one.
   if (is_user_patch &&
       menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
-    trigger_save(session);
+    app::save_in_place(session);
   }
   if (const auto extension = download_format_menu(session)) {
-    download_current_patch(session, *extension);
+    app::download_current_patch(session, *extension);
   }
   if (menu.item("Save to Browser Storage...")) {
-    request_save_to_storage(context.save_state);
+    save_as.to_storage_requested = true;
   }
 #else
   if (menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {
     if (is_user_patch) {
-      trigger_save(session);
+      app::save_in_place(session);
     } else {
-      request_save_as(context.save_state);
+      save_as.requested = true;
     }
   }
 
   const char *save_as_shortcut = mac_behavior ? "Shift+Cmd+S" : "Shift+Ctrl+S";
   if (controls.show_save_as && menu.item("Save As...", save_as_shortcut)) {
-    request_save_as(context.save_state);
+    save_as.requested = true;
   }
 #endif
 
@@ -79,8 +89,8 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
   const char *close_shortcut = megatoy::platform::is_web()
                                    ? nullptr
                                    : (mac_behavior ? "Cmd+W" : "Ctrl+W");
-  if (menu.item("Close Patch", close_shortcut) && context.close_patch) {
-    context.close_patch();
+  if (menu.item("Close Patch", close_shortcut)) {
+    app::request_close_document(ctx, session.active_document_id());
   }
 
   {
@@ -91,24 +101,26 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
                             ? "Import Folder..."
                             : "Add Folder to Workspace...";
     if (menu.item(label)) {
-      context.open_add_folder_dialog = true;
+      ctx.state.open_add_folder_dialog = true;
     }
-    if (context.import_files && menu.item("Import Files...")) {
-      context.import_files();
+#if defined(MEGATOY_PLATFORM_WEB)
+    if (menu.item("Import Files...")) {
+      app::request_files_import(ctx);
     }
+#endif
 
-    const auto &folders = context.preferences.workspace().folders();
+    const auto &preferences = ctx.services.preference_manager;
+    const auto &folders = preferences.workspace().folders();
     const bool has_removable_folder =
         std::any_of(folders.begin(), folders.end(), [&](const auto &folder) {
-          return !context.preferences.workspace_folder_is_protected(
-              folder.path);
+          return !preferences.workspace_folder_is_protected(folder.path);
         });
     const char *remove_label =
         megatoy::platform::is_web() ? "Delete Folder" : "Remove Folder";
     if (menu.begin_menu(remove_label, has_removable_folder)) {
       std::optional<std::filesystem::path> to_remove;
       for (const auto &folder : folders) {
-        if (context.preferences.workspace_folder_is_protected(folder.path)) {
+        if (preferences.workspace_folder_is_protected(folder.path)) {
           continue;
         }
         if (menu.item(folder.path.string().c_str())) {
@@ -116,16 +128,15 @@ void file_menu_items(MenuBuilder &menu, MainMenuContext &context,
         }
       }
       menu.end_menu();
-      if (to_remove && context.remove_workspace_folder) {
-        context.remove_workspace_folder(*to_remove);
+      if (to_remove) {
+        app::request_workspace_folder_removal(ctx, *to_remove);
       }
     }
   }
 }
 
-void edit_menu_items(MenuBuilder &menu, MainMenuContext &context) {
-  auto &session = context.patch_session;
-  auto &history = context.history();
+void edit_menu_items(MenuBuilder &menu, UiContext &ctx) {
+  auto &history = ctx.services.history();
   const ImGuiIO &io = ImGui::GetIO();
   const bool mac_behavior = io.ConfigMacOSXBehaviors;
   const char *undo_shortcut = mac_behavior ? "Cmd+Z" : "Ctrl+Z";
@@ -134,39 +145,37 @@ void edit_menu_items(MenuBuilder &menu, MainMenuContext &context) {
   // Named for the change it takes back or brings back, when there is one.
   const auto history_item = [&menu](std::string label, const char *icon,
                                     std::string_view change,
-                                    const char *shortcut, bool enabled,
-                                    const std::function<void()> &act) {
+                                    const char *shortcut, bool enabled) {
     if (enabled && !change.empty()) {
       label.append(" ");
       label.append(change);
     }
-    if (menu.item(label.c_str(), shortcut, false, enabled, icon) && act) {
-      act();
-    }
+    return menu.item(label.c_str(), shortcut, false, enabled, icon);
   };
-  history_item("Undo", ICON_MEGATOY_UNDO, history.undo_label(),
-               undo_shortcut, history.can_undo(), context.undo);
-  history_item("Redo", ICON_MEGATOY_REDO, history.redo_label(),
-               redo_shortcut, history.can_redo(), context.redo);
+  if (history_item("Undo", ICON_MEGATOY_UNDO, history.undo_label(),
+                   undo_shortcut, history.can_undo())) {
+    app::undo(ctx);
+  }
+  if (history_item("Redo", ICON_MEGATOY_REDO, history.redo_label(),
+                   redo_shortcut, history.can_redo())) {
+    app::redo(ctx);
+  }
 
   menu.separator();
 
   // The items name their target the way the undo entries above do, which
   // saves the menu a section heading.
-  OperatorCommandContext operator_commands{
-      session.current_patch().instrument, context.operator_edit(),
-      context.operator_clipboard, context.begin_patch_history,
-      context.commit_patch_history};
-  operator_command_items(menu, operator_commands);
+  operator_command_items(menu, ctx,
+                         ctx.services.patch_session.active_document());
 }
 
-void view_menu_items(MenuBuilder &menu, MainMenuContext &context) {
-  auto &ui_prefs = context.ui_prefs;
+void view_menu_items(MenuBuilder &menu, UiContext &ctx) {
+  auto &ui_prefs = ctx.state.prefs;
 
-  if (context.gui.supports_fullscreen()) {
-    bool fullscreen = context.gui.is_fullscreen();
+  if (ctx.gui.supports_fullscreen()) {
+    bool fullscreen = ctx.gui.is_fullscreen();
     if (menu.item("Fullscreen", nullptr, fullscreen)) {
-      context.gui.set_fullscreen(!fullscreen);
+      ctx.gui.set_fullscreen(!fullscreen);
     }
     menu.separator();
   }
@@ -200,7 +209,7 @@ void view_menu_items(MenuBuilder &menu, MainMenuContext &context) {
     ui_prefs.show_patch_lab = defaults.show_patch_lab;
     ui_prefs.show_midi_keyboard = defaults.show_midi_keyboard;
     ui_prefs.show_waveform = defaults.show_waveform;
-    context.gui.reset_layout();
+    ctx.gui.reset_layout();
   }
 }
 
@@ -211,20 +220,16 @@ constexpr const char *kMenuIcons[] = {ICON_MEGATOY_FILE,
                                       ICON_MEGATOY_PEN_TO_SQUARE,
                                       ICON_MEGATOY_EYE};
 
-void menu_items(std::size_t menu, MenuBuilder &builder,
-                MainMenuContext &context) {
+void menu_items(std::size_t menu, MenuBuilder &builder, UiContext &ctx) {
   switch (menu) {
-  case 0: {
-    auto &session = context.patch_session;
-    file_menu_items(builder, context,
-                    patches::save_controls(session, session.active_document()));
+  case 0:
+    file_menu_items(builder, ctx);
     break;
-  }
   case 1:
-    edit_menu_items(builder, context);
+    edit_menu_items(builder, ctx);
     break;
   default:
-    view_menu_items(builder, context);
+    view_menu_items(builder, ctx);
     break;
   }
 }
@@ -242,21 +247,17 @@ NativeRequests &native_requests() {
   return requests;
 }
 
-bool uses_native_menu() {
-  return megatoy::platform::is_desktop() && native_menu::available();
-}
-
-void install_native_menu(MainMenuContext &context) {
+void install_native_menu(UiContext &ctx) {
   static bool installed = false;
-  if (installed || !uses_native_menu()) {
+  if (installed || !main_menu_is_native()) {
     return;
   }
   installed = true;
   native_menu::Hooks hooks;
   hooks.titles.assign(std::begin(kMenuTitles), std::end(kMenuTitles));
-  hooks.rows = [&context](std::size_t menu) {
+  hooks.rows = [&ctx](std::size_t menu) {
     NativeMenuBuilder builder;
-    menu_items(menu, builder, context);
+    menu_items(menu, builder, ctx);
     return builder.take();
   };
   hooks.chosen = [](std::size_t menu, const native_menu::Path &path) {
@@ -269,18 +270,18 @@ void install_native_menu(MainMenuContext &context) {
 }
 
 /// Acts on what was chosen in the system's menu bar since the last frame.
-void take_native_requests(MainMenuContext &context, bool &open_about) {
+void take_native_requests(UiContext &ctx, bool &open_about) {
   NativeRequests requests = std::exchange(native_requests(), {});
   if (requests.chosen) {
     NativeMenuBuilder builder(requests.chosen->second);
-    menu_items(requests.chosen->first, builder, context);
+    menu_items(requests.chosen->first, builder, ctx);
   }
   open_about = open_about || requests.about;
   if (requests.change_log) {
-    open_changelog_dialog();
+    ctx.state.open_change_log = true;
   }
   if (requests.settings) {
-    context.open_preferences = true;
+    ctx.state.open_preferences = true;
   }
 }
 
@@ -327,7 +328,7 @@ ImGuiID menu_popup_id() {
 
 /// The app's menus in the popup the menu button opens: the app's own, then
 /// File, Edit and View.
-void render_menu_popup(MainMenuContext &context, bool &open_about) {
+void render_menu_popup(UiContext &ctx, bool &open_about) {
   ImGuiMenuBuilder imgui;
   MenuBuilder &builder = imgui;
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ui::list_row_spacing());
@@ -336,19 +337,19 @@ void render_menu_popup(MainMenuContext &context, bool &open_about) {
       open_about = true;
     }
     if (builder.item("Change Log...")) {
-      open_changelog_dialog();
+      ctx.state.open_change_log = true;
     }
-    if (context.gui.supports_quit()) {
+    if (ctx.gui.supports_quit()) {
       builder.separator();
       if (builder.item("Quit", "Alt+F4")) {
-        context.gui.set_should_close(true);
+        ctx.state.exit_requested = true;
       }
     }
     ui::end_menu();
   }
   for (std::size_t menu = 0; menu < std::size(kMenuTitles); ++menu) {
     if (ui::begin_menu(kMenuTitles[menu], true, kMenuIcons[menu])) {
-      menu_items(menu, builder, context);
+      menu_items(menu, builder, ctx);
       ui::end_menu();
     }
   }
@@ -362,7 +363,7 @@ bool &about_from_popup() {
 }
 
 /// The popup under the button from `min` to `max`, opened by it.
-void menu_popup_below(MainMenuContext &context, ImVec2 min, ImVec2 max) {
+void menu_popup_below(UiContext &ctx, ImVec2 min, ImVec2 max) {
   if (!ImGui::IsPopupOpen(menu_popup_id(), ImGuiPopupFlags_None)) {
     return;
   }
@@ -371,14 +372,15 @@ void menu_popup_below(MainMenuContext &context, ImVec2 min, ImVec2 max) {
                           ImGuiWindowFlags_AlwaysAutoResize |
                               ImGuiWindowFlags_NoTitleBar |
                               ImGuiWindowFlags_NoSavedSettings)) {
-    render_menu_popup(context, about_from_popup());
+    render_menu_popup(ctx, about_from_popup());
     ImGui::EndPopup();
   }
 }
 
-void handle_menu_shortcuts(MainMenuContext &context) {
+void handle_menu_shortcuts(UiContext &ctx) {
   const ImGuiIO &io = ImGui::GetIO();
-  auto &session = context.patch_session;
+  auto &session = ctx.services.patch_session;
+  auto &save_as = ctx.state.save_as_state;
   const auto controls =
       patches::save_controls(session, session.active_document());
   // Not gated on supports_quit(): saving has nothing to do with whether
@@ -387,26 +389,25 @@ void handle_menu_shortcuts(MainMenuContext &context) {
     const bool primary_modifier = (io.KeyCtrl || io.KeySuper) && !io.KeyShift;
     if (primary_modifier && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
       if (controls.saves_in_place) {
-        trigger_save(session);
+        app::save_in_place(session);
       } else {
-        request_save_as(context.save_state);
+        save_as.requested = true;
       }
     }
   }
   const bool save_as_modifier = (io.KeyCtrl || io.KeySuper) && io.KeyShift;
   if (save_as_modifier && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-    request_save_as(context.save_state);
+    save_as.requested = true;
   }
 }
 
 } // namespace
 
-bool main_menu_is_native() { return uses_native_menu(); }
+bool main_menu_is_native() {
+  return megatoy::platform::is_desktop() && native_menu::available();
+}
 
-void render_main_menu_button(MainMenuContext &context, float size) {
-  if (uses_native_menu()) {
-    return;
-  }
+void render_main_menu_button(UiContext &ctx, float size) {
   const bool open = ImGui::IsPopupOpen(menu_popup_id(), ImGuiPopupFlags_None);
   if (ImGui::Selectable("##main_menu_button", open,
                         ImGuiSelectableFlags_NoAutoClosePopups,
@@ -421,14 +422,10 @@ void render_main_menu_button(MainMenuContext &context, float size) {
   if (ImGui::IsItemHovered() && !open) {
     ImGui::SetTooltip("Menu");
   }
-  menu_popup_below(context, min, max);
+  menu_popup_below(ctx, min, max);
 }
 
-void render_main_menu_tab_button(MainMenuContext &context,
-                                 ImGuiDockNode *node) {
-  if (uses_native_menu()) {
-    return;
-  }
+void render_main_menu_tab_button(UiContext &ctx, ImGuiDockNode *node) {
   static bool open_at_press = false;
   const auto button =
       tab_bar_button(node, "##main_menu_tab", "", "Menu",
@@ -439,34 +436,27 @@ void render_main_menu_tab_button(MainMenuContext &context,
   draw_menu_glyph(node->HostWindow->DrawList, button->min, button->max,
                   ImGui::GetColorU32(ImGuiCol_Text));
   open_popup_from(*button, menu_popup_id(), open_at_press);
-  menu_popup_below(context, button->min, button->max);
+  menu_popup_below(ctx, button->min, button->max);
 }
 
-void render_main_menu(MainMenuContext &context) {
-  install_native_menu(context);
+void render_main_menu(UiContext &ctx) {
+  auto &state = ctx.state;
+  install_native_menu(ctx);
   bool open_about = std::exchange(about_from_popup(), false);
-  take_native_requests(context, open_about);
-  handle_menu_shortcuts(context);
+  take_native_requests(ctx, open_about);
+  handle_menu_shortcuts(ctx);
 
   // The folder picker is modal, so it is opened after the menu closes.
-  if (context.open_add_folder_dialog) {
-    context.open_add_folder_dialog = false;
-    auto sync = context.sync_workspace;
-    request_add_workspace_folder(
-        context.preferences,
-        [sync]() {
-          if (sync) {
-            sync();
-          }
-        },
-        context.confirm_replace_folders);
+  if (state.open_add_folder_dialog) {
+    state.open_add_folder_dialog = false;
+    app::request_add_workspace_folder(ctx);
   }
 
   if (open_about) {
     open_about_dialog();
   }
-  render_about_dialog();
-  render_changelog_dialog();
+  render_about_dialog(state.open_change_log);
+  render_changelog_dialog(state.open_change_log);
 }
 
 } // namespace ui

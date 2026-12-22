@@ -1,19 +1,16 @@
 #pragma once
 
+#include "core/types.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
-#include "input_state.hpp"
-#include "preferences/preference_manager.hpp"
 #include "ym2612/note.hpp"
-#include <array>
 #include <cstdint>
-#include <functional>
-#include <imgui.h>
 #include <map>
-#include <optional>
 #include <string>
 #include <vector>
 
 namespace ui {
+
+struct UiContext;
 
 struct MidiKeyboardState {
   Scale cached_scale = Scale::CHROMATIC;
@@ -46,15 +43,6 @@ struct MidiKeyboardState {
   bool typing_range_moved = false;
 };
 
-struct MidiKeyboardContext {
-  PreferenceManager::UIPreferences &ui_prefs;
-  InputState &input_state;
-  MidiKeyboardState &state;
-  std::function<bool(ym2612::Note, uint8_t)> key_on;
-  std::function<bool(ym2612::Note)> key_off;
-  std::function<bool(const ym2612::Note &)> key_is_pressed;
-};
-
-void render_midi_keyboard(const char *title, MidiKeyboardContext &context);
+void render_midi_keyboard(const char *title, UiContext &ctx);
 
 } // namespace ui

@@ -6,7 +6,6 @@
  * names, and the pixel type the graph is drawn in.
  */
 
-#include "gui/envelope/envelope_curve.hpp"
 #include "ym2612/operator_edit.hpp"
 
 #include <ym2612_eg/handles.hpp>

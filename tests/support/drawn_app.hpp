@@ -11,6 +11,7 @@
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "support/app.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/imgui_items.hpp"
 
@@ -18,7 +19,7 @@
 #include <utility>
 
 /// The app with its frames built but not shown, and a mouse and keys to use it
-/// with. One for each process: ui::render_all keeps to the first app it draws.
+/// with. One for each process: the system's menu bar keeps to the first app.
 class DrawnApp {
 public:
   explicit DrawnApp(ImVec2 size) {
@@ -29,12 +30,12 @@ public:
     ImGui::GetCurrentContext()->TestEngineHookItems = true;
     ui::init_icon_font();
     app.services.preference_manager.set_show_builtin_presets(false);
-    app.state.ui_state().prefs =
-        app.services.preference_manager.ui_preferences();
-    app.services.gui_manager.apply_ui_scale(1.0f);
+    app.state.prefs = app.services.preference_manager.ui_preferences();
+    window.gui.apply_ui_scale(1.0f);
   }
 
   App app;
+  AppUi window{app};
   HeadlessImGui imgui;
 
   /// Docks the windows where they are at first, from the next frame.
@@ -44,9 +45,8 @@ public:
   void frame() {
     imgui_items().clear();
     ImGui::NewFrame();
-    auto &prefs = app.state.ui_state().prefs;
     ui::layouts::fit_footer_to_width();
-    ui::layouts::fit_footer_to_waveform(prefs.show_waveform);
+    ui::layouts::fit_footer_to_waveform(app.state.prefs.show_waveform);
     ui::layouts::fit_sidebar_to_width();
     ui::areas::close_empty_main_group();
     ui::window_chrome::begin_frame();
@@ -68,9 +68,8 @@ public:
     }
     ui::areas::refuse_outer_docking(viewport->ID);
 
-    ui::handle_history_shortcuts(app.context);
-    ui::render_all(app.context);
-    app.services.preference_manager.set_ui_preferences(prefs);
+    ui::handle_history_shortcuts(window.context);
+    ui::render_all(window.context);
     if (lay_out) {
       ImGui::SetWindowFocus(
           ui::panel_window_id(ui::PATCH_EDITOR_TITLE).c_str());

@@ -2,8 +2,8 @@
 // keeps its height through it.
 
 #include "gui/components/confirmation_dialog.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
-#include "support/test.hpp"
 
 #include <filesystem>
 #include <imgui_internal.h>
@@ -12,19 +12,16 @@
 namespace {
 
 struct Dialogs {
-  UIState::ConfirmationState confirmation;
-  UIState::DangerConfirmationState danger;
-  UIState::TextPromptState text_prompt;
-  UIState::NewPatchPromptState new_patch;
-  ui::ConfirmationDialogContext context{confirmation, danger, text_prompt,
-                                        new_patch,    {},     {},
-                                        {},           {},     {}};
+  App app;
+  AppUi window{app};
+  AppState::TextPromptState &text_prompt = app.state.text_prompt_state;
+  AppState::NewPatchPromptState &new_patch = app.state.new_patch_prompt_state;
 
   /// The open dialog's height, once it has settled.
   float height() {
     for (int frame = 0; frame < 4; ++frame) {
       ImGui::NewFrame();
-      ui::render_confirmation_dialog(context);
+      ui::render_confirmation_dialog(window.context);
       ImGui::EndFrame();
     }
     CHECK(!GImGui->OpenPopupStack.empty());

@@ -3,7 +3,6 @@
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/temp_dir.hpp"
@@ -104,8 +103,7 @@ TEST_CASE("warm then scan is parse free") {
   scan::scan_and_warm(library.folder, label, &cache, progress);
   CHECK(progress.containers_parsed.load() == 1);
 
-  platform::StdFileSystem file_system;
-  patches::FilesystemPatchStorage storage(file_system, library.folder, label,
+  patches::FilesystemPatchStorage storage(library.folder, label,
                                           /*writable=*/true, &cache);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);

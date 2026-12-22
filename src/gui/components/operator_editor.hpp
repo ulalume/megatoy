@@ -1,11 +1,7 @@
 #pragma once
 
-#include "app_state.hpp"
 #include "gui/components/envelope_image.hpp"
 #include "gui/ui_scale.hpp"
-#include "ym2612/patch.hpp"
-#include "ym2612/types.hpp"
-#include <cmath>
 #include <imgui.h>
 
 namespace ui {
@@ -31,23 +27,15 @@ inline ImVec2 vslider_size() {
 /// Six vertical sliders and the gaps between them.
 inline float hslider_width() { return vslider_width() * 6 + vslider_gap() * 5; }
 
-struct PatchEditorContext;
+struct DrawnDocument;
 
-/**
- * Draw one operator, addressed by display slot: 0..3 is OP1..OP4 as the user
- * reads them, not the order the chip stores them in.
- *
- * The operator draws itself inside a border that doubles as its selection
- * state, and every widget in it feeds the selection: see
- * note_operator_edit() for what an edit does to the group. `stacked` is
- * the one-column layout, where an operator outside the selection shows only
- * its graph, and a tap on it selects it.
- */
-void render_operator_editor(PatchEditorContext &context, ym2612::Patch &patch,
-                            int slot, UIState::EnvelopeState &envelope_state,
+/// Draw one operator by its display slot: 0..3 is OP1..OP4, not the chip's
+/// order. `stacked` is the one-column layout, where an operator outside the
+/// selection shows only its graph.
+void render_operator_editor(const DrawnDocument &drawn, int slot,
                             const EnvelopeVoices &voices, bool stacked);
 
 /// Give each selected operator what the others in the selection light, as
-/// UIState::EnvelopeState::echoed. Called before the operators are drawn.
-void echo_selection_highlights(PatchEditorContext &context);
+/// EnvelopeState::echoed. Called before the operators are drawn.
+void echo_selection_highlights(const DrawnDocument &drawn);
 } // namespace ui

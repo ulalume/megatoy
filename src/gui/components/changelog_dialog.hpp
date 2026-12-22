@@ -2,14 +2,8 @@
 
 namespace ui {
 
-/**
- * Ask for the change log to be shown. Deferred because the callers are not in
- * one ImGui id stack: the update toast has its own window, and a popup opened
- * from there would belong to it.
- */
-void open_changelog_dialog();
-
-/// Call once per frame, from the same scope every time.
-void render_changelog_dialog();
+/// Shows the change log once asked for. Called once per frame, from the same
+/// scope every time, as a popup belongs to the window it was opened in.
+void render_changelog_dialog(bool &open_requested);
 
 } // namespace ui

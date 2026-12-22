@@ -1,7 +1,9 @@
 #include "platform/host.hpp"
 
+#include "audio/audio_transport.hpp"
 #include "platform/web/local_storage.hpp"
 #include "platform/web/web_keyboard_layout.hpp"
+#include "platform/web/web_midi_backend.hpp"
 #include "platform/web/web_patch_url.hpp"
 #include "platform/web/web_storage_bootstrap.hpp"
 #include "platform/web/web_storage_persistence.hpp"
@@ -11,6 +13,12 @@ namespace platform::host {
 
 namespace {
 constexpr const char *kSettingsKey = "megatoy_preferences";
+}
+
+std::unique_ptr<AudioTransport> make_audio_transport() { return nullptr; }
+
+std::unique_ptr<MidiBackend> make_midi_backend() {
+  return std::make_unique<web::WebMidiBackend>();
 }
 
 void files_written() { web::request_storage_persist(); }

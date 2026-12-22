@@ -1,89 +1,33 @@
 #pragma once
 
-#include "app_state.hpp"
-#include "gui/save_export_state.hpp"
-#include "history/history_manager.hpp"
-#include "patches/patch_session.hpp"
-#include <functional>
-#include <imgui.h>
-#include <optional>
+#include "app/operator_selection.hpp"
+#include "gui/ui_context.hpp"
+#include "patches/patch_document.hpp"
 #include <string>
 
 namespace ui {
 
-using PatchEditorState = SaveExportState;
-
-struct PatchEditorContext {
-  patches::PatchSession &session;
-  AudioManager &audio;
-  PreferenceManager::UIPreferences &prefs;
-  /// One document's editor state.
-  std::function<UIState::DocumentUi &(patches::DocumentId)> document_ui;
-  ym2612::OperatorClipboard &operator_clipboard;
-  /// Opens an undo step on the document being drawn, making it the active
-  /// one first.
-  std::function<void(const std::string &label, const std::string &merge_key)>
-      begin_history;
-  std::function<void()> commit_history;
-  /// Make a document the active one.
-  std::function<void(patches::DocumentId)> activate;
-  /// Close a document, asking first when it has unsaved changes.
-  std::function<void(patches::DocumentId)> request_close;
-  std::optional<patches::DocumentId> &reveal_document;
-  unsigned int &editor_dock_id;
-  /// The document whose window is being drawn.
-  patches::DocumentId document = 0;
-  /// Show a document's file's new contents, as one undo step.
-  std::function<void(patches::DocumentId, const ym2612::Patch &)>
-      reload_from_disk;
-  /// As the File menu's New Patch.
-  std::function<void()> new_patch;
-  /// A document's undo history, and its Undo and Redo, which make the
-  /// document the active one first.
-  std::function<history::HistoryManager &(patches::DocumentId)> history;
-  std::function<void(patches::DocumentId)> undo;
-  std::function<void(patches::DocumentId)> redo;
-
-  OperatorEditState &operator_edit() const {
-    return document_ui(document).operator_edit;
-  }
-  UIState::EnvelopeState &envelope_state(int slot) const {
-    return document_ui(document).envelope_states[slot];
-  }
+/// The document whose window is being drawn, which need not be the active
+/// one. A change begun on it makes it the active one.
+struct DrawnDocument {
+  UiContext &ctx;
+  patches::PatchDocument &document;
+  DocumentUi &ui;
+  app::OperatorEdit &operators;
 };
 
-void track_patch_history(PatchEditorContext &context, const std::string &label,
-                         const std::string &merge_key = {});
-inline void track_patch_history(PatchEditorContext &context, const char *label,
-                                const char *merge_key = nullptr) {
-  track_patch_history(context, std::string(label),
-                      (merge_key && merge_key[0]) ? std::string(merge_key)
-                                                  : std::string(label));
-}
-
-/**
- * Record one undo step around a change that begins and ends in the same
- * frame, taking the two snapshots either side of the write.
- *
- * track_patch_history() opens on activation and closes on deactivation,
- * which fits a drag but not a checkbox: that writes on the frame it is
- * released, so the closing snapshot would come before the write. No merge
- * key here, so two toggles are two steps.
- */
-template <typename Apply>
-void track_instant_patch_history(PatchEditorContext &context,
-                                 const std::string &label, Apply &&apply) {
-  context.begin_history(label, {});
-  apply();
-  context.commit_history();
-}
+/// Records a drag on the last item as one undo step, opened as the item is
+/// activated and closed as it is let go. Steps in a row with the same
+/// `merge_key` are one.
+void track_patch_history(const DrawnDocument &drawn, const std::string &label,
+                         const std::string &merge_key);
 
 /// One editor window per open document, docked together as tabs.
-void render_patch_editors(PatchEditorContext &context, PatchEditorState &state);
+void render_patch_editors(UiContext &ctx);
 
 /// The buttons among the editors' tabs: the open patches at their left, a
 /// new one at their right. After the views folded there, which go first.
-void render_patch_editor_tab_buttons(PatchEditorContext &context);
+void render_patch_editor_tab_buttons(UiContext &ctx);
 
 /// True while one of the editor windows has the keyboard.
 bool patch_editor_has_focus();

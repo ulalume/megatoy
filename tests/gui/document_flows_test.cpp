@@ -1,8 +1,10 @@
-#include "gui/save_export_actions.hpp"
-#include "gui/ui_document_flows.hpp"
-#include "gui/ui_file_requests.hpp"
-#include "gui/ui_frame_contexts.hpp"
+#include "app/drop_actions.hpp"
+#include "app/library_actions.hpp"
+#include "gui/components/confirmation_dialog.hpp"
+#include "gui/input/document_shortcuts.hpp"
+#include "gui/save_export_popups.hpp"
 #include "gui/window_title.hpp"
+#include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
@@ -11,29 +13,26 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace ui::renderer_detail;
-using Answers = ui::ConfirmationDialogContext;
+using namespace app;
 
 /// Presses one of the buttons of the dialog about unsaved changes.
-void reply(LibraryApp &app,
-           std::function<void(patches::DocumentId)> Answers::*button) {
-  const auto document = app.ui.confirmation_state.pending_document;
-  app.ui.confirmation_state = {};
-  FrameContexts frame(app.context);
-  (frame.confirmation.*button)(document);
+void reply(LibraryApp &app, const char *button) {
+  AppUi window(app);
+  press_in_dialog(button,
+                  [&] { ui::render_confirmation_dialog(window.context); });
 }
 
 /// Runs the Save As that was asked for, as drawing the editor does.
 void draw_save_as(LibraryApp &app) {
   const HeadlessImGui gui;
   ImGui::NewFrame();
-  ui::render_save_export_popups(app.session, app.ui.save_export_state);
+  ui::SaveAsMenuPlace menu;
+  ui::render_save_export_popups(app.session, app.state.save_as_state, menu);
   ImGui::EndFrame();
 }
 
 patches::DocumentId drop(LibraryApp &app, const fs::path &file) {
-  auto environment = make_drop_environment(app.context);
-  drop_actions::handle_drop(environment, file);
+  handle_drop(app.context, file);
   return app.session.active_document_id();
 }
 
@@ -51,9 +50,9 @@ TEST_CASE("closing asks where there are unsaved changes") {
   CHECK(app.question() == "");
   request_close_document(app.context, b);
   CHECK(app.question() == "Save changes to \"b\" before closing?\n[Save]");
-  app.ui.reveal_document.reset();
-  reply(app, &Answers::keep_open);
-  CHECK(app.ui.reveal_document == b);
+  app.state.reveal_document.reset();
+  reply(app, "Cancel");
+  CHECK(app.state.reveal_document == b);
   app.expect(R"(
 patches/a.dmp 1
 patches/b.dmp 2
@@ -63,8 +62,8 @@ active "b" 5 modified patches/b.dmp
 )");
 
   request_close_document(app.context, b);
-  reply(app, &Answers::discard_and_close);
-  CHECK(app.ui.reveal_document == c);
+  reply(app, "Discard Changes");
+  CHECK(app.state.reveal_document == c);
   request_close_document(app.context, c);
   request_close_document(app.context, app.session.active_document_id());
   CHECK(app.question() == "");
@@ -89,14 +88,14 @@ TEST_CASE("saving before a close keeps open what was not saved") {
   app.edit(7);
 
   request_close_document(app.context, a);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   fs::remove_all(app.root / "disk");
   request_close_document(app.context, out);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   CHECK(app.session.active_document_id() == out);
   // An instrument of a bank is saved as a file of its own.
   request_close_document(app.context, instrument);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   draw_save_as(app);
   CHECK(fake_desktop.offered == app.folder / "v2.dmp");
   app.expect(R"(
@@ -111,7 +110,7 @@ error: Failed to write disk/out.dmp
   megatoy::status::clear();
   fake_desktop.choose(app.folder / "solo.dmp");
   request_close_document(app.context, instrument);
-  reply(app, &Answers::save_and_close);
+  reply(app, "Save");
   draw_save_as(app);
   app.expect(R"(
 patches/a.dmp 5
@@ -144,14 +143,13 @@ success: Saved other/a.dmp
 
 /// The question an exit asks; none when the app may close.
 std::string ask_to_exit(LibraryApp &app) {
-  app.services.gui_manager.set_should_close(false);
-  app.ui.confirmation_state = patches::exit_confirmation(app.session);
+  app.state.exit_requested = false;
+  app.state.confirmation_state = patches::exit_confirmation(app.session);
   return app.question();
 }
 
 TEST_CASE("the app closes only once everything is saved") {
   LibraryApp app;
-  const auto &gui = app.services.gui_manager;
   app.add("patches/a.dmp", 1);
   add_patch(app.root / "disk/out.dmp", 1);
   const auto a = app.open("patches/a.dmp");
@@ -162,12 +160,12 @@ TEST_CASE("the app closes only once everything is saved") {
   CHECK(ask_to_exit(app) == "2 patches have unsaved changes. Do you want to "
                             "discard them and exit?");
   save_and_exit(app.context, a);
-  CHECK(!gui.get_should_close());
+  CHECK(!app.state.exit_requested);
 
   fs::remove_all(app.root / "disk");
   CHECK(ask_to_exit(app) == "Save changes to \"out\" before exiting?\n[Save]");
-  reply(app, &Answers::save_and_exit);
-  CHECK(!gui.get_should_close());
+  reply(app, "Save");
+  CHECK(!app.state.exit_requested);
   app.expect(R"(
 patches/a.dmp 5
 open "a" 5 patches/a.dmp
@@ -178,30 +176,29 @@ error: Failed to write disk/out.dmp
 
   fs::create_directories(app.root / "disk");
   ask_to_exit(app);
-  reply(app, &Answers::save_and_exit);
-  CHECK(gui.get_should_close());
+  reply(app, "Save");
+  CHECK(app.state.exit_requested);
   CHECK(app.session.modified_document_count() == 0);
 }
 
 TEST_CASE("the app stays open while an untitled patch has no file") {
   LibraryApp app;
-  const auto &gui = app.services.gui_manager;
   app.edit(5);
   const auto untitled = app.session.active_document_id();
   CHECK(ask_to_exit(app) ==
         "You have unsaved changes. Do you want to discard them and exit?");
   save_and_exit(app.context, untitled);
-  CHECK(!gui.get_should_close());
+  CHECK(!app.state.exit_requested);
   app.expect("\npatches/\nactive \"Untitled\" 5 modified\n");
 
   fake_desktop.choose(app.folder / "new.dmp");
   save_and_exit(app.context, untitled);
-  CHECK(gui.get_should_close());
+  CHECK(app.state.exit_requested);
 
   app.edit(6);
   ask_to_exit(app);
-  FrameContexts(app.context).confirmation.confirm_exit();
-  CHECK(gui.get_should_close());
+  reply(app, "Discard Changes");
+  CHECK(app.state.exit_requested);
   app.expect(R"(
 patches/new.dmp 5
 active "new" 6 patches/new.dmp
@@ -223,12 +220,12 @@ TEST_CASE("shortcuts close what has the keyboard and open a patch") {
       ImGui::SetNextWindowFocus();
       ImGui::Begin(window.c_str());
       ImGui::End();
-      handle_close_shortcut(app.context);
-      handle_new_shortcut(app.context);
+      ui::handle_close_shortcut(app.context);
+      ui::handle_new_shortcut(app.context);
       ImGui::EndFrame();
     }
   };
-  auto &prefs = app.ui.prefs;
+  auto &prefs = app.state.prefs;
   prefs.show_patch_lab = prefs.show_midi_keyboard = prefs.show_waveform = true;
   press(ImGuiKey_W, ui::panel_window_id(ui::PATCH_LAB_TITLE));
   CHECK(!prefs.show_patch_lab);
@@ -276,10 +273,12 @@ TEST_CASE("open documents follow what changes outside") {
   app.add("patches/new.dmp", 0);
   fs::last_write_time(app.folder, later);
   follow_outside_changes(app.context, /*check_outside_files=*/false);
-  const auto &on_disk = app.ui.document_ui(b).disk_version;
-  CHECK(on_disk.has_value());
-  CHECK(on_disk->instrument.algorithm == 7);
-  CHECK(!app.ui.document_ui(a).disk_version.has_value());
+  const auto on_disk = [&](patches::DocumentId id) {
+    const auto &version = app.session.find_document(id)->disk_version();
+    return version ? version->instrument.algorithm : -1;
+  };
+  CHECK(on_disk(b) == 7);
+  CHECK(on_disk(a) == -1);
   app.expect(R"(
 disk/out.dmp 4
 patches/a.dmp 6
@@ -289,9 +288,65 @@ open "out" 4 /disk/out.dmp
 open "a" 6 patches/a.dmp
 active "b" 5 modified patches/b.dmp
 )");
-  patch_actions::activate_document(app.context, a);
-  app.services.history().undo(app.context);
+  app::activate_document(app.context, a);
+  app::undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
+
+  // The choice lasts until the edit is undone, or saved over the file.
+  const auto write_again = [&](int algorithm) {
+    later += std::chrono::hours(1);
+    write("patches/b.dmp", algorithm);
+    fs::last_write_time(app.folder, later);
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+  };
+  app::activate_document(app.context, b);
+  app::undo(app.context);
+  CHECK(on_disk(b) == 7);
+  write_again(6);
+  CHECK(app.session.current_patch().instrument.algorithm == 6);
+  CHECK(on_disk(b) == -1);
+  app.edit(5);
+  write_again(3);
+  CHECK(on_disk(b) == 3);
+  CHECK(app.session.save_current_patch().is_success());
+  CHECK(on_disk(b) == -1);
+  app.edit(4);
+  write_again(3);
+  CHECK(on_disk(b) == 3);
+  write_again(5);
+  CHECK(on_disk(b) == -1);
+}
+
+TEST_CASE("a duplicate written over an open patch shows in its editor") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  app.add("patches/bass.dmp", 1);
+  app.open("patches/bass.dmp");
+  const auto duplicate_over_bass = [&app] {
+    // Apart from the time the editor read the file at.
+    fs::last_write_time(app.folder / "bass.dmp",
+                        fs::file_time_type::clock::now() -
+                            std::chrono::hours(1));
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+    fake_desktop.choose(app.folder / "bass.dmp");
+    request_patch_duplicate(app.context, app.entry("patches/lead.dmp"));
+    follow_outside_changes(app.context, /*check_outside_files=*/false);
+  };
+
+  duplicate_over_bass();
+  app.expect(R"(
+patches/bass.dmp 4
+patches/lead.dmp 4
+active "bass" 4 patches/bass.dmp
+success: Saved patches/bass.dmp
+)");
+
+  app.edit(5);
+  app.add("patches/lead.dmp", 6);
+  duplicate_over_bass();
+  const auto &document = app.session.active_document();
+  CHECK(document.is_modified());
+  CHECK(document.disk_version()->instrument.algorithm == 6);
 }
 
 TEST_CASE("undoing an edit leaves the patch the file it has now") {
@@ -308,22 +363,21 @@ patches/solo.dmp 5
 active "solo" 5 patches/solo.dmp
 )";
   app.expect(saved);
-  auto &history = app.services.history();
-  history.undo(app.context);
+  app::undo(app.context);
   app.expect(R"(
 patches/solo.dmp 5
 active "solo" 4 modified patches/solo.dmp
 )");
-  history.redo(app.context);
+  app::redo(app.context);
   app.expect(saved);
 
   // A step that parted the two brings them together again.
-  patch_actions::begin_change(app.context, "Random", {});
+  app::begin_change(app.context, "Random", {});
   app.session.current_patch().name.clear();
   app.session.set_current_patch_path({});
-  patch_actions::commit_change(app.context);
+  app::commit_change(app.context);
   app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
-  history.undo(app.context);
+  app::undo(app.context);
   app.expect(saved);
 }
 
@@ -358,10 +412,10 @@ active "b" 2 modified patches/b.dmp
 )");
   CHECK(ask_to_exit(app) == "3 patches have unsaved changes. Do you want to "
                             "discard them and exit?");
-  app.ui.confirmation_state = {};
+  app.state.confirmation_state = {};
   request_close_document(app.context, a);
   CHECK(app.question() == "Save changes to \"a\" before closing?\n[Save]");
-  app.ui.confirmation_state = {};
+  app.state.confirmation_state = {};
 
   // Back as it was, written again by a save, and back with other contents.
   fs::rename(app.root / "a.dmp", app.folder / "a.dmp");

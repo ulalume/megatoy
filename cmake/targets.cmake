@@ -56,7 +56,17 @@ target_include_directories(nuked_opn2_core PUBLIC ${nuked_opn2_SOURCE_DIR})
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
 
 set(MEGATOY_LOGIC_SOURCES
-  src/changelog_gate.cpp
+  src/app/document_actions.cpp
+  src/app/drop_actions.cpp
+  src/app/file_prompts.cpp
+  src/app/frame.cpp
+  src/app/history.cpp
+  src/app/library_actions.cpp
+  src/app/library_undo.cpp
+  src/app/operator_commands.cpp
+  src/app/operator_selection.cpp
+  src/app/save_actions.cpp
+  src/app/services.cpp
   src/audio/channel_allocator.cpp
   src/audio/audio_engine.cpp
   src/audio/scope_buffer.cpp
@@ -71,9 +81,8 @@ set(MEGATOY_LOGIC_SOURCES
   src/formats/patch_loader.cpp
   src/formats/ym2612_format_adapter.cpp
   src/formats/patch_registry.cpp
-  src/history/history_manager.cpp
-  src/midi/midi_input_manager.cpp
   src/patches/document_confirmation.cpp
+  src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/patches/patch_entry_actions.cpp
   src/patches/patch_lab_sources.cpp
@@ -99,20 +108,22 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/patch_write.cpp
   src/patches/filesystem_patch_storage.cpp
   src/patches/patch_metadata.cpp
+  src/platform/clipboard.cpp
   src/platform/file_dialog.cpp
   src/preferences/preference_manager.cpp
   src/preferences/preference_storage_json.cpp
   src/preferences/theme.cpp
-  src/platform/std_file_system.cpp
+  src/platform/file_system.cpp
   src/platform/import_pipeline.cpp
   src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp
-  src/update/update_checker.cpp
-  src/update/release_provider.cpp
+  src/update/changelog.cpp
+  src/update/changelog_gate.cpp
   src/update/version.cpp
   src/ym2612/channel.cpp
   src/ym2612/device.cpp
+  src/ym2612/envelope_curve.cpp
   src/ym2612/operator.cpp
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
@@ -122,15 +133,12 @@ set(MEGATOY_LOGIC_SOURCES
 )
 
 set(MEGATOY_CORE_SOURCES
-  src/app_services.cpp
-  src/app_state.cpp
-  src/changelog.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
   src/gui/components/envelope_image.cpp
   src/gui/components/footer_bar.cpp
-  src/gui/envelope/envelope_curve.cpp
+  src/gui/input/document_shortcuts.cpp
   src/gui/input/history_shortcuts.cpp
   src/gui/input/keyboard_typing.cpp
   src/gui/input/touch.cpp
@@ -139,7 +147,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/midi_keyboard.cpp
   src/gui/components/operator_commands.cpp
   src/gui/components/operator_editor.cpp
-  src/gui/components/operator_selection.cpp
   src/gui/components/patch_drop.cpp
   src/gui/components/patch_editor.cpp
   src/gui/components/patch_editor_tools.cpp
@@ -152,10 +159,8 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/star_rating.cpp
   src/gui/components/view_patch_drop.cpp
   src/gui/areas.cpp
-  src/gui/file_prompts.cpp
   src/gui/patch_save_dialog.cpp
-  src/gui/save_as_dialog.cpp
-  src/gui/save_export_actions.cpp
+  src/gui/save_export_popups.cpp
   src/gui/components/status_toasts.cpp
   src/gui/components/preview/algorithm_preview.cpp
   src/gui/components/preview/ssg_preview.cpp
@@ -166,24 +171,17 @@ set(MEGATOY_CORE_SOURCES
   src/gui/tab_bar_lines.cpp
   src/gui/ui_scale.cpp
   src/gui/ui_renderer.cpp
-  src/gui/ui_document_flows.cpp
-  src/gui/ui_file_requests.cpp
-  src/gui/library_undo.cpp
   src/gui/os_file_drop.cpp
-  src/gui/ui_frame_contexts.cpp
   src/gui/image/picture.cpp
   src/gui/image/texture_utils.cpp
   src/gui/imgui_ini_bridge.cpp
-  src/gui/clipboard.cpp
   src/gui/styles/megatoy_style.cpp
   src/gui/styles/theme.cpp
-  src/drop_actions.cpp
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   list(APPEND MEGATOY_LOGIC_SOURCES
     src/platform/web/web_audio_worklet.cpp
-    src/platform/web/web_platform_services.cpp
     src/platform/web/host.cpp
     src/platform/web/web_download.cpp
     src/platform/web/web_keyboard_layout.cpp
@@ -209,13 +207,12 @@ else()
     src/gui/components/folder_scan_dialog.cpp
   )
   list(APPEND MEGATOY_LOGIC_SOURCES
-    src/audio/native_audio_transport.cpp
     src/audio/sdl_audio_transport.cpp
     src/midi/rtmidi_backend.cpp
     src/patches/background_folder_scan.cpp
     src/patches/chosen_workspace_folder.cpp
-    src/platform/native/desktop_platform_services.cpp
     src/platform/native/host.cpp
+    src/update/update_checker.cpp
   )
 endif()
 # Add platform-specific source files

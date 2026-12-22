@@ -1,12 +1,11 @@
 #include "envelope_image.hpp"
 
-#include "app_state.hpp"
 #include "common.hpp"
-#include "gui/envelope/envelope_curve.hpp"
 #include "gui/envelope/envelope_handles.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 
 #include <array>
@@ -22,28 +21,21 @@
 #include <unordered_map>
 #include <vector>
 
-/**
- * The envelope graph: the held envelope (attack, decay, sustain, key never
- * released) as a line, the release from full volume at x = 0 as a translucent
- * filled area, and each sounding voice as a faint curve plus a thin vertical
- * cursor at where it has got to. The shapes, the milliseconds across and the
- * attenuation down all come from ym2612_eg by way of gui/envelope; this file
- * only turns them into pixels. Where the drag handles go is decided there
- * too: all that happens here is that they are drawn.
- */
+/// The envelope graph: the held envelope as a line, the release from full
+/// volume at x = 0 as a filled area, and each sounding voice as a faint curve
+/// with a cursor. Shapes and handle positions are ym2612_eg's.
 
 namespace ui {
 namespace {
 
-using ui::envelope::EnvelopeCurve;
-using ui::envelope::EnvelopeCurveCache;
 using ui::envelope::kFullScale;
 using ui::envelope::PlotArea;
 using ui::envelope::to_imvec;
 using ui::envelope::to_point;
-using ui::envelope::TraceVertex;
-using ui::envelope::VoiceCurveCache;
-
+using ym2612::EnvelopeCurve;
+using ym2612::EnvelopeCurveCache;
+using ym2612::VoiceCurveCache;
+using ym2612_eg::graph::TraceVertex;
 
 /// How a sounding voice is drawn: the ghost curve well below the reference
 /// curve's weight, the cursor well above it, each older voice in a chord
@@ -72,20 +64,9 @@ int &voice_build_budget() {
   return budget;
 }
 
-/**
- * The audio clock as the voices are drawn against it, in samples.
- *
- * The audio clock only moves when a whole buffer has been rendered, and the
- * buffers do not land in step with the frames: from one frame to the next it
- * advances by none, one or several buffers. Read directly, a cursor moving at
- * a steady pace would lurch. This one runs on the frame's own time instead and
- * leans a tenth of the way toward the audio clock every frame, so it keeps
- * the audio clock's pace without its steps. Never backwards, and a gap of
- * more than a tenth of a second -- a restart, or frames that were not drawn --
- * is jumped rather than eased over.
- *
- * Advanced once per ImGui frame however many editors ask.
- */
+/// The audio clock in samples, which moves a buffer at a time, smoothed: it
+/// runs on the frame's time and leans a tenth of the way toward the clock each
+/// frame. Never backwards; a gap over a tenth of a second is jumped.
 double display_clock(uint64_t audio_samples, double rate) {
   using Clock = std::chrono::steady_clock;
   static int frame = -1;
@@ -120,9 +101,7 @@ ImU32 phase_color(const PhaseColors &colors, ym2612_eg::EgPhase phase) {
 /// Time constant, in seconds, of the axis' exponential approach to a new width.
 constexpr float kAxisTimeConstantSec = 0.12f;
 
-/// Everything one operator's graph remembers between frames: the curve, and
-/// the width the axis was last drawn at. operator_editor pushes the slot onto
-/// the ID stack, so the map never holds more than four entries.
+/// What one operator's graph in one document remembers between frames.
 struct EnvelopeSlot {
   EnvelopeCurveCache curve;
   /// The curves of whatever is sounding, keyed on key-scale value rather than
@@ -153,8 +132,8 @@ void remember_finished(EnvelopeSlot &slot, uint64_t sequence) {
 }
 
 /// True while one of this operator's envelope sliders is being dragged.
-bool envelope_slider_active(const UIState::EnvelopeState &state) {
-  using Slider = UIState::EnvelopeState::SliderState;
+bool envelope_slider_active(const EnvelopeState &state) {
+  using Slider = EnvelopeState::SliderState;
   return state.total_level == Slider::Active ||
          state.attack_rate == Slider::Active ||
          state.decay_rate == Slider::Active ||
@@ -186,9 +165,8 @@ double approach_span(double current_ms, double target_ms, float dt_sec,
 }
 
 /// Hovering a slider and dragging it light the same stretch the same way.
-ImU32 color_from_slider_state(
-    const UIState::EnvelopeState::SliderState &state) {
-  return state == UIState::EnvelopeState::SliderState::None
+ImU32 color_from_slider_state(const EnvelopeState::SliderState &state) {
+  return state == EnvelopeState::SliderState::None
              ? styles::color_u32(styles::MegatoyCol::EnvelopeCurve)
              : styles::color_u32(styles::MegatoyCol::EnvelopeCurveActive);
 }
@@ -207,12 +185,9 @@ ImU32 axis_label_color() {
   return styles::color_u32(styles::MegatoyCol::EnvelopeLabel);
 }
 
-/**
- * The time grid, labelled every nth line -- n being however many it takes for
- * the widest label to fit between two of them, so the labels stay evenly
- * spaced. Every line is drawn. `label_limit_x` is where the text has to stop:
- * the right edge of the plot, less whatever the note label there has claimed.
- */
+/// The time grid, labelled every nth line so that the widest label fits
+/// between two of them. Labels stop at `label_limit_x`, short of the note's
+/// own.
 void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
                     float label_baseline, float label_limit_x) {
   const ImU32 grid_color = styles::color_u32(styles::MegatoyCol::EnvelopeGrid);
@@ -220,7 +195,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
   // The width being drawn, not the one being animated towards: the lines have
   // to cover what is actually on screen.
   const double drawn_ms = std::max(plot.span_ms, 1.0);
-  const double step = ui::envelope::grid_step_ms(drawn_ms);
+  const double step = ym2612_eg::graph::grid_step_ms(drawn_ms);
   const int lines = static_cast<int>(drawn_ms / step + 1e-6);
 
   char widest[16];
@@ -287,13 +262,9 @@ void stroke_path(ImDrawList *draw_list, TracePath &path, const PlotArea &plot,
                          ImDrawFlags_None, ui::scale::px(1.0f));
 }
 
-/**
- * The release: a translucent area from x = 0 down to the floor, since what it
- * answers is a property of RR and the SSG-EG key-off rules alone. The fill is
- * one quad per polyline edge rather than a polygon, because an SSG-EG release
- * is not convex and AddConvexPolyFilled would fold it inside out;
- * anti-aliased fill is off for the run so the quads meet without seams.
- */
+/// The release, a translucent area down to the floor. An SSG-EG release is not
+/// convex, so it is filled a quad per edge, without anti-aliasing for the
+/// quads to meet without seams.
 void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
                        const PlotArea &plot, ImU32 fill) {
   const auto &points = curve.release.points;
@@ -301,8 +272,8 @@ void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.release,
-                                 curve.release_tail_slope, plot.span_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
+                                     curve.release_tail_slope, plot.span_ms);
   to_pixels(path, plot);
   const ImDrawListFlags saved_flags = draw_list->Flags;
   draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
@@ -328,16 +299,16 @@ void draw_held_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.held,
-                                 curve.held_tail_slope, plot.span_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
+                                     curve.held_tail_slope, plot.span_ms);
   to_pixels(path, plot);
   const float thickness = ui::scale::px(1.0f);
   // One polyline per stretch of one colour, three at most however many
   // thousand vertices an SSG trace carries.
-  const ui::envelope::PhaseRuns runs =
-      ui::envelope::held_phase_runs(curve, path.vertices);
+  const ym2612_eg::graph::PhaseRuns runs =
+      ym2612_eg::graph::held_phase_runs(curve, path.vertices);
   for (int i = 0; i < runs.count; ++i) {
-    const ui::envelope::PhaseRun &run = runs.items[static_cast<size_t>(i)];
+    const ym2612_eg::graph::PhaseRun &run = runs.items[static_cast<size_t>(i)];
     draw_list->AddPolyline(&path.pixels[run.first],
                            static_cast<int>(run.count),
                            phase_color(colors, run.phase), ImDrawFlags_None,
@@ -348,13 +319,12 @@ void draw_held_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
 /// TL and SL have no segment of their own: they are levels, so they light up
 /// as a dashed rule across the graph at the level they set.
 void draw_level_markers(ImDrawList *draw_list, const EnvelopeCurve &curve,
-                        const UIState::EnvelopeState &state,
-                        const PlotArea &plot) {
-  if (state.total_level != UIState::EnvelopeState::SliderState::None) {
+                        const EnvelopeState &state, const PlotArea &plot) {
+  if (state.total_level != EnvelopeState::SliderState::None) {
     draw_level_rule(draw_list, plot.y_of(curve.peak_out), plot.min.x,
                     plot.max.x);
   }
-  if (state.sustain_level != UIState::EnvelopeState::SliderState::None) {
+  if (state.sustain_level != EnvelopeState::SliderState::None) {
     draw_level_rule(draw_list, plot.y_of(curve.sustain_out), plot.min.x,
                     plot.max.x);
   }
@@ -378,9 +348,9 @@ void draw_voice_curve(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ui::envelope::build_trace_path(path.vertices, curve.held,
-                                 curve.held_tail_slope, plot.span_ms, 0.0,
-                                 to_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
+                                     curve.held_tail_slope, plot.span_ms, 0.0,
+                                     to_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -395,9 +365,9 @@ void draw_voice_release_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
   }
   TracePath &path = trace_scratch();
   // The release keeps its shape and is slid along to where the key came up.
-  ui::envelope::build_trace_path(path.vertices, curve.release,
-                                 curve.release_tail_slope, plot.span_ms,
-                                 from_ms, to_ms, origin_ms - from_ms);
+  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
+                                     curve.release_tail_slope, plot.span_ms,
+                                     from_ms, to_ms, origin_ms - from_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -460,7 +430,7 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
     item.since_key_on_ms = elapsed_ms(voice.key_on_sample);
     item.since_key_off_ms =
         voice.held ? -1.0 : elapsed_ms(voice.key_off_sample);
-    if (ui::envelope::voice_expired(item.since_key_off_ms)) {
+    if (ym2612_eg::graph::voice_expired(item.since_key_off_ms)) {
       continue;
     }
     item.recency = recency;
@@ -475,11 +445,9 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
 constexpr float kHandleGrab = 14.7f;
 constexpr float kHandleGap = 2.0f;
 
-ui::envelope::EnvelopeHandles
-render_envelope_image(const ym2612::OperatorSettings &op,
-                      const UIState::EnvelopeState &slider_state, ImVec2 size,
-                      const EnvelopeVoices &voices, bool carrier,
-                      bool selected) {
+ui::envelope::EnvelopeHandles render_envelope_image(
+    const ym2612::OperatorSettings &op, const EnvelopeState &slider_state,
+    ImVec2 size, const EnvelopeVoices &voices, bool carrier, bool selected) {
   // Before BeginChild, so the ID comes from the operator's stack rather than
   // from the child window.
   EnvelopeSlot &slot = slot_for(ImGui::GetID("##envelope_curve"));
@@ -487,9 +455,9 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
   // A parameter is lit by its slider or by the handle that sets it, whichever
   // is the stronger: the two are pointed at in the same place on the graph.
-  UIState::EnvelopeState state = slider_state;
-  const auto raise = [](UIState::EnvelopeState::SliderState &into,
-                        UIState::EnvelopeState::SliderState from) {
+  EnvelopeState state = slider_state;
+  const auto raise = [](EnvelopeState::SliderState &into,
+                        EnvelopeState::SliderState from) {
     if (static_cast<int>(from) > static_cast<int>(into)) {
       into = from;
     }
@@ -511,14 +479,9 @@ render_envelope_image(const ym2612::OperatorSettings &op,
   PlotArea plot;
   const double target_ms = std::max(curve.span_ms, 1.0);
 
-  // The axis follows the target rather than jumping to it. The curve is
-  // already in milliseconds, so this is purely a change of scale at draw time
-  // and nothing is recomputed. The snap threshold is target/width, which is
-  // the difference that moves the right-hand end of the content by one pixel.
-  // Kept outside the visibility test below, so a graph scrolled back into view
-  // is where it would have been rather than starting the journey again. A held
-  // handle stops it outright: the axis must not rescale under the pointer that
-  // is dragging it.
+  // The axis eases to its target, snapping within target/width, a pixel at
+  // the right end. It moves while the graph is out of view too, but never
+  // while a handle is held: it must not rescale under the pointer.
   const float plot_width = std::max(size.x - 2.0f, 1.0f);
   if (!state.handle_active) {
     slot.drawn_span_ms =
@@ -581,7 +544,7 @@ render_envelope_image(const ym2612::OperatorSettings &op,
   // The note the axis is drawn at, in the plot's bottom right corner.
   const std::string note_name =
       ym2612::Note::from_midi_note(
-          static_cast<uint8_t>(ui::envelope::reference_midi_note()))
+          static_cast<uint8_t>(ym2612::reference_midi_note()))
           .name();
   const ImVec2 note_size = ImGui::CalcTextSize(note_name.c_str());
   draw_list->AddText(ImVec2(plot.max.x - note_size.x - ui::scale::px(2.0f),
@@ -598,7 +561,7 @@ render_envelope_image(const ym2612::OperatorSettings &op,
   // curve build is offered in.
   struct DrawnVoice {
     const EnvelopeCurve *curve;
-    ui::envelope::VoiceCursor cursor;
+    ym2612_eg::graph::VoiceCursor cursor;
     bool cursor_on_axis;
     float alpha;
   };
@@ -624,11 +587,12 @@ render_envelope_image(const ym2612::OperatorSettings &op,
     if (voice_curve == nullptr) {
       continue; // its curve is being built next frame
     }
-    const ui::envelope::VoiceCursor cursor =
-        ui::envelope::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
-                                       voice.since_key_off_ms, plot.span_ms);
-    const ui::envelope::VoiceVisibility shown =
-        ui::envelope::voice_visibility(cursor, plot.span_ms);
+    const ym2612_eg::graph::VoiceCursor cursor =
+        ym2612_eg::graph::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
+                                           voice.since_key_off_ms,
+                                           plot.span_ms);
+    const ym2612_eg::graph::VoiceVisibility shown =
+        ym2612_eg::graph::voice_visibility(cursor, plot.span_ms);
     if (shown.finished) {
       // The silence a released voice sits in only ever gets older, so nothing
       // can bring it back.
@@ -668,8 +632,7 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
   draw_release_area(
       draw_list, curve, plot,
-      styles::color_u32(state.release_rate ==
-                                UIState::EnvelopeState::SliderState::None
+      styles::color_u32(state.release_rate == EnvelopeState::SliderState::None
                             ? styles::MegatoyCol::EnvelopeRelease
                             : styles::MegatoyCol::EnvelopeReleaseActive));
   draw_held_line(draw_list, curve, plot, colors);
@@ -687,11 +650,9 @@ render_envelope_image(const ym2612::OperatorSettings &op,
   }
   draw_warning(draw_list, curve.warning, plot);
 
-  // The handles are the editor's to place, so all that is settled here is
-  // where they would go. They keep out of the way until the pointer is on the
-  // graph or its operator is selected, and stay up for as long as one is held
-  // wherever the pointer wanders off to. A disabled graph, a muted
-  // operator's, shows none.
+  // The editor puts the handles there. They show while the pointer is on the
+  // graph, its operator is selected or one is held; never on a disabled
+  // graph.
   const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags &
                          ImGuiItemFlags_Disabled) != 0;
   const bool wanted = !disabled && (selected || state.handle_active ||
@@ -714,11 +675,11 @@ render_envelope_image(const ym2612::OperatorSettings &op,
 
 void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
                           ui::envelope::HandleIndex handle,
-                          UIState::EnvelopeState::SliderState state) {
+                          EnvelopeState::SliderState state) {
   const ui::envelope::EnvelopeHandle &item = handles.items[handle];
   ImGui::GetWindowDrawList()->AddCircleFilled(
       to_imvec(item.pos), handles.metrics.radius,
-      styles::color_u32(state == UIState::EnvelopeState::SliderState::None
+      styles::color_u32(state == EnvelopeState::SliderState::None
                             ? styles::MegatoyCol::EnvelopeHandle
                             : styles::MegatoyCol::EnvelopeHandleActive));
 }

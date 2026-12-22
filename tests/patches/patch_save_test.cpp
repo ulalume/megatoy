@@ -69,7 +69,7 @@ TEST_CASE("save and metadata roundtrip") {
   // that is the point of storing them next to the patches.
   megatoy::workspace::Workspace reopened;
   CHECK(reopened.add(env.folder));
-  patches::PatchRepository second(env.file_system, reopened);
+  patches::PatchRepository second(reopened);
   const auto *reopened_entry = second.find_entry(relative);
   CHECK(reopened_entry != nullptr);
   const auto &reloaded = reopened_entry->metadata;

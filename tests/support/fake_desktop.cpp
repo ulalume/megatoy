@@ -54,6 +54,9 @@ DialogResult save_file(const fs::path &default_dir, const std::string &stem,
                        fs::path &selected_path) {
   fake_desktop.offered =
       default_dir / (stem + "." + filters.front().extensions.front());
+  if (fake_desktop.on_save_dialog) {
+    fake_desktop.on_save_dialog();
+  }
   selected_path = fake_desktop.chosen;
   return fake_desktop.result;
 }

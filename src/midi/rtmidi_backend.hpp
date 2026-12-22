@@ -19,16 +19,13 @@ public:
   RtMidiBackend &operator=(RtMidiBackend &&) = delete;
 
   bool initialize() override;
-  void shutdown() override;
-  void poll(std::vector<std::string> &available_ports,
-            bool &ports_changed) override;
+  std::optional<std::vector<std::string>> poll() override;
 
 private:
   /**
    * One open port. RtMidi's thread is handed a pointer to it, and may still
    * be in the callback as the port is closed, so a Connection stays where it
-   * is for as long as the backend does: closing one clears `live` and leaves
-   * the rest to shutdown().
+   * is for as long as the backend does, with `live` cleared once closed.
    */
   struct Connection {
     std::unique_ptr<RtMidiIn> midi_in;

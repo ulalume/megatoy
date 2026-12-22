@@ -1,7 +1,10 @@
-#include "gui/file_prompts.hpp"
+#include "app/drop_actions.hpp"
+#include "app/file_prompts.hpp"
+#include "gui/components/patch_drop.hpp"
 #include "gui/os_file_drop.hpp"
-#include "gui/ui_frame_contexts.hpp"
 #include "patches/background_folder_scan.hpp"
+#include "support/app_ui.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
 #include <thread>
@@ -9,11 +12,9 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace ui::renderer_detail;
 
 void drop(LibraryApp &app, const fs::path &path) {
-  auto environment = make_drop_environment(app.context);
-  drop_actions::handle_drop(environment, path);
+  app::handle_drop(app.context, path);
 }
 
 /// A folder joins the workspace once a worker has read it.
@@ -29,24 +30,30 @@ TEST_CASE("a dropped file opens and one with several patches asks which") {
   LibraryApp app;
   add_patch(app.root / "disk/solo.dmp", 4);
   app.add_bank("disk/bank.opm", {1, 2, 6});
-  auto pick = FrameContexts(app.context).patch_drop;
+  AppUi window(app);
+  auto &waiting = app.state.drop_state;
+  const auto press = [&](const char *button) {
+    press_in_dialog(button,
+                    [&] { ui::render_patch_drop_feedback(window.context); });
+  };
 
   drop(app, app.root / "disk/solo.dmp");
   app.edit(5);
   const auto before = app.text();
   drop(app, app.root / "disk/bank.opm");
-  CHECK(pick.drop_state.show_picker_for_multiple_instruments);
-  CHECK(pick.drop_state.instruments.size() == 3);
-  pick.cancel_selection();
-  CHECK(pick.drop_state.instruments.empty());
+  CHECK(waiting.show_picker_for_multiple_instruments);
+  CHECK(waiting.instruments.size() == 3);
+  press("Cancel");
+  CHECK(waiting.instruments.empty());
   drop(app, app.root / "disk/bank.opm");
-  pick.apply_selection(3);
-  CHECK(pick.drop_state.instruments.empty());
+  app::apply_dropped_patch(app.context, 3);
+  CHECK(waiting.instruments.empty());
   app.expect(before);
 
   drop(app, app.root / "disk/bank.opm");
-  pick.apply_selection(2);
-  CHECK(pick.drop_state.instruments.empty());
+  waiting.selected_instrument = 2;
+  press("Load");
+  CHECK(waiting.instruments.empty());
   app.expect(R"(
 disk/bank.opm 1 2 6
 disk/solo.dmp 4
@@ -64,7 +71,7 @@ TEST_CASE("a dropped file that cannot be read only says so") {
   const auto before = app.text();
   drop(app, app.root / "disk/bank.opm");
   drop(app, app.root / "disk/notes.txt");
-  CHECK(app.ui.drop_state.instruments.empty());
+  CHECK(app.state.drop_state.instruments.empty());
   drop(app, app.root / "disk/broken.dmp");
   drop(app, app.root / "disk/missing.dmp");
   app.expect(before + R"(error: Unsupported file extension: .txt
@@ -79,10 +86,9 @@ TEST_CASE("a drop onto one place leaves the documents alone") {
   app.add_bank("disk/bank.opm", {1, 2});
   const auto before = app.text();
   std::string taken;
-  auto environment = make_drop_environment(app.context);
   const auto drop_into = [&](const char *path) {
-    drop_actions::handle_drop_into(
-        environment, app.root / path,
+    app::handle_drop_into(
+        app.context, app.root / path,
         [&taken](const ym2612::Patch &patch, const fs::path &file) {
           taken += file.filename().string() + " " +
                    std::to_string(patch.instrument.algorithm) + "\n";
@@ -90,7 +96,7 @@ TEST_CASE("a drop onto one place leaves the documents alone") {
   };
   drop_into("disk/solo.dmp");
   drop_into("disk/bank.opm");
-  drop_actions::apply_selection(environment, 1);
+  app::apply_dropped_patch(app.context, 1);
   CHECK(taken == "solo.dmp 4\nbank.opm 2\n");
   drop_into("disk");
   CHECK(taken == "solo.dmp 4\nbank.opm 2\n");
@@ -104,9 +110,7 @@ TEST_CASE("a dropped or picked folder joins the workspace") {
   const auto &workspace = app.services.preference_manager.workspace();
   const auto before = app.text();
   const auto pick = [&app] {
-    ui::request_add_workspace_folder(app.services.preference_manager,
-                                     [&app] { app.session.sync_workspace(); },
-                                     {});
+    app::request_add_workspace_folder(app.context);
     finish_scan();
   };
 

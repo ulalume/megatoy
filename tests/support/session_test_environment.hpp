@@ -2,7 +2,6 @@
 
 #include "audio/audio_manager.hpp"
 #include "patches/patch_session.hpp"
-#include "platform/std_file_system.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/library.hpp"
 #include "support/patches.hpp"
@@ -23,9 +22,7 @@ namespace session_tests {
 struct Environment {
   TempDir root;
   std::filesystem::path folder = root / "patches";
-  platform::StdFileSystem file_system;
-  megatoy::system::PathService directories{file_system, root / "config",
-                                           own_presets()};
+  megatoy::system::PathService directories{root / "config", own_presets()};
   PreferenceManager preferences{directories};
   /// Owned by `audio`.
   SilentTransport *transport = new SilentTransport;

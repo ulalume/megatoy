@@ -1,10 +1,8 @@
 #pragma once
 
-#include "app_context.hpp"
-#include "app_services.hpp"
-#include "app_state.hpp"
-#include "platform/platform_services.hpp"
-#include "platform/std_file_system.hpp"
+#include "app/context.hpp"
+#include "app/services.hpp"
+#include "app/state.hpp"
 #include "support/silent_transport.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
@@ -53,37 +51,15 @@ private:
   std::optional<std::string> previous_;
 };
 
-class TestPlatform final : public platform::PlatformServicesProvider {
-public:
-  platform::StdFileSystem &file_system() override { return file_system_; }
-  std::unique_ptr<AudioTransport> create_audio_transport() override {
-    auto created = std::make_unique<SilentTransport>();
-    transport = created.get();
-    return created;
-  }
-  std::unique_ptr<MidiBackend> create_midi_backend() override {
-    return nullptr;
-  }
-  std::shared_ptr<update::ReleaseInfoProvider>
-  release_info_provider() override {
-    return nullptr;
-  }
-
-  /// The one the app plays through.
-  SilentTransport *transport = nullptr;
-
-private:
-  platform::StdFileSystem file_system_;
-};
-
 /// The app's services, with a home of their own.
 struct App {
   App() { std::filesystem::create_directories(root / "home"); }
 
   TempDir root;
   ScopedHome home{root / "home"};
-  TestPlatform platform;
-  AppServices services{platform};
+  /// Owned by `services`.
+  SilentTransport *transport = new SilentTransport;
+  AppServices services{std::unique_ptr<AudioTransport>(transport)};
   AppState state;
   AppContext context{services, state};
 };

@@ -2,7 +2,6 @@
 
 #include "folder_watcher.hpp"
 #include "patches/patch_metadata.hpp"
-#include "platform/std_file_system.hpp"
 #include "save_patch_result.hpp"
 #include "workspace/workspace.hpp"
 #include "ym2612/patch.hpp"
@@ -116,11 +115,11 @@ struct DeletedEntry {
  */
 class PatchRepository {
 public:
-  PatchRepository(platform::StdFileSystem &vfs,
-                  const megatoy::workspace::Workspace &workspace,
-                  const std::filesystem::path &builtin_presets_dir = {},
-                  const std::filesystem::path &builtin_presets_metadata = {},
-                  PersistentParseCache *persistent_cache = nullptr);
+  explicit PatchRepository(
+      const megatoy::workspace::Workspace &workspace,
+      const std::filesystem::path &builtin_presets_dir = {},
+      const std::filesystem::path &builtin_presets_metadata = {},
+      PersistentParseCache *persistent_cache = nullptr);
   ~PatchRepository();
 
   /// Rebuild the storage list if the workspace has changed since last call.
@@ -243,7 +242,6 @@ private:
   const megatoy::workspace::Workspace &workspace_;
   std::filesystem::path builtin_presets_directory_;
   std::filesystem::path builtin_presets_metadata_;
-  platform::StdFileSystem &vfs_;
   PersistentParseCache *persistent_cache_;
 
   std::vector<PatchEntry> tree_cache_;
@@ -253,7 +251,8 @@ private:
   std::unordered_map<std::string, const PatchEntry *> by_source_path_;
   std::vector<std::filesystem::path> watched_directories_;
   FolderWatcher folder_watcher_;
-  std::vector<std::filesystem::file_time_type> watched_times_;
+  /// When each of watched_directories_ last changed; none for a missing one.
+  std::vector<std::optional<std::filesystem::file_time_type>> watched_times_;
   bool cache_initialized_ = false;
   bool show_builtin_presets_ = true;
   std::uint64_t synced_revision_ = 0;

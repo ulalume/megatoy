@@ -1,5 +1,6 @@
 #include "footer_bar.hpp"
 
+#include "app/services.hpp"
 #include "gui/components/common.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/named_slider.hpp"
@@ -8,6 +9,7 @@
 #include "gui/components/tab_style_button.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/styles/megatoy_style.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 #include "ym2612/chip.hpp"
@@ -37,10 +39,8 @@ constexpr std::size_t kMaxLoadColumns = 256;
 /// scale.
 constexpr float kBarPadding = 8.0f;
 
-// The drawn window, folded to one column per pixel by taking the highest
-// value in each. Peak, average and the dropout flags are taken over the
-// samples the columns were folded from, so every reading describes the span
-// the graph draws.
+// The drawn window, one column per pixel at the highest value in each. Peak,
+// average and the dropout flags are of the same samples.
 struct LoadWindow {
   std::array<float, kMaxLoadColumns> columns{};
   /// Set where any sample folded into the column broke the output.
@@ -148,8 +148,8 @@ void render_load_status(const LoadWindow &window) {
 
 /// The remedies for a high load. Each one that has nothing left to give is
 /// disabled and says so.
-void render_load_menu(FooterBarContext &context, const LoadWindow &window) {
-  auto &ui_prefs = context.ui_prefs;
+void render_load_menu(UiContext &ctx, const LoadWindow &window) {
+  const auto &ui_prefs = ctx.state.prefs;
 
   render_load_status(window);
   ImGui::SeparatorText("Improve Performance");
@@ -159,22 +159,23 @@ void render_load_menu(FooterBarContext &context, const LoadWindow &window) {
   if (ImGui::MenuItem(core_at_best ? "Switch Core to ymfm (Already Set)"
                                    : "Switch Core to ymfm...",
                       nullptr, false, !core_at_best)) {
-    context.open_sound_preferences = true;
+    ctx.state.open_sound_preferences = true;
   }
 
   // Only where the app chooses the buffer: the web's audio worklet renders
   // in the browser's own fixed blocks.
-  if (context.default_audio_buffer_frames > 0) {
+  const int default_frames = ctx.services.audio_manager.default_buffer_frames();
+  if (default_frames > 0) {
     const int largest_buffer =
         kAudioBufferChoices[std::size(kAudioBufferChoices) - 1];
     const int buffer_frames = ui_prefs.audio_buffer_frames > 0
                                   ? ui_prefs.audio_buffer_frames
-                                  : context.default_audio_buffer_frames;
+                                  : default_frames;
     const bool buffer_at_best = buffer_frames >= largest_buffer;
     if (ImGui::MenuItem(buffer_at_best ? "Increase Buffer Size (Already Set)"
                                        : "Increase Buffer Size...",
                         nullptr, false, !buffer_at_best)) {
-      context.open_sound_preferences = true;
+      ctx.state.open_sound_preferences = true;
     }
   }
 }
@@ -250,12 +251,9 @@ float button_width(float text_width) {
   return text_width + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
-/**
- * A button of the bar at `x`, the bar's frame height tall and centred in it,
- * highlighted while its popup `popup` is open. Pressing it opens the popup
- * above it, right-aligned with it, or closes it when open. Its label is
- * drawn by the caller.
- */
+/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
+/// opens the popup above it, right-aligned, or closes it. The caller draws
+/// its label.
 bool bar_button(const char *id, const char *popup, float x, float width) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
   const float height = ImGui::GetFrameHeight();
@@ -344,9 +342,9 @@ void operator_button(std::array<bool, 4> &enabled, uint8_t algorithm, float x,
 
 /// The load graph at `x`, its readings in a tooltip and its remedies in a
 /// menu opened from it.
-void load_meter(FooterBarContext &context, float x, float width) {
+void load_meter(UiContext &ctx, float x, float width) {
   const LoadWindow window =
-      load_window(context.audio_load.history(), width);
+      load_window(ctx.services.audio_manager.load_meter().history(), width);
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
   const ImVec2 size(width, ImGui::GetFrameHeight());
   ImGui::SetCursorScreenPos(
@@ -371,15 +369,14 @@ void load_meter(FooterBarContext &context, float x, float width) {
                             ImVec2(1.0f, 1.0f));
   }
   if (ui::begin_popup("##audio_load_menu")) {
-    render_load_menu(context, window);
+    render_load_menu(ctx, window);
     ui::end_popup();
   }
 }
 
-/// A panel's switch at `x`, coloured as a tab: as the shown one while the
-/// panel shows, lit under the pointer otherwise. Its icon is faint while the
-/// panel is hidden, and its title is its tooltip. Returns whether it was
-/// pressed.
+/// A panel's switch at `x`, coloured as a tab, the shown one's while the panel
+/// shows. Its icon is faint while the panel is hidden, and its title is its
+/// tooltip. Returns whether it was pressed.
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
@@ -429,7 +426,7 @@ void toggle_shared_footer_panel(PreferenceManager::UIPreferences &prefs,
   other = false;
 }
 
-void render_footer_bar(FooterBarContext &context) {
+void render_footer_bar(UiContext &ctx) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ImGui::GetFrameHeight() + ui::scale::px(kBarPadding);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -445,7 +442,7 @@ void render_footer_bar(FooterBarContext &context) {
   ImGui::PopStyleVar();
   if (open) {
     ImGuiWindow *bar = ImGui::GetCurrentWindow();
-    auto &session = context.patch_session;
+    auto &session = ctx.services.patch_session;
     auto &playback = session.playback();
 
     // From the right: the load graph, the operators, the LFO.
@@ -461,12 +458,12 @@ void render_footer_bar(FooterBarContext &context) {
                               ImGui::CalcTextSize("LFO Off").x));
     const float lfo_x = operators_x - spacing - lfo_width;
 
-    panel_switches(context.ui_prefs, bar->Pos.x + style.WindowPadding.x);
+    panel_switches(ctx.state.prefs, bar->Pos.x + style.WindowPadding.x);
     lfo_button(playback, lfo_x, lfo_width);
     operator_button(playback.operator_enable,
                     session.current_patch().instrument.algorithm, operators_x,
                     operators_width);
-    load_meter(context, meter_x, meter_width);
+    load_meter(ctx, meter_x, meter_width);
   }
   ImGui::End();
 }

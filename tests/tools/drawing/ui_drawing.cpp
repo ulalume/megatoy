@@ -2,11 +2,11 @@
 // step. Without a scene to play it lists them. See docs/TEST.md.
 
 #define DOCTEST_CONFIG_IMPLEMENT
+#include "app/document_actions.hpp"
 #include "core/status.hpp"
 #include "gui/image/texture_utils.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/os_file_drop.hpp"
-#include "patch_actions.hpp"
 #include "support/drawn_app.hpp"
 #include "support/files.hpp"
 #include "support/patches.hpp"
@@ -204,8 +204,7 @@ public:
   }
 
   patches::PatchSession &session = app.services.patch_session;
-  UIState &ui = app.state.ui_state();
-  PreferenceManager::UIPreferences &prefs = ui.prefs;
+  PreferenceManager::UIPreferences &prefs = app.state.prefs;
 
   ym2612::ChannelInstrument &instrument() {
     return session.current_patch().instrument;
@@ -262,7 +261,7 @@ public:
   /// own.
   void open(const std::string &path) {
     if (const auto document = session.open_path(app.root / path, true)) {
-      patch_actions::reveal_document(app.context, *document);
+      app::reveal_document(app.context, *document);
     }
     frames(3);
   }
@@ -272,10 +271,9 @@ public:
   }
 
   void finish() {
-    auto &history = app.services.history();
     int steps = 0;
-    for (; history.can_undo(); ++steps) {
-      history.undo(app.context);
+    for (; app.services.history().can_undo(); ++steps) {
+      app::undo(app.context);
     }
     write_patch(scene_ + "/undone " + std::to_string(steps));
   }
@@ -516,7 +514,7 @@ void patch_lab(Stage &s) {
 }
 
 void preferences(Stage &s) {
-  s.ui.open_preferences = true;
+  s.app.state.open_preferences = true;
   s.shot("appearance");
   s.click("Theme", kPreferences);
   s.shot("themes");
@@ -553,7 +551,7 @@ void play_note(Stage &s, int frames) {
   s.point_at(s.find("KeyboardScroll", kKeyboard).GetCenter());
   s.hold(true);
   for (; frames > 0; --frames) {
-    s.app.platform.transport->render_ac_peak(735);
+    s.app.transport->render_ac_peak(735);
     s.frame();
   }
 }
@@ -563,7 +561,7 @@ void sound(Stage &s) {
   s.shot("note held", 1);
   s.hold(false);
   s.leave();
-  s.app.platform.transport->render_ac_peak(44100);
+  s.app.transport->render_ac_peak(44100);
   s.shot("quiet", 30);
 }
 
@@ -614,7 +612,7 @@ void documents(Stage &s) {
   s.click("##open_patches");
   s.shot("open patches");
   s.press(ImGuiKey_Escape);
-  s.ui.document_ui(s.session.active_document_id()).disk_version = make_patch(1);
+  s.session.active_document().set_disk_version(make_patch(1));
   s.shot("one written by another program");
   s.click("##main_menu_button");
   s.click("File", "##Popup");
@@ -625,13 +623,14 @@ void documents(Stage &s) {
 }
 
 void dialogs(Stage &s) {
-  s.ui.confirmation_state = UIState::ConfirmationState::exit(2);
+  s.app.state.confirmation_state = AppState::ConfirmationState::exit(2);
   s.shot("quit with changes");
   s.click("Cancel");
-  s.ui.danger_confirmation_state.request("Title", "Message", "Do It", [] {});
+  s.app.state.danger_confirmation_state.request("Title", "Message", "Do It",
+                                                [] {});
   s.shot("danger");
   s.click("Cancel");
-  s.ui.patch_duplicate_state.dialog.requested = true;
+  s.app.state.patch_duplicate_state.dialog.requested = true;
   s.shot("duplicate");
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
@@ -670,22 +669,22 @@ void tour(Stage &s) {
   s.shot("menus");
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
-  s.ui.open_preferences = true;
+  s.app.state.open_preferences = true;
   s.shot("preferences");
-  s.ui.confirmation_state = UIState::ConfirmationState::exit();
+  s.app.state.confirmation_state = AppState::ConfirmationState::exit();
   s.shot("dialog");
 }
 
 void dark(Stage &s) {
-  s.app.services.gui_manager.set_theme(ui::styles::ThemeId::ImGuiDark);
+  s.window.gui.set_theme(ui::styles::ThemeId::ImGuiDark);
   tour(s);
 }
 void light(Stage &s) {
-  s.app.services.gui_manager.set_theme(ui::styles::ThemeId::ImGuiLight);
+  s.window.gui.set_theme(ui::styles::ThemeId::ImGuiLight);
   tour(s);
 }
 void large(Stage &s) {
-  s.app.services.gui_manager.apply_ui_scale(1.5f);
+  s.window.gui.apply_ui_scale(1.5f);
   s.reset_layout();
   s.frames(5);
   tour(s);

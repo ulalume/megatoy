@@ -13,7 +13,8 @@ struct UpdateCheckResult {
   std::string error_message;
 };
 
+/// Asks GitHub for the latest release, and returns when it has answered. On
+/// the desktop only.
 UpdateCheckResult check_for_updates(std::string_view current_version_tag);
-std::string build_release_page_url();
 
 } // namespace update

@@ -9,6 +9,7 @@
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
+#include "platform/file_system.hpp"
 #include "platform/import_pipeline.hpp"
 #include <algorithm>
 #include <cctype>
@@ -18,13 +19,12 @@
 namespace patches {
 
 FilesystemPatchStorage::FilesystemPatchStorage(
-    platform::StdFileSystem &vfs, std::filesystem::path root,
-    std::string relative_root_label, bool writable,
+    std::filesystem::path root, std::string relative_root_label, bool writable,
     PersistentParseCache *persistent_cache,
     std::filesystem::path metadata_overlay_file)
-    : vfs_(vfs), root_(std::move(root)),
-      root_label_(std::move(relative_root_label)), writable_(writable),
-      label_(root_label_), persistent_cache_(persistent_cache) {
+    : root_(std::move(root)), root_label_(std::move(relative_root_label)),
+      writable_(writable), label_(root_label_),
+      persistent_cache_(persistent_cache) {
   if (label_.empty()) {
     label_ = root_.filename().generic_string();
     root_label_ = label_;
@@ -68,7 +68,8 @@ void FilesystemPatchStorage::append_entries(
 
   // An added folder is listed even when it is empty or missing, so the user
   // can see it is part of the workspace and remove it again.
-  if (vfs_.is_directory(root_)) {
+  std::error_code ec;
+  if (std::filesystem::is_directory(root_, ec)) {
     root_entry.holds_nothing =
         scan_directory(root_, root_entry.children, root_label_);
   }
@@ -145,9 +146,10 @@ FilesystemPatchStorage::save_patch(const ym2612::Patch &patch,
     pref_ext.insert(pref_ext.begin(), '.');
   }
 
+  std::error_code ec;
   if (pref_ext != ".ginpkg") {
     const auto target = patches_dir / (sanitized + pref_ext);
-    if (!overwrite && vfs_.exists(target)) {
+    if (!overwrite && std::filesystem::exists(target, ec)) {
       return SavePatchResult::duplicate();
     }
     return patches::write_patch(patch_to_write, target)
@@ -157,7 +159,7 @@ FilesystemPatchStorage::save_patch(const ym2612::Patch &patch,
 
   const auto ginpkg_path =
       formats::ginpkg::build_package_path(patches_dir, sanitized);
-  if (!overwrite && vfs_.exists(ginpkg_path)) {
+  if (!overwrite && std::filesystem::exists(ginpkg_path, ec)) {
     return SavePatchResult::duplicate();
   }
   if (auto path = formats::PatchRegistry::instance().save_package(
@@ -209,6 +211,7 @@ bool FilesystemPatchStorage::can_move_patch(
   if (!can_rename_patch(entry) || entry.relative_path == root_label_) {
     return false;
   }
+  std::error_code ec;
   // Only a plain folder takes entries; a bank or package lists its
   // instruments like one but is a file.
   if (!destination.is_directory || !destination.format.empty() ||
@@ -216,7 +219,7 @@ bool FilesystemPatchStorage::can_move_patch(
       !destination.container_item_id.empty() ||
       !owns_relative_path(destination.relative_path) ||
       !maps_to_own_path(destination) ||
-      !vfs_.is_directory(destination.full_path)) {
+      !std::filesystem::is_directory(destination.full_path, ec)) {
     return false;
   }
   if (destination.relative_path == entry.relative_path ||
@@ -255,7 +258,7 @@ bool FilesystemPatchStorage::delete_patch(const PatchEntry &entry) {
   }
 
   std::error_code ec;
-  if (vfs_.is_directory(entry.full_path)) {
+  if (std::filesystem::is_directory(entry.full_path, ec)) {
     // Its sidecars are inside it and go with it.
     return std::filesystem::remove_all(entry.full_path, ec) > 0 && !ec;
   }
@@ -456,11 +459,12 @@ bool leads_back(const std::filesystem::path &link,
 bool FilesystemPatchStorage::scan_directory(
     const std::filesystem::path &dir_path, std::vector<PatchEntry> &tree,
     const std::string &relative_path) const {
-  if (!vfs_.is_directory(dir_path)) {
+  std::error_code ec;
+  if (!std::filesystem::is_directory(dir_path, ec)) {
     return false;
   }
 
-  auto entries = vfs_.read_directory(dir_path);
+  auto entries = platform::read_directory(dir_path);
   const bool sidecars_here =
       std::any_of(entries.begin(), entries.end(), [](const auto &entry) {
         return entry.is_directory &&
@@ -534,7 +538,6 @@ bool FilesystemPatchStorage::scan_directory(
       if (is_ginpkg || is_multi_patch) {
         auto cache_path = path.lexically_normal();
         if (!cache_path.is_absolute()) {
-          std::error_code ec;
           const auto absolute = std::filesystem::absolute(cache_path, ec);
           if (!ec) {
             cache_path = absolute.lexically_normal();
@@ -542,10 +545,12 @@ bool FilesystemPatchStorage::scan_directory(
         }
         seen_container_paths_.insert(cache_path);
 
-        std::uintmax_t file_size = 0;
-        std::filesystem::file_time_type modified{};
-        const bool has_identity = vfs_.file_size(path, file_size) &&
-                                  vfs_.last_write_time(path, modified);
+        std::error_code size_error;
+        std::error_code time_error;
+        const auto file_size = std::filesystem::file_size(path, size_error);
+        const auto modified =
+            std::filesystem::last_write_time(path, time_error);
+        const bool has_identity = !size_error && !time_error;
         const auto cached = parse_cache_.find(cache_path);
         if (has_identity && cached != parse_cache_.end() &&
             cached->second.file_size == file_size &&

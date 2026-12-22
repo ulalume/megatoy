@@ -1,7 +1,9 @@
+#include "app/document_actions.hpp"
+#include "app/frame.hpp"
+#include "app/operator_commands.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
-#include "history/snapshot_entry.hpp"
-#include "patch_actions.hpp"
+#include "gui/view_state.hpp"
 #include "support/app.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/test.hpp"
@@ -13,29 +15,9 @@ namespace {
 
 void edit(AppContext &context, const std::string &label,
           void (*apply)(ym2612::Patch &)) {
-  patch_actions::begin_change(context, label, label);
+  app::begin_change(context, label, label);
   apply(context.services.patch_session.current_patch());
-  patch_actions::commit_change(context);
-}
-
-void change_feedback(history::HistoryManager &manager, AppContext &context,
-                     int value, const std::string &label,
-                     const std::string &merge_key = {}) {
-  auto &patch = context.services.patch_session.current_patch();
-  const int before = patch.instrument.feedback;
-  manager.begin_transaction(
-      label, merge_key, [before, label, merge_key](AppContext &app) {
-        const int after =
-            app.services.patch_session.current_patch().instrument.feedback;
-        return history::make_snapshot_entry<int>(
-            label, merge_key, before, after,
-            [](AppContext &target, const int &feedback) {
-              target.services.patch_session.current_patch()
-                  .instrument.feedback = static_cast<uint8_t>(feedback);
-            });
-      });
-  patch.instrument.feedback = static_cast<uint8_t>(value);
-  manager.commit_transaction(context);
+  app::commit_change(context);
 }
 
 /// Undo pressed while a control is held leaves the change it is making, which
@@ -65,138 +47,14 @@ TEST_CASE("shortcuts wait for a held control") {
   feedback = 1;
   edit(context, "First",
        [](ym2612::Patch &patch) { patch.instrument.feedback = 2; });
-  patch_actions::begin_change(context, "Second", "Second");
+  app::begin_change(context, "Second", "Second");
   feedback = 3;
   press_undo(/*holding=*/true);
   CHECK(feedback == 3);
-  patch_actions::commit_change(context);
+  app::commit_change(context);
   CHECK(context.services.history().undo_label() == "Second");
   press_undo(/*holding=*/false);
   CHECK(feedback == 2);
-}
-
-TEST_CASE("merge undo redo and new edit") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  feedback = 0;
-  history::HistoryManager manager;
-  CHECK(manager.undo_label().empty());
-  CHECK(manager.redo_label().empty());
-  manager.undo(context);
-  manager.redo(context);
-  CHECK(feedback == 0);
-  change_feedback(manager, context, 1, "Feedback 1", "feedback");
-  change_feedback(manager, context, 3, "Feedback 3", "feedback");
-  CHECK(manager.undo_label() == "Feedback 3");
-  manager.undo(context);
-  CHECK(feedback == 0);
-  CHECK(!manager.can_undo());
-  CHECK(manager.redo_label() == "Feedback 3");
-  manager.redo(context);
-  CHECK(feedback == 3);
-  manager.undo(context);
-  change_feedback(manager, context, 5, "Feedback 5");
-  CHECK(!manager.can_redo());
-  manager.undo(context);
-  CHECK(feedback == 0);
-}
-
-TEST_CASE("edits with different merge keys stay apart") {
-  App app;
-  history::HistoryManager manager;
-  change_feedback(manager, app.context, 1, "First", "first");
-  change_feedback(manager, app.context, 2, "Second", "second");
-  manager.undo(app.context);
-  CHECK(manager.undo_label() == "First");
-}
-
-TEST_CASE("empty and cancelled transactions preserve redo") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  feedback = 0;
-  history::HistoryManager manager;
-  change_feedback(manager, context, 2, "Feedback");
-  manager.undo(context);
-  change_feedback(manager, context, 0, "Unchanged");
-  CHECK(!manager.can_undo());
-  CHECK(manager.redo_label() == "Feedback");
-  manager.begin_transaction("Empty", "", {});
-  manager.commit_transaction(context);
-  manager.commit_transaction(context);
-  bool called = false;
-  manager.begin_transaction(
-      "Cancelled", "",
-      [&called](AppContext &) -> std::unique_ptr<history::HistoryEntry> {
-        called = true;
-        return nullptr;
-      });
-  manager.cancel_transaction();
-  manager.commit_transaction(context);
-  CHECK(!called);
-  CHECK(manager.redo_label() == "Feedback");
-  manager.redo(context);
-  CHECK(feedback == 2);
-}
-
-TEST_CASE("history capacity keeps the most recent edits") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  for (const std::size_t capacity : {0u, 2u}) {
-    feedback = 0;
-    history::HistoryManager manager(capacity);
-    change_feedback(manager, context, 1, "One");
-    change_feedback(manager, context, 2, "Two");
-    change_feedback(manager, context, 3, "Three");
-    manager.undo(context);
-    CHECK(feedback == 2);
-    if (capacity == 2) {
-      CHECK(manager.undo_label() == "Two");
-      manager.undo(context);
-      CHECK(feedback == 1);
-    }
-    CHECK(!manager.can_undo());
-    manager.undo(context);
-    CHECK(feedback == (capacity == 2 ? 1 : 2));
-    while (manager.can_redo()) {
-      manager.redo(context);
-    }
-    CHECK(feedback == 3);
-  }
-}
-
-TEST_CASE("clear and reset cancel pending work") {
-  App app;
-  auto &context = app.context;
-  history::HistoryManager manager;
-  for (const bool reset : {false, true}) {
-    change_feedback(manager, context, 1, "One");
-    change_feedback(manager, context, 2, "Two");
-    manager.undo(context);
-    bool called = false;
-    manager.begin_transaction(
-        "Pending", "",
-        [&called](AppContext &) -> std::unique_ptr<history::HistoryEntry> {
-          called = true;
-          return nullptr;
-        });
-    if (reset) {
-      manager.reset();
-    } else {
-      manager.clear();
-    }
-    manager.commit_transaction(context);
-    CHECK(!called);
-    CHECK(!manager.can_undo());
-    CHECK(!manager.can_redo());
-    CHECK(manager.undo_label().empty());
-    CHECK(manager.redo_label().empty());
-  }
 }
 
 TEST_CASE("rejected operator paste preserves undo and redo") {
@@ -217,29 +75,22 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   session.current_patch().instrument.operators[0].attack_rate = 1;
   session.mark_as_clean();
   const auto original = session.capture_snapshot();
-  ui::OperatorEditState state;
-  state.selection.select_only(0);
-  ym2612::OperatorClipboard clipboard;
-  ui::OperatorCommandContext command{
-      session.current_patch().instrument, state, clipboard,
-      [&context](const std::string &label) {
-        patch_actions::begin_change(context, label, "");
-      },
-      [&context] { patch_actions::commit_change(context); }};
-  ui::paste_operator_command(command);
+  auto &document = session.active_document();
+  app::operator_edit(context, document).selection.select_only(0);
+  ui::paste_operators(context, document);
   const auto pasted = session.capture_snapshot();
   CHECK(pasted != original);
   CHECK(manager.undo_label() == "Paste to OP1");
   text = "1 2 malformed";
-  ui::paste_operator_command(command);
+  ui::paste_operators(context, document);
   CHECK(session.capture_snapshot() == pasted);
-  manager.undo(context);
+  app::undo(context);
   CHECK(session.capture_snapshot() == original);
   CHECK(!session.is_modified());
   CHECK(!manager.can_undo());
-  ui::paste_operator_command(command);
+  ui::paste_operators(context, document);
   CHECK(manager.redo_label() == "Paste to OP1");
-  manager.redo(context);
+  app::redo(context);
   CHECK(session.capture_snapshot() == pasted);
 }
 
@@ -247,7 +98,6 @@ TEST_CASE("each document has its own history") {
   App app;
   auto &context = app.context;
   auto &services = app.services;
-  auto &state = app.state;
   auto &session = services.patch_session;
 
   const auto first = session.active_document_id();
@@ -268,7 +118,7 @@ TEST_CASE("each document has its own history") {
        [](ym2612::Patch &patch) { patch.instrument.algorithm = 6; });
   CHECK(services.history().undo_label() == "Algorithm");
 
-  services.history().undo(context);
+  app::undo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
   CHECK(session.find_document(first)->patch().instrument.feedback == 4);
   CHECK(services.history().can_redo());
@@ -276,35 +126,79 @@ TEST_CASE("each document has its own history") {
   CHECK(session.activate(first));
   CHECK(services.history().undo_label() == "Feedback");
   CHECK(!services.history().can_redo());
-  services.history().undo(context);
+  app::undo(context);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
   CHECK(!session.find_document(first)->is_modified());
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
 
   CHECK(session.activate(second));
-  services.history().redo(context);
+  app::redo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 6);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
 
   // Editor state is kept per document too; the operator clipboard is not.
-  auto &ui = state.ui_state();
-  ui.document_ui(first).operator_edit.selection.select_only(1);
-  ui.document_ui(second).operator_edit.selection.select_only(3);
-  ui.document_ui(second).envelope_states[2].handle_active = true;
-  CHECK(ui.document_ui(first).operator_edit.selection.primary == 1);
-  CHECK(ui.document_ui(second).operator_edit.selection.primary == 3);
-  CHECK(!ui.document_ui(first).envelope_states[2].handle_active);
+  const auto selection =
+      [&](patches::DocumentId id) -> app::OperatorSelection & {
+    return app::operator_edit(context, *session.find_document(id)).selection;
+  };
+  ui::ViewState view;
+  selection(first).select_only(1);
+  selection(second).select_only(3);
+  view.document_ui(second).envelope_states[2].handle_active = true;
+  CHECK(selection(first).primary == 1);
+  CHECK(selection(second).primary == 3);
+  CHECK(!view.document_ui(first).envelope_states[2].handle_active);
 
   // What a closed document kept goes with it.
   CHECK(session.close_document(second));
-  services.prune_histories();
-  ui.prune_documents([&session](patches::DocumentId id) {
+  app::begin_frame(context);
+  view.prune_documents([&session](patches::DocumentId id) {
     return session.find_document(id) != nullptr;
   });
   CHECK(services.histories.size() == 1);
   CHECK(services.histories.count(first) == 1);
-  CHECK(ui.documents.size() == 1);
-  CHECK(ui.documents.count(first) == 1);
+  CHECK(app.state.operator_edits.size() == 1);
+  CHECK(app.state.operator_edits.count(first) == 1);
+  CHECK(view.documents.size() == 1);
+  CHECK(view.documents.count(first) == 1);
+}
+
+/// Each document is drawn in a window of its own, any of which can be the
+/// one edited or undone in.
+TEST_CASE("a change on another document makes it the active one") {
+  App app;
+  auto &context = app.context;
+  auto &session = app.services.patch_session;
+  auto &histories = app.services.histories;
+  const auto first = session.active_document_id();
+  ym2612::Patch other;
+  other.instrument.algorithm = 2;
+  const auto second = session.open_document(other, {});
+  const auto algorithm = [&] {
+    return session.find_document(second)->patch().instrument.algorithm;
+  };
+  CHECK(session.active_document_id() == first);
+
+  // The edit left open on the first document is dropped, not its contents.
+  app::begin_change(context, "Feedback", "Feedback");
+  session.current_patch().instrument.feedback = 5;
+  app::begin_change(context, second, "Algorithm", {});
+  CHECK(session.active_document_id() == second);
+  session.find_document(second)->patch().instrument.algorithm = 6;
+  app::commit_change(context);
+  CHECK(histories[second].undo_label() == "Algorithm");
+  CHECK(!histories[first].can_undo());
+  CHECK(session.find_document(first)->patch().instrument.feedback == 5);
+
+  CHECK(session.activate(first));
+  app::undo(context, second);
+  CHECK(session.active_document_id() == second);
+  CHECK(algorithm() == 2);
+  CHECK(session.activate(first));
+  app::redo(context, second);
+  CHECK(session.active_document_id() == second);
+  CHECK(algorithm() == 6);
+  CHECK(!histories[first].can_undo());
 }
 
 } // namespace

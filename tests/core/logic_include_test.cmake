@@ -1,27 +1,45 @@
-set(logic_directories core formats ym2612 audio patches workspace history
-                      preferences midi system update platform)
-set(ui_includes
-    "gui/|imgui|app_context\\.hpp|app_state\\.hpp|app_services\\.hpp|patch_actions\\.hpp")
+# Each directory below src/gui, then those it may include. None of them may
+# include src/gui or ImGui, and only src/app is above the others.
+
+cmake_minimum_required(VERSION 3.24)
+
+set(layers
+  "app: audio core formats patches platform preferences system update workspace ym2612"
+  "audio: platform ym2612"
+  "core:"
+  "formats: core ym2612"
+  "midi: audio core ym2612"
+  "patches: audio core formats platform preferences system workspace ym2612"
+  "platform: audio core formats midi patches system update workspace ym2612"
+  "preferences: core platform system workspace ym2612"
+  "system: core platform workspace"
+  "update: platform"
+  "workspace:"
+  "ym2612: audio core formats")
 
 set(offenders "")
-foreach(directory IN LISTS logic_directories)
-  file(GLOB_RECURSE sources
-       "${MEGATOY_SOURCE_DIR}/src/${directory}/*.cpp"
-       "${MEGATOY_SOURCE_DIR}/src/${directory}/*.hpp"
-       "${MEGATOY_SOURCE_DIR}/src/${directory}/*.c"
-       "${MEGATOY_SOURCE_DIR}/src/${directory}/*.h"
-       "${MEGATOY_SOURCE_DIR}/src/${directory}/*.mm")
+foreach(layer IN LISTS layers)
+  string(REGEX MATCHALL "[a-z0-9]+" allowed "${layer}")
+  list(GET allowed 0 directory)
+  file(GLOB_RECURSE sources "${MEGATOY_SOURCE_DIR}/src/${directory}/*")
   foreach(source IN LISTS sources)
-    file(RELATIVE_PATH relative "${MEGATOY_SOURCE_DIR}" "${source}")
     file(READ "${source}" text)
-    if(text MATCHES
-       "#[ \t]*include[ \t]*[<\"][^>\"\n]*(${ui_includes})")
-      list(APPEND offenders "${relative}")
-    endif()
+    string(REGEX MATCHALL "#[ \t]*include[ \t]*[<\"][^>\"\n]+" includes
+                          "${text}")
+    foreach(include IN LISTS includes)
+      string(REGEX REPLACE "^[^<\"]+[<\"](\\.\\./)*" "" include "${include}")
+      string(REGEX REPLACE "/.*" "" from "${include}")
+      if(include MATCHES "imgui"
+         OR (IS_DIRECTORY "${MEGATOY_SOURCE_DIR}/src/${from}"
+             AND NOT from IN_LIST allowed))
+        file(RELATIVE_PATH relative "${MEGATOY_SOURCE_DIR}" "${source}")
+        list(APPEND offenders "${relative}: ${include}")
+      endif()
+    endforeach()
   endforeach()
 endforeach()
 
 if(offenders)
   string(REPLACE ";" "\n  " listing "${offenders}")
-  message(FATAL_ERROR "Logic includes a UI dependency:\n  ${listing}")
+  message(FATAL_ERROR "Includes of a directory above:\n  ${listing}")
 endif()

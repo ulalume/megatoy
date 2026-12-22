@@ -1,19 +1,24 @@
 #include "preferences.hpp"
+#include "app/library_actions.hpp"
+#include "app/services.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
-#include "gui/layouts.hpp"
-#include "gui/window_title.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "gui/envelope/envelope_curve.hpp"
+#include "gui/gui_manager.hpp"
 #include "gui/input/key_name_utils.hpp"
 #include "gui/input/keyboard_typing.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
+#include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/styles/theme.hpp"
+#include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/window_title.hpp"
+#include "midi/midi_backend.hpp"
 #include "platform/platform_config.hpp"
 #include "side_list.hpp"
 #include "view_patch_drop.hpp"
+#include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 #include <algorithm>
 #include <array>
@@ -131,12 +136,9 @@ bool clear_requested() {
          ImGui::IsMouseReleased(ImGuiMouseButton_Right);
 }
 
-/**
- * The layout's slots as piano keys from C, each showing the keyboard key that
- * plays it: "?" while it waits for one, nothing for none, and in the warning
- * colour when another key has the same one. A click starts or stops waiting;
- * a right click (a long press on a touch screen) clears the slot.
- */
+/// The layout's slots as piano keys from C, each with the key that plays it,
+/// "?" while it waits for one, in the warning colour when another slot has the
+/// same. A click starts or stops waiting; a right click clears the slot.
 void render_layout_piano(CustomKeysEditorState &state, std::size_t keyboard,
                          std::vector<int> &slots,
                          const std::map<SDL_Scancode, int> &usage) {
@@ -390,14 +392,14 @@ std::string scale_label(float factor) {
   return std::to_string(static_cast<int>(std::lround(factor * 100.0f))) + "%";
 }
 
-void render_ui_scale_combo(PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
+void render_ui_scale_combo(UiContext &ctx) {
+  auto &ui_prefs = ctx.state.prefs;
 
   std::vector<std::string> labels;
-  labels.push_back(
-      "Auto (" +
-      scale_label(ui::scale::resolve(ui::scale::kAuto, context.display_scale)) +
-      ")");
+  labels.push_back("Auto (" +
+                   scale_label(ui::scale::resolve(ui::scale::kAuto,
+                                                  ctx.gui.display_scale())) +
+                   ")");
   for (const float factor : ui::scale::kChoices) {
     labels.push_back(scale_label(factor));
   }
@@ -420,9 +422,7 @@ void render_ui_scale_combo(PreferencesContext &context) {
                 static_cast<int>(label_pointers.size()))) {
     ui_prefs.ui_scale =
         index == 0 ? ui::scale::kAuto : ui::scale::kChoices[index - 1];
-    if (context.apply_ui_scale) {
-      context.apply_ui_scale(ui_prefs.ui_scale);
-    }
+    ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
   }
 }
 
@@ -434,9 +434,9 @@ void section_title(const char *title, bool first = false) {
   ImGui::SeparatorText(title);
 }
 
-void render_appearance_page(PreferencesContext &context) {
-  auto &prefs = context.preferences;
-  auto &ui_prefs = context.ui_prefs;
+void render_appearance_page(UiContext &ctx) {
+  auto &prefs = ctx.services.preference_manager;
+  auto &ui_prefs = ctx.state.prefs;
 
   const auto &themes = ui::styles::available_themes();
   int current_theme_index = 0;
@@ -457,9 +457,7 @@ void render_appearance_page(PreferencesContext &context) {
         current_theme_index = i;
         auto selected_id = themes[i].id;
         prefs.set_theme(selected_id);
-        if (context.apply_theme) {
-          context.apply_theme(selected_id);
-        }
+        ctx.gui.set_theme(selected_id);
       }
       if (is_selected) {
         ImGui::SetItemDefaultFocus();
@@ -468,17 +466,15 @@ void render_appearance_page(PreferencesContext &context) {
     ui::end_combo();
   }
 
-  render_ui_scale_combo(context);
+  render_ui_scale_combo(ctx);
 
-  if (context.apply_title_bar &&
+  if (ctx.gui.supports_custom_header() &&
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
-    context.apply_title_bar(ui_prefs.use_system_title_bar);
+    ctx.gui.use_system_title_bar(ui_prefs.use_system_title_bar);
   }
 }
 
-void render_editor_page(PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
-
+void render_editor_page(UIPreferences &ui_prefs) {
   section_title("Operators", true);
   static constexpr const char *multi_edit_modes[] = {
       "Relative (keep the distance between operators)",
@@ -491,17 +487,16 @@ void render_editor_page(PreferencesContext &context) {
   ImGui::TextWrapped("Applies while several operators are selected.");
 
   section_title("Envelope");
-  int reference_note = std::clamp(ui_prefs.envelope_reference_midi_note,
-                                  ui::envelope::kMinReferenceMidiNote,
-                                  ui::envelope::kMaxReferenceMidiNote);
+  int reference_note =
+      std::clamp(ui_prefs.envelope_reference_midi_note,
+                 ym2612::kMinReferenceMidiNote, ym2612::kMaxReferenceMidiNote);
   // A slider over MIDI numbers showing the note it lands on, the same way the
   // keyboard's octave slider shows the range it covers.
   const std::string note_name =
       ym2612::Note::from_midi_note(static_cast<uint8_t>(reference_note)).name();
   if (ImGui::SliderInt("Reference note", &reference_note,
-                       ui::envelope::kMinReferenceMidiNote,
-                       ui::envelope::kMaxReferenceMidiNote,
-                       note_name.c_str())) {
+                       ym2612::kMinReferenceMidiNote,
+                       ym2612::kMaxReferenceMidiNote, note_name.c_str())) {
     ui_prefs.envelope_reference_midi_note = reference_note;
   }
   ImGui::TextWrapped(
@@ -511,11 +506,12 @@ void render_editor_page(PreferencesContext &context) {
 
 // The folders and the built-in presets: where the library's patches come
 // from.
-void render_library_page(PreferencesContext &context) {
+void render_library_page(UiContext &ctx) {
+  auto &preferences = ctx.services.preference_manager;
   ImGui::TextWrapped("megatoy reads patches from the folders you add here.");
   ImGui::Spacing();
 
-  const auto &folders = context.preferences.workspace().folders();
+  const auto &folders = preferences.workspace().folders();
   if (folders.empty()) {
     ImGui::TextColored(styles::color(styles::MegatoyCol::TextMuted),
                        "No folders added yet.");
@@ -540,7 +536,7 @@ void render_library_page(PreferencesContext &context) {
     }
     ImGui::EndDisabled();
 
-    if (!context.preferences.workspace_folder_is_protected(folder.path)) {
+    if (!preferences.workspace_folder_is_protected(folder.path)) {
       ImGui::SameLine();
       const char *remove_label =
           megatoy::platform::is_web() ? "Delete" : "Remove";
@@ -565,7 +561,7 @@ void render_library_page(PreferencesContext &context) {
 
     // The first writable folder is where new patches land.
     if (folder.available && folder.writable &&
-        context.preferences.workspace().default_save_folder() == folder.path) {
+        preferences.workspace().default_save_folder() == folder.path) {
       ImGui::SameLine();
       ImGui::TextColored(styles::color(styles::MegatoyCol::TextHighlight),
                          "(default)");
@@ -576,33 +572,26 @@ void render_library_page(PreferencesContext &context) {
 
   ImGui::Spacing();
   if (ImGui::Button("Add Folder...")) {
-    context.open_add_folder_dialog = true;
+    ctx.state.open_add_folder_dialog = true;
   }
 
-  bool show_presets = context.preferences.show_builtin_presets();
+  bool show_presets = preferences.show_builtin_presets();
   if (ImGui::Checkbox("Show built-in presets", &show_presets)) {
-    context.preferences.set_show_builtin_presets(show_presets);
-    if (context.sync_workspace) {
-      context.sync_workspace();
-    }
+    preferences.set_show_builtin_presets(show_presets);
+    ctx.services.patch_session.sync_workspace();
   }
 
   if (folder_to_remove) {
-    if (context.remove_workspace_folder) {
-      context.remove_workspace_folder(*folder_to_remove);
-    }
+    app::request_workspace_folder_removal(ctx, *folder_to_remove);
   } else if (reorder) {
-    context.preferences.reorder_workspace_folder(reorder->first,
-                                                 reorder->second);
-    if (context.sync_workspace) {
-      context.sync_workspace();
-    }
+    preferences.reorder_workspace_folder(reorder->first, reorder->second);
+    ctx.services.patch_session.sync_workspace();
   }
 }
 
-void render_sound_page(PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
-
+/// `platform_default` is the frames the audio device uses when the buffer
+/// preference is unset.
+void render_sound_page(UIPreferences &ui_prefs, int platform_default) {
   section_title("Emulation", true);
   static constexpr const char *cores[] = {"Nuked-OPN2 (accurate)",
                                           "ymfm (fast)"};
@@ -616,11 +605,9 @@ void render_sound_page(PreferencesContext &context) {
   ui::combo("Chip", &ui_prefs.ym2612_chip_type, chip_types,
             static_cast<int>(std::size(chip_types)));
 
-  section_title("Audio");
-  // The frames the device ends up with, where the app chooses them: the web's
-  // audio worklet renders in the browser's own fixed blocks.
-  const int platform_default = context.default_audio_buffer_frames;
+  // 0 on the web: its audio worklet renders in the browser's fixed blocks.
   if (platform_default > 0) {
+    section_title("Audio");
     std::vector<std::string> buffer_labels;
     std::vector<const char *> buffer_label_pointers;
     buffer_labels.reserve(std::size(kAudioBufferChoices));
@@ -657,8 +644,8 @@ void render_sound_page(PreferencesContext &context) {
                   &ui_prefs.steal_oldest_note_when_full);
 }
 
-void render_midi_page(PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
+void render_midi_page(UiContext &ctx) {
+  auto &ui_prefs = ctx.state.prefs;
 
   section_title("Velocity", true);
   ImGui::Checkbox("Use MIDI velocity", &ui_prefs.use_velocity);
@@ -673,30 +660,28 @@ void render_midi_page(PreferencesContext &context) {
   ImGui::Checkbox("Use mod wheel (vibrato)", &ui_prefs.use_mod_wheel);
 
   section_title("Devices");
-  if (!context.midi_status_message.empty()) {
-    ImGui::TextWrapped("%s", context.midi_status_message.c_str());
+  const auto status =
+      ctx.midi
+          ? ctx.midi->status()
+          : MidiBackend::StatusInfo{.message = "MIDI backend unavailable."};
+  if (!status.message.empty()) {
+    ImGui::TextWrapped("%s", status.message.c_str());
   }
-  if (context.show_web_midi_button) {
-    if (context.web_midi_button_disabled) {
-      ImGui::BeginDisabled();
-    }
+  if (status.show_enable_button) {
+    ImGui::BeginDisabled(status.enable_button_disabled);
     if (ImGui::Button("Enable WebMIDI")) {
-      if (context.request_web_midi) {
-        context.request_web_midi();
-      }
+      ctx.midi->request_access();
     }
-    if (context.web_midi_button_disabled) {
-      ImGui::EndDisabled();
-    }
+    ImGui::EndDisabled();
   }
 
-  if (context.connected_midi_devices.empty()) {
+  const auto &devices = ctx.state.connected_midi_inputs;
+  if (devices.empty()) {
     ImGui::TextUnformatted("No MIDI devices detected.");
   } else {
-    ImGui::Text("Connected Devices (%zu)",
-                context.connected_midi_devices.size());
+    ImGui::Text("Connected Devices (%zu)", devices.size());
     ImGui::Indent();
-    for (const auto &name : context.connected_midi_devices) {
+    for (const auto &name : devices) {
       ImGui::BulletText("%s", name.c_str());
     }
     ImGui::Unindent();
@@ -704,9 +689,7 @@ void render_midi_page(PreferencesContext &context) {
 }
 
 /// The computer's keyboard, played as a piano.
-void render_keyboard_page(PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
-
+void render_keyboard_page(UIPreferences &ui_prefs) {
   static constexpr const char *kLayouts[] = {"One Keyboard", "Two Keyboards"};
   constexpr TypingKeyboardLayout kLayoutValues[] = {
       TypingKeyboardLayout::OneKeyboard, TypingKeyboardLayout::TwoKeyboards};
@@ -735,11 +718,12 @@ void render_keyboard_page(PreferencesContext &context) {
 
 } // namespace
 
-void render_preferences_window(const char *title, PreferencesContext &context) {
-  auto &ui_prefs = context.ui_prefs;
-  const bool open_sound_tab = std::exchange(context.open_sound_tab, false);
+void render_preferences_window(const char *title, UiContext &ctx) {
+  auto &state = ctx.state;
+  const bool open_sound_tab =
+      std::exchange(state.open_sound_preferences, false);
   const bool focus =
-      std::exchange(context.open_preferences, false) || open_sound_tab;
+      std::exchange(state.open_preferences, false) || open_sound_tab;
 
   ImGui::SetNextWindowSize(ui::scale::px(ImVec2(480, 260)),
                            ImGuiCond_FirstUseEver);
@@ -776,22 +760,23 @@ void render_preferences_window(const char *title, PreferencesContext &context) {
     if (ImGui::BeginChild("##preference_page")) {
       switch (page) {
       case 0:
-        render_appearance_page(context);
+        render_appearance_page(ctx);
         break;
       case 1:
-        render_library_page(context);
+        render_library_page(ctx);
         break;
       case 2:
-        render_editor_page(context);
+        render_editor_page(state.prefs);
         break;
       case kSoundPage:
-        render_sound_page(context);
+        render_sound_page(state.prefs,
+                          ctx.services.audio_manager.default_buffer_frames());
         break;
       case 4:
-        render_midi_page(context);
+        render_midi_page(ctx);
         break;
       default:
-        render_keyboard_page(context);
+        render_keyboard_page(state.prefs);
         break;
       }
     }
@@ -801,8 +786,5 @@ void render_preferences_window(const char *title, PreferencesContext &context) {
 
   view_patch_drop_target();
   ImGui::End();
-
-  // The flag is consumed by the main menu, which owns the single folder
-  // picker so the two entry points cannot open it twice.
 }
 } // namespace ui
