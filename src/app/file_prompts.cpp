@@ -47,16 +47,29 @@ void request_add_workspace_folder(AppContext &ctx) {
         add_imported_folder(ctx, result, "Folder import failed: ");
       });
 #else
-  auto &preferences = ctx.services.preference_manager;
   std::filesystem::path chosen;
-  if (platform::file_dialog::pick_folder(preferences.last_save_directory(),
-                                         chosen) !=
+  if (platform::file_dialog::pick_folder(
+          ctx.services.preference_manager.last_save_directory(), chosen) ==
       platform::file_dialog::DialogResult::Ok) {
-    return;
+    add_workspace_folder(
+        ctx, chosen, [&ctx]() { ctx.services.patch_session.sync_workspace(); });
   }
+#endif
+}
+
+void add_workspace_folder(AppContext &ctx, const std::filesystem::path &folder,
+                          std::function<void()> added) {
+  auto &preferences = ctx.services.preference_manager;
+#if defined(MEGATOY_PLATFORM_WEB)
+  if (preferences.add_workspace_folder(folder)) {
+    added();
+  } else {
+    megatoy::status::warning("\"" + folder.filename().string() +
+                             "\" is already in the workspace.");
+  }
+#else
   patches::add_chosen_workspace_folder(
-      preferences, chosen,
-      [&ctx]() { ctx.services.patch_session.sync_workspace(); },
+      preferences, folder, std::move(added),
       [&ctx](const std::string &message, std::function<void()> proceed) {
         ctx.state.danger_confirmation_state.request_merge_folders(
             message, std::move(proceed));

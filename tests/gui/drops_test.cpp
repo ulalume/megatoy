@@ -1,3 +1,4 @@
+#include "app/drop_actions.hpp"
 #include "app/file_prompts.hpp"
 #include "gui/os_file_drop.hpp"
 #include "gui/ui_frame_contexts.hpp"
@@ -13,8 +14,7 @@ namespace fs = std::filesystem;
 using namespace ui::renderer_detail;
 
 void drop(LibraryApp &app, const fs::path &path) {
-  auto environment = make_drop_environment(app.context);
-  drop_actions::handle_drop(environment, path);
+  app::handle_drop(app.context, path);
 }
 
 /// A folder joins the workspace once a worker has read it.
@@ -81,10 +81,9 @@ TEST_CASE("a drop onto one place leaves the documents alone") {
   app.add_bank("disk/bank.opm", {1, 2});
   const auto before = app.text();
   std::string taken;
-  auto environment = make_drop_environment(app.context);
   const auto drop_into = [&](const char *path) {
-    drop_actions::handle_drop_into(
-        environment, app.root / path,
+    app::handle_drop_into(
+        app.context, app.root / path,
         [&taken](const ym2612::Patch &patch, const fs::path &file) {
           taken += file.filename().string() + " " +
                    std::to_string(patch.instrument.algorithm) + "\n";
@@ -92,7 +91,7 @@ TEST_CASE("a drop onto one place leaves the documents alone") {
   };
   drop_into("disk/solo.dmp");
   drop_into("disk/bank.opm");
-  drop_actions::apply_selection(environment, 1);
+  app::apply_dropped_patch(app.context, 1);
   CHECK(taken == "solo.dmp 4\nbank.opm 2\n");
   drop_into("disk");
   CHECK(taken == "solo.dmp 4\nbank.opm 2\n");

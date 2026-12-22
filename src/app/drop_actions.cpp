@@ -1,137 +1,79 @@
 #include "app/drop_actions.hpp"
 
+#include "app/document_actions.hpp"
+#include "app/file_prompts.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
 #include "formats/patch_loader.hpp"
-#include "platform/platform_config.hpp"
-#if !defined(MEGATOY_PLATFORM_WEB)
-#include "patches/chosen_workspace_folder.hpp"
-#endif
+#include <string>
 #include <system_error>
 #include <utility>
-#include <vector>
 
-namespace drop_actions {
+namespace app {
 namespace {
 
-void handle_multi(Environment &env, std::vector<ym2612::Patch> patches,
-                  const std::filesystem::path &path) {
-  auto &drop = env.state.drop_state;
-  drop.instruments = std::move(patches);
-  drop.pending_instruments_path = path;
-  drop.selected_instrument = 0;
-  drop.show_picker_for_multiple_instruments = true;
-}
-
-void handle_failure(Environment &env, const std::string &message) {
-  reset_drop_state(env.state.drop_state);
+void fail_drop(AppContext &ctx, const std::string &message) {
+  cancel_drop(ctx);
   megatoy::status::error(message.empty() ? "Unsupported file format."
                                          : message);
 }
 
-/// The patch in the file at `path` goes to `apply`, after a pick where the
-/// file holds several.
-void load_file(Environment &env, const std::filesystem::path &path,
-               ApplyPatchFn apply) {
-  auto result = formats::load_patch_from_file(path);
-  switch (result.status) {
-  case formats::PatchLoadStatus::Success:
-    if (result.patches.empty()) {
-      handle_failure(env, "No instruments found.");
-      return;
-    }
-    reset_drop_state(env.state.drop_state);
-    if (apply) {
-      apply(result.patches[0], path);
-    }
-    break;
-  case formats::PatchLoadStatus::MultiInstrument:
-    handle_multi(env, std::move(result.patches), path);
-    env.state.drop_state.apply = std::move(apply);
-    break;
-  case formats::PatchLoadStatus::Failure:
-  default:
-    handle_failure(env, result.message);
-    break;
-  }
-}
-
 } // namespace
 
-void reset_drop_state(AppState::DropState &drop) {
-  drop.instruments.clear();
-  drop.pending_instruments_path.clear();
-  drop.selected_instrument = 0;
-  drop.show_picker_for_multiple_instruments = false;
-  drop.apply = nullptr;
-}
-
-void handle_drop(Environment &env, const std::filesystem::path &path) {
-  auto &drop = env.state.drop_state;
-
-  // A dropped directory is a workspace addition, not a patch load: the same
-  // gesture as dragging a folder into an editor.
+void handle_drop(AppContext &ctx, const std::filesystem::path &path) {
   std::error_code ec;
-  if (std::filesystem::is_directory(path, ec)) {
-#if defined(MEGATOY_PLATFORM_WEB)
-    if (env.services.preference_manager.add_workspace_folder(path)) {
-      env.services.patch_session.sync_workspace();
-      megatoy::status::success("Added \"" + path.filename().string() +
-                               "\" to the workspace.");
-    } else {
-      megatoy::status::warning("\"" + path.filename().string() +
-                               "\" is already in the workspace.");
-    }
-#else
-    auto &services = env.services;
-    auto &danger = env.state.danger_confirmation_state;
-    patches::add_chosen_workspace_folder(
-        services.preference_manager, path,
-        [&services, name = path.filename().string()]() {
-          services.patch_session.sync_workspace();
-          megatoy::status::success("Added \"" + name + "\" to the workspace.");
-        },
-        [&danger](const std::string &message, std::function<void()> proceed) {
-          danger.request_merge_folders(message, std::move(proceed));
-        });
-#endif
-    reset_drop_state(drop);
+  if (!std::filesystem::is_directory(path, ec)) {
+    handle_drop_into(ctx, path,
+                     [&ctx](const ym2612::Patch &patch,
+                            const std::filesystem::path &source_path) {
+                       open_dropped_patch(ctx, patch, source_path);
+                     });
     return;
   }
-
-  load_file(env, path, env.apply_patch);
+  add_workspace_folder(ctx, path, [&ctx, name = path.filename().string()]() {
+    ctx.services.patch_session.sync_workspace();
+    megatoy::status::success("Added \"" + name + "\" to the workspace.");
+  });
+  cancel_drop(ctx);
 }
 
-void handle_drop_into(Environment &env, const std::filesystem::path &path,
-                      ApplyPatchFn apply) {
+void handle_drop_into(AppContext &ctx, const std::filesystem::path &path,
+                      AppState::DropState::ApplyPatch apply) {
   std::error_code ec;
   if (std::filesystem::is_directory(path, ec)) {
-    handle_failure(env, "Drop a patch file here, not a folder.");
+    fail_drop(ctx, "Drop a patch file here, not a folder.");
     return;
   }
-  load_file(env, path, std::move(apply));
+  auto result = formats::load_patch_from_file(path);
+  if (result.status == formats::PatchLoadStatus::MultiInstrument) {
+    auto &drop = ctx.state.drop_state;
+    drop.instruments = std::move(result.patches);
+    drop.pending_instruments_path = path;
+    drop.selected_instrument = 0;
+    drop.show_picker_for_multiple_instruments = true;
+    drop.apply = std::move(apply);
+  } else if (result.status != formats::PatchLoadStatus::Success) {
+    fail_drop(ctx, result.message);
+  } else if (result.patches.empty()) {
+    fail_drop(ctx, "No instruments found.");
+  } else {
+    cancel_drop(ctx);
+    apply(result.patches.front(), path);
+  }
 }
 
-void apply_selection(Environment &env, size_t index) {
-  auto &drop = env.state.drop_state;
+void apply_dropped_patch(AppContext &ctx, std::size_t index) {
+  auto drop = std::exchange(ctx.state.drop_state, {});
   if (index >= drop.instruments.size()) {
-    reset_drop_state(drop);
     return;
   }
-
-  ym2612::Patch patch_to_apply = drop.instruments[index];
-  if (patch_to_apply.name.empty()) {
-    patch_to_apply.name = drop.pending_instruments_path.stem().string();
+  auto &patch = drop.instruments[index];
+  if (patch.name.empty()) {
+    patch.name = drop.pending_instruments_path.stem().string();
   }
-
-  const auto path = drop.pending_instruments_path;
-  auto apply = drop.apply ? std::move(drop.apply) : env.apply_patch;
-  reset_drop_state(drop);
-  if (apply) {
-    apply(patch_to_apply, path);
-  }
+  drop.apply(patch, drop.pending_instruments_path);
 }
 
-void cancel_selection(AppState::DropState &drop) { reset_drop_state(drop); }
+void cancel_drop(AppContext &ctx) { ctx.state.drop_state = {}; }
 
-} // namespace drop_actions
+} // namespace app

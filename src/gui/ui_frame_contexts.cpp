@@ -22,14 +22,6 @@
 
 namespace ui::renderer_detail {
 
-drop_actions::Environment make_drop_environment(AppContext &ctx) {
-  return {
-      ctx.services, ctx.state,
-      [&ctx](const ym2612::Patch &patch, const std::filesystem::path &path) {
-        app::open_dropped_patch(ctx, patch, path);
-      }};
-}
-
 namespace {
 
 DocumentUi &active_document_ui(UiContext &ctx) {
@@ -85,12 +77,8 @@ FooterBarContext make_footer_bar_context(UiContext &ctx) {
 
 PatchDropContext make_patch_drop_context(UiContext &ctx) {
   auto &state = ctx.state;
-  return {state.drop_state,
-          [&ctx]() { drop_actions::cancel_selection(ctx.state.drop_state); },
-          [&ctx](size_t index) {
-            auto env = make_drop_environment(ctx);
-            drop_actions::apply_selection(env, index);
-          }};
+  return {state.drop_state, [&ctx]() { app::cancel_drop(ctx); },
+          [&ctx](size_t index) { app::apply_dropped_patch(ctx, index); }};
 }
 
 ConfirmationDialogContext make_confirmation_context(UiContext &ctx) {
@@ -140,9 +128,8 @@ PatchLabContext make_patch_lab_context(UiContext &ctx) {
           },
           [&ctx]() { app::commit_change(ctx); },
           [&ctx](const std::filesystem::path &path,
-                 drop_actions::ApplyPatchFn apply) {
-            auto env = make_drop_environment(ctx);
-            drop_actions::handle_drop_into(env, path, std::move(apply));
+                 AppState::DropState::ApplyPatch apply) {
+            app::handle_drop_into(ctx, path, std::move(apply));
           }};
 }
 

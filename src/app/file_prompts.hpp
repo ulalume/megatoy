@@ -4,6 +4,8 @@
 
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
+#include <filesystem>
+#include <functional>
 #include <string>
 
 struct AppContext;
@@ -27,6 +29,11 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request);
  * workspace once it has been read or copied, several frames later.
  */
 void request_add_workspace_folder(AppContext &ctx);
+
+/// Brings `folder`, on disk or in browser storage, into the workspace, first
+/// asking whether to merge the ones inside it. `added` runs once it is there.
+void add_workspace_folder(AppContext &ctx, const std::filesystem::path &folder,
+                          std::function<void()> added);
 
 #if defined(MEGATOY_PLATFORM_WEB)
 /// Adds the folder an import left in browser storage to the workspace and

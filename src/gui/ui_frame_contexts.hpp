@@ -1,6 +1,5 @@
 #pragma once
 
-#include "app/drop_actions.hpp"
 #include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"
@@ -12,16 +11,11 @@
 #include "gui/components/preferences.hpp"
 #include "gui/components/waveform.hpp"
 
-struct AppContext;
-
 namespace ui {
 struct UiContext;
 }
 
 namespace ui::renderer_detail {
-
-/// Where a dropped file goes when no place took it: the editor.
-drop_actions::Environment make_drop_environment(AppContext &ctx);
 
 /// References and callbacks for windows, retained for one UiContext.
 struct FrameContexts {

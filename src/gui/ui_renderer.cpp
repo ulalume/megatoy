@@ -149,11 +149,8 @@ void render_all(UiContext &ctx) {
 
   render_save_export_popup_host(ctx);
   // Files let go where nothing takes them open in the editor.
-  if (auto dropped = os_file_drop::take(); !dropped.empty()) {
-    auto env = make_drop_environment(ctx);
-    for (const auto &path : dropped) {
-      drop_actions::handle_drop(env, path);
-    }
+  for (const auto &path : os_file_drop::take()) {
+    app::handle_drop(ctx, path);
   }
   app::check_undo_offer(ctx.services.patch_session);
   render_status_toasts();

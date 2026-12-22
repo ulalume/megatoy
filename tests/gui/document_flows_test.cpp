@@ -1,3 +1,4 @@
+#include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
 #include "gui/input/document_shortcuts.hpp"
 #include "gui/save_export_popups.hpp"
@@ -36,8 +37,7 @@ void draw_save_as(LibraryApp &app) {
 }
 
 patches::DocumentId drop(LibraryApp &app, const fs::path &file) {
-  auto environment = make_drop_environment(app.context);
-  drop_actions::handle_drop(environment, file);
+  handle_drop(app.context, file);
   return app.session.active_document_id();
 }
 
