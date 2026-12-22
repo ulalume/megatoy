@@ -282,6 +282,8 @@ void abort_active(bool cancelled, std::string error) {
           error.empty()) {
         error = std::move(rollback_error);
       }
+      // Browser storage may have been given it already.
+      request_storage_persist();
     } else {
       g_active_import->stager->abort();
     }
