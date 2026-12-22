@@ -39,6 +39,11 @@ struct OperatorCommandContext {
   std::function<void()> commit_history;
 };
 
+struct DrawnDocument;
+
+/// The commands on the document being drawn.
+OperatorCommandContext operator_commands(const DrawnDocument &drawn);
+
 bool can_copy_operator(const OperatorEditState &state);
 bool can_paste_operator(const OperatorEditState &state,
                         const ym2612::OperatorClipboard &clipboard);

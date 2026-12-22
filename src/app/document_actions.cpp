@@ -55,6 +55,22 @@ void redo(AppContext &ctx) {
   restore(ctx, ctx.services.history().redo(), &History::Step::after);
 }
 
+void begin_change(AppContext &ctx, patches::DocumentId document,
+                  const std::string &label, const std::string &merge_key) {
+  activate_document(ctx, document);
+  begin_change(ctx, label, merge_key);
+}
+
+void undo(AppContext &ctx, patches::DocumentId document) {
+  activate_document(ctx, document);
+  undo(ctx);
+}
+
+void redo(AppContext &ctx, patches::DocumentId document) {
+  activate_document(ctx, document);
+  redo(ctx);
+}
+
 void activate_document(AppContext &ctx, patches::DocumentId document) {
   auto &session = ctx.services.patch_session;
   if (document == session.active_document_id() ||

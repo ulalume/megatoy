@@ -163,4 +163,42 @@ TEST_CASE("each document has its own history") {
   CHECK(view.documents.count(first) == 1);
 }
 
+/// Each document is drawn in a window of its own, any of which can be the
+/// one edited or undone in.
+TEST_CASE("a change on another document makes it the active one") {
+  App app;
+  auto &context = app.context;
+  auto &session = app.services.patch_session;
+  auto &histories = app.services.histories;
+  const auto first = session.active_document_id();
+  ym2612::Patch other;
+  other.instrument.algorithm = 2;
+  const auto second = session.open_document(other, {});
+  const auto algorithm = [&] {
+    return session.find_document(second)->patch().instrument.algorithm;
+  };
+  CHECK(session.active_document_id() == first);
+
+  // The edit left open on the first document is dropped, not its contents.
+  app::begin_change(context, "Feedback", "Feedback");
+  session.current_patch().instrument.feedback = 5;
+  app::begin_change(context, second, "Algorithm", {});
+  CHECK(session.active_document_id() == second);
+  session.find_document(second)->patch().instrument.algorithm = 6;
+  app::commit_change(context);
+  CHECK(histories[second].undo_label() == "Algorithm");
+  CHECK(!histories[first].can_undo());
+  CHECK(session.find_document(first)->patch().instrument.feedback == 5);
+
+  CHECK(session.activate(first));
+  app::undo(context, second);
+  CHECK(session.active_document_id() == second);
+  CHECK(algorithm() == 2);
+  CHECK(session.activate(first));
+  app::redo(context, second);
+  CHECK(session.active_document_id() == second);
+  CHECK(algorithm() == 6);
+  CHECK(!histories[first].can_undo());
+}
+
 } // namespace

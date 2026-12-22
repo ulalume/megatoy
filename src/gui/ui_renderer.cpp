@@ -12,6 +12,7 @@
 #include "gui/components/main_menu.hpp"
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_drop.hpp"
+#include "gui/components/patch_editor.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/preferences.hpp"
@@ -28,11 +29,9 @@
 #include "gui/web_storage_dialogs.hpp"
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
-#include "ui_frame_contexts.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
 #endif
-#include <cassert>
 #include <imgui.h>
 #include <string>
 
@@ -55,13 +54,7 @@ void render_save_export_popup_host(UiContext &ctx) {
 
 } // namespace
 
-using namespace renderer_detail;
-
 void render_all(UiContext &ctx) {
-  static FrameContexts contexts(ctx);
-  // The cache is only valid for the UiContext it captured.
-  assert(contexts.owner == &ctx);
-
   app::begin_frame(ctx);
   ctx.view.prune_documents([&ctx](patches::DocumentId id) {
     return ctx.services.patch_session.find_document(id) != nullptr;
@@ -83,7 +76,7 @@ void render_all(UiContext &ctx) {
 #else
   render_folder_scan_dialog();
 #endif
-  render_patch_editors(contexts.patch_editor, ctx.state.save_as_state);
+  render_patch_editors(ctx);
   // Each panel's title in full and as its icon alone, for a narrow window.
   struct PanelTitle {
     std::string full;
@@ -109,7 +102,7 @@ void render_all(UiContext &ctx) {
   render_midi_keyboard(soft_keyboard.get(), ctx);
   render_patch_lab(patch_lab.get(), ctx);
   render_waveform(waveform.get(), ctx);
-  render_patch_editor_tab_buttons(contexts.patch_editor);
+  render_patch_editor_tab_buttons(ctx);
   window_chrome::keep_trailing_room();
   if (const auto drop = take_view_patch_drop()) {
     if (const auto *entry =

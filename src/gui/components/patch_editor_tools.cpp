@@ -1,5 +1,7 @@
 #include "patch_editor_tools.hpp"
 
+#include "app/document_actions.hpp"
+#include "app/services.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "gui/components/envelope_image.hpp"
 #include "gui/components/named_slider.hpp"
@@ -24,12 +26,12 @@ namespace {
 using SliderState = EnvelopeState::SliderState;
 
 /// Lights on each operator the fields `tweak` moves, as its own slider would.
-void light_tweak_fields(PatchEditorContext &context,
+void light_tweak_fields(DocumentUi &ui,
                         const ym2612::ChannelInstrument &instrument,
                         patch_lab::Tweak tweak, SliderState lit) {
   const auto fields = patch_lab::tweak_fields(instrument, tweak);
   for (int slot = 0; slot < 4; ++slot) {
-    auto &quick = context.envelope_state(slot).quick_edit;
+    auto &quick = ui.envelope_states[slot].quick_edit;
     // The fields come in register order; the editor's slots are OP1..OP4.
     const auto &moved =
         fields[static_cast<std::size_t>(ym2612::operator_register_index(slot))];
@@ -49,11 +51,11 @@ void light_tweak_fields(PatchEditorContext &context,
 
 /// Draws one slider, lit as `from_handle` too, which is how a handle on the
 /// sketch that moves the same thing is pointed at; returns how it is lit.
-SliderState render_quick_edit_slider(PatchEditorContext &context,
-                                     ym2612::ChannelInstrument &instrument,
+SliderState render_quick_edit_slider(const DrawnDocument &drawn,
                                      const char *label, patch_lab::Tweak tweak,
                                      SliderState from_handle) {
-  auto &base = context.document_ui(context.document).quick_edit_base;
+  auto &instrument = drawn.document.patch().instrument;
+  auto &base = drawn.ui.quick_edit_base;
   const auto value = patch_lab::tweak_value(instrument, tweak);
   const auto range = patch_lab::tweak_range(base.value_or(instrument), tweak);
   // While dragged, how far the drag has gone; otherwise the register.
@@ -92,13 +94,14 @@ SliderState render_quick_edit_slider(PatchEditorContext &context,
                                                        : SliderState::None,
                               from_handle);
   if (lit != SliderState::None) {
-    light_tweak_fields(context, instrument, tweak, lit);
+    light_tweak_fields(drawn.ui, instrument, tweak, lit);
   }
 
   if (ImGui::IsItemActivated()) {
     base = instrument;
     // Empty merge key: each drag is its own undo step.
-    context.begin_history(std::string("Quick Edit ") + label, {});
+    app::begin_change(drawn.ctx, drawn.document.id(),
+                      std::string("Quick Edit ") + label, {});
   }
   if (changed && base) {
     instrument = patch_lab::with_tweak(*base, tweak, shown);
@@ -107,7 +110,7 @@ SliderState render_quick_edit_slider(PatchEditorContext &context,
     base.reset();
   }
   if (ImGui::IsItemDeactivatedAfterEdit()) {
-    context.commit_history();
+    app::commit_change(drawn.ctx);
   }
   return lit;
 }
@@ -284,11 +287,11 @@ void draw_quick_edit_sketch(const ym2612::ChannelInstrument &instrument,
  * pointer's travel from the press moves what it stands for, from the
  * instrument as it was, by the sketch's own scale.
  */
-SketchPointer drag_quick_edit_sketch(PatchEditorContext &context,
-                                     ym2612::ChannelInstrument &instrument,
+SketchPointer drag_quick_edit_sketch(const DrawnDocument &drawn,
                                      const ImVec2 &min, const ImVec2 &size) {
   static SketchHandle held = SketchHandle::None;
-  auto &base = context.document_ui(context.document).quick_edit_base;
+  auto &instrument = drawn.document.patch().instrument;
+  auto &base = drawn.ui.quick_edit_base;
   ImGui::InvisibleButton("##quick_edit_sketch", size);
   SketchPointer pointer;
   const bool over = ImGui::IsItemHovered();
@@ -303,7 +306,8 @@ SketchPointer drag_quick_edit_sketch(PatchEditorContext &context,
     if (held != SketchHandle::None) {
       base = instrument;
       // Empty merge key: each drag is its own undo step.
-      context.begin_history("Quick Edit Envelope", {});
+      app::begin_change(drawn.ctx, drawn.document.id(), "Quick Edit Envelope",
+                        {});
     }
   }
 
@@ -354,7 +358,7 @@ SketchPointer drag_quick_edit_sketch(PatchEditorContext &context,
   if (ImGui::IsItemDeactivated()) {
     if (held != SketchHandle::None) {
       base.reset();
-      context.commit_history();
+      app::commit_change(drawn.ctx);
     }
     held = SketchHandle::None;
   }
@@ -374,9 +378,8 @@ SketchPointer drag_quick_edit_sketch(PatchEditorContext &context,
 
 /// Draws the section; returns how tall its contents are, under the header,
 /// or 0 while it is closed.
-float render_quick_edit_section(PatchEditorContext &context,
-                                ym2612::Patch &patch) {
-  if (!section_header("Quick Edit", context.prefs.show_quick_edit)) {
+float render_quick_edit_section(const DrawnDocument &drawn) {
+  if (!section_header("Quick Edit", drawn.ctx.state.prefs.show_quick_edit)) {
     return 0.0f;
   }
   const float top = ImGui::GetCursorPosY();
@@ -384,7 +387,6 @@ float render_quick_edit_section(PatchEditorContext &context,
   const float available = ImGui::GetContentRegionAvail().x;
   const float spacing = ImGui::GetStyle().ItemSpacing.x;
   const float row_spacing = ui::scale::px(1.0f);
-  auto &instrument = patch.instrument;
   // Beside the sliders while they keep a useful width, above them otherwise.
   // The sketch goes first either way, so the sliders know which of them its
   // handle moves.
@@ -399,7 +401,7 @@ float render_quick_edit_section(PatchEditorContext &context,
     ImGui::SetCursorScreenPos(sketch_min);
   }
   const SketchPointer pointer =
-      drag_quick_edit_sketch(context, instrument, sketch_min, sketch_size);
+      drag_quick_edit_sketch(drawn, sketch_min, sketch_size);
   if (beside) {
     ImGui::SetCursorScreenPos(start);
   }
@@ -423,30 +425,30 @@ float render_quick_edit_section(PatchEditorContext &context,
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, row_spacing);
   for (const auto &[label, tweak] : kSliders) {
     lit[static_cast<int>(tweak)] = render_quick_edit_slider(
-        context, instrument, label, tweak,
+        drawn, label, tweak,
         handle_moves(pointer.handle, tweak) ? from_handle : SliderState::None);
   }
   ImGui::PopStyleVar();
   ImGui::EndGroup();
   ImGui::PopItemWidth();
-  draw_quick_edit_sketch(instrument, lit, pointer, sketch_min, sketch_size);
+  draw_quick_edit_sketch(drawn.document.patch().instrument, lit, pointer,
+                         sketch_min, sketch_size);
   section_end("Quick Edit");
   return ImGui::GetCursorPosY() - top;
 }
 
 /// Draws the section, its contents `height` tall, or as tall as the text
 /// when `height` is 0.
-void render_mml_section(PatchEditorContext &context, const ym2612::Patch &patch,
-                        float height) {
-  if (!section_header("MML", context.prefs.show_mml)) {
+void render_mml_section(const DrawnDocument &drawn, float height) {
+  if (!section_header("MML", drawn.ctx.state.prefs.show_mml)) {
     return;
   }
   const float top = ImGui::GetCursorPosY();
   // As it is saved, so the comment names the LFO's rate. Made again only
   // when that changes, not every frame.
-  const ym2612::Patch saved =
-      ym2612::written(patch, context.session.playback());
-  auto &ui = context.document_ui(context.document);
+  const ym2612::Patch saved = ym2612::written(
+      drawn.document.patch(), drawn.ctx.services.patch_session.playback());
+  auto &ui = drawn.ui;
   if (!ui.mml_patch || *ui.mml_patch != saved) {
     ui.mml = formats::adapter::serialize_text(ym2612_format::Format::Mml, saved)
                  .value_or(std::string{});
@@ -478,16 +480,15 @@ void render_mml_section(PatchEditorContext &context, const ym2612::Patch &patch,
 
 } // namespace
 
-void render_patch_editor_tools(PatchEditorContext &context,
-                               ym2612::Patch &patch) {
+void render_patch_editor_tools(const DrawnDocument &drawn) {
   ImGui::Dummy(ImVec2(0.0f, ImGui::GetTextLineHeight()));
   const bool side_by_side =
       ImGui::GetContentRegionAvail().x > ui::scale::px(800.0f);
   ImGui::Columns(side_by_side ? 2 : 1, "##tools_columns", false);
-  const float quick_edit_height = render_quick_edit_section(context, patch);
+  const float quick_edit_height = render_quick_edit_section(drawn);
   ImGui::NextColumn();
   // Beside Quick Edit, as tall as it.
-  render_mml_section(context, patch, side_by_side ? quick_edit_height : 0.0f);
+  render_mml_section(drawn, side_by_side ? quick_edit_height : 0.0f);
   ImGui::Columns(1);
 }
 

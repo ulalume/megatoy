@@ -1,5 +1,8 @@
 #include "gui/components/operator_commands.hpp"
+#include "app/document_actions.hpp"
+#include "app/services.hpp"
 #include "core/status.hpp"
+#include "gui/components/patch_editor.hpp"
 #include "ym2612/operator_text.hpp"
 #include <imgui.h>
 #include <string>
@@ -82,6 +85,17 @@ std::string paste_label(const OperatorEditState &state,
 }
 
 } // namespace
+
+OperatorCommandContext operator_commands(const DrawnDocument &drawn) {
+  auto &ctx = drawn.ctx;
+  return {drawn.document.patch().instrument, drawn.ui.operator_edit,
+          ctx.state.operator_clipboard,
+          [&ctx, id = drawn.document.id()](const std::string &label) {
+            // Empty merge key: two pastes in a row stay two undo steps.
+            app::begin_change(ctx, id, label, {});
+          },
+          [&ctx]() { app::commit_change(ctx); }};
+}
 
 bool can_copy_operator(const OperatorEditState &state) {
   return state.selection.primary >= 0;

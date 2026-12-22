@@ -24,6 +24,12 @@ void commit_change(AppContext &ctx);
 void undo(AppContext &ctx);
 void redo(AppContext &ctx);
 
+/// The same on `document`, which becomes the active one first.
+void begin_change(AppContext &ctx, patches::DocumentId document,
+                  const std::string &label, const std::string &merge_key);
+void undo(AppContext &ctx, patches::DocumentId document);
+void redo(AppContext &ctx, patches::DocumentId document);
+
 /// Make `document` the active one. An edit still open on the previous one is
 /// dropped.
 void activate_document(AppContext &ctx, patches::DocumentId document);

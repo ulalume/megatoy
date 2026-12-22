@@ -19,7 +19,7 @@
 #include <utility>
 
 /// The app with its frames built but not shown, and a mouse and keys to use it
-/// with. One for each process: ui::render_all keeps to the first app it draws.
+/// with. One for each process: the system's menu bar keeps to the first app.
 class DrawnApp {
 public:
   explicit DrawnApp(ImVec2 size) {
