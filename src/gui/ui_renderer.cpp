@@ -8,6 +8,7 @@
 #include "app/services.hpp"
 #include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/folder_scan_dialog.hpp"
+#include "gui/components/main_menu.hpp"
 #include "gui/components/patch_drop.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
@@ -78,7 +79,7 @@ void render_all(UiContext &ctx) {
   platform::web::deliver_staged_files();
 #endif
   os_file_drop::submit_source();
-  render_main_menu(contexts.main_menu);
+  render_main_menu(ctx);
   render_footer_bar(contexts.footer_bar);
   render_patch_drop_feedback(ctx);
   render_confirmation_dialog(ctx);

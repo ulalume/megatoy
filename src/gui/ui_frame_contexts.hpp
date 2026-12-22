@@ -1,7 +1,6 @@
 #pragma once
 
 #include "gui/components/footer_bar.hpp"
-#include "gui/components/main_menu.hpp"
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/components/patch_lab_window.hpp"
@@ -22,7 +21,6 @@ struct FrameContexts {
   FrameContexts &operator=(const FrameContexts &) = delete;
 
   UiContext *owner;
-  MainMenuContext main_menu;
   FooterBarContext footer_bar;
   PatchEditorContext patch_editor;
   PatchSelectorContext patch_selector;

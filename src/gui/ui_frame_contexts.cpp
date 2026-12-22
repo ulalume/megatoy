@@ -7,6 +7,8 @@
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
+#include "gui/components/main_menu.hpp"
+#include "gui/gui_manager.hpp"
 #include "gui/ui_context.hpp"
 #include "midi/midi_backend.hpp"
 #include "platform/platform_config.hpp"
@@ -23,50 +25,6 @@
 namespace ui::renderer_detail {
 
 namespace {
-
-DocumentUi &active_document_ui(UiContext &ctx) {
-  return ctx.view.document_ui(ctx.services.patch_session.active_document_id());
-}
-
-MainMenuContext make_main_menu_context(UiContext &ctx) {
-  auto &state = ctx.state;
-  return {[&ctx]() -> app::History & { return ctx.services.history(); },
-          ctx.gui,
-          ctx.services.preference_manager,
-          state.prefs,
-          state.open_add_folder_dialog,
-#if defined(MEGATOY_PLATFORM_WEB)
-          [&ctx]() { app::request_files_import(ctx); },
-#else
-          {},
-#endif
-          [&ctx]() { app::request_add_workspace_folder(ctx); },
-          [&ctx](const std::filesystem::path &path) {
-            app::request_workspace_folder_removal(ctx, path);
-          },
-          ctx.services.patch_session,
-          state.save_as_state,
-          [&ctx]() { app::undo(ctx); },
-          [&ctx]() { app::redo(ctx); },
-          [&ctx]() -> OperatorEditState & {
-            return active_document_ui(ctx).operator_edit;
-          },
-          state.operator_clipboard,
-          [&ctx](const std::string &label) {
-            // Empty merge key: two operator commands in a row stay two
-            // separate undo steps.
-            app::begin_change(ctx, label, {});
-          },
-          [&ctx]() { app::commit_change(ctx); },
-          [&ctx]() { app::new_patch(ctx); },
-          [&ctx]() {
-            app::request_close_document(
-                ctx, ctx.services.patch_session.active_document_id());
-          },
-          state.open_preferences,
-          state.open_change_log,
-          state.exit_requested};
-}
 
 FooterBarContext make_footer_bar_context(UiContext &ctx) {
   auto &state = ctx.state;
@@ -260,8 +218,7 @@ WaveformContext make_waveform_context(UiContext &ctx) {
 } // namespace
 
 FrameContexts::FrameContexts(UiContext &ctx)
-    : owner(&ctx), main_menu(make_main_menu_context(ctx)),
-      footer_bar(make_footer_bar_context(ctx)),
+    : owner(&ctx), footer_bar(make_footer_bar_context(ctx)),
       patch_editor(make_patch_editor_context(ctx)),
       patch_selector(make_patch_selector_context(ctx)),
       preferences(make_preferences_context(ctx)),
@@ -269,11 +226,11 @@ FrameContexts::FrameContexts(UiContext &ctx)
       patch_lab(make_patch_lab_context(ctx)),
       waveform(make_waveform_context(ctx)) {
   if (!main_menu_is_native()) {
-    patch_selector.menu_button = [this](float size) {
-      render_main_menu_button(main_menu, size);
+    patch_selector.menu_button = [&ctx](float size) {
+      render_main_menu_button(ctx, size);
     };
-    patch_selector.menu_tab_button = [this](ImGuiDockNode *node) {
-      render_main_menu_tab_button(main_menu, node);
+    patch_selector.menu_tab_button = [&ctx](ImGuiDockNode *node) {
+      render_main_menu_tab_button(ctx, node);
     };
   }
   patch_editor.begin_history = [&ctx, this](const std::string &label,
