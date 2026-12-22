@@ -3,7 +3,6 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <ostream>
 #include <string>
 #include <vector>
 
@@ -34,37 +33,6 @@ inline const std::array<Key, 12> all_keys = {
 inline const char *key_names[] = {
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 };
-
-inline std::ostream &operator<<(std::ostream &os, const Key &key) {
-  switch (key) {
-  case Key::C:
-    return os << "C";
-  case Key::C_SHARP:
-    return os << "C#";
-  case Key::D:
-    return os << "D";
-  case Key::D_SHARP:
-    return os << "D#";
-  case Key::E:
-    return os << "E";
-  case Key::F:
-    return os << "F";
-  case Key::F_SHARP:
-    return os << "F#";
-  case Key::G:
-    return os << "G";
-  case Key::G_SHARP:
-    return os << "G#";
-  case Key::A:
-    return os << "A";
-  case Key::A_SHARP:
-    return os << "A#";
-  case Key::B:
-    return os << "B";
-  default:
-    return os << "<unknown key>";
-  }
-}
 
 /// The keyboard's scales. Their values are what the preferences keep, so a
 /// new one goes at the end; the lists take kScaleInfos' order.
