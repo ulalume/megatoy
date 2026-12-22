@@ -1,10 +1,10 @@
 #pragma once
 
+#include "app/input_state.hpp"
 #include "formats/patch_registry.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/patch_save_dialog.hpp"
 #include "gui/save_export_state.hpp"
-#include "input_state.hpp"
 #include "patches/document_confirmation.hpp"
 #include "patches/patch_document.hpp"
 #include "patches/patch_repository.hpp"

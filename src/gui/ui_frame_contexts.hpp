@@ -1,6 +1,6 @@
 #pragma once
 
-#include "drop_actions.hpp"
+#include "app/drop_actions.hpp"
 #include "gui/components/confirmation_dialog.hpp"
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"

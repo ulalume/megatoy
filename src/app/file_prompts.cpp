@@ -1,4 +1,4 @@
-#include "file_prompts.hpp"
+#include "app/file_prompts.hpp"
 
 #include "core/status.hpp"
 #include "platform/file_dialog.hpp"
@@ -73,9 +73,8 @@ void request_add_workspace_folder(PreferenceManager &preferences,
       platform::file_dialog::DialogResult::Ok) {
     return;
   }
-  patches::add_chosen_workspace_folder(preferences, chosen,
-                                       std::move(on_changed),
-                                       std::move(confirm));
+  patches::add_chosen_workspace_folder(
+      preferences, chosen, std::move(on_changed), std::move(confirm));
 #endif
 }
 

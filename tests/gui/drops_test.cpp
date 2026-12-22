@@ -1,4 +1,4 @@
-#include "gui/file_prompts.hpp"
+#include "app/file_prompts.hpp"
 #include "gui/os_file_drop.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "patches/background_folder_scan.hpp"

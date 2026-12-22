@@ -1,6 +1,6 @@
-#include "drop_actions.hpp"
+#include "app/drop_actions.hpp"
 
-#include "app_services.hpp"
+#include "app/services.hpp"
 #include "core/status.hpp"
 #include "formats/patch_loader.hpp"
 #include "platform/platform_config.hpp"
@@ -89,8 +89,7 @@ void handle_drop(Environment &env, const std::filesystem::path &path) {
         services.preference_manager, path,
         [&services, name = path.filename().string()]() {
           services.patch_session.sync_workspace();
-          megatoy::status::success("Added \"" + name +
-                                   "\" to the workspace.");
+          megatoy::status::success("Added \"" + name + "\" to the workspace.");
         },
         [&danger](const std::string &message, std::function<void()> proceed) {
           danger.request_merge_folders(message, std::move(proceed));

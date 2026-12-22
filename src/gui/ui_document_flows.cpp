@@ -1,6 +1,6 @@
 #include "ui_document_flows.hpp"
 
-#include "app_services.hpp"
+#include "app/services.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/save_export_actions.hpp"
 #include "gui/window_title.hpp"

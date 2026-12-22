@@ -1,7 +1,7 @@
 #pragma once
 
+#include "app/input_state.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
-#include "input_state.hpp"
 #include "preferences/preference_manager.hpp"
 #include "ym2612/note.hpp"
 #include <array>

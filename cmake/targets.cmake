@@ -125,8 +125,8 @@ set(MEGATOY_LOGIC_SOURCES
 )
 
 set(MEGATOY_CORE_SOURCES
-  src/app_services.cpp
-  src/app_state.cpp
+  src/app/services.cpp
+  src/app/state.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
@@ -154,7 +154,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/components/star_rating.cpp
   src/gui/components/view_patch_drop.cpp
   src/gui/areas.cpp
-  src/gui/file_prompts.cpp
+  src/app/file_prompts.cpp
   src/gui/patch_save_dialog.cpp
   src/gui/save_export_actions.cpp
   src/gui/components/status_toasts.cpp
@@ -168,8 +168,8 @@ set(MEGATOY_CORE_SOURCES
   src/gui/ui_scale.cpp
   src/gui/ui_renderer.cpp
   src/gui/ui_document_flows.cpp
-  src/gui/ui_file_requests.cpp
-  src/gui/library_undo.cpp
+  src/app/library_actions.cpp
+  src/app/library_undo.cpp
   src/gui/os_file_drop.cpp
   src/gui/ui_frame_contexts.cpp
   src/gui/image/picture.cpp
@@ -177,7 +177,7 @@ set(MEGATOY_CORE_SOURCES
   src/gui/imgui_ini_bridge.cpp
   src/gui/styles/megatoy_style.cpp
   src/gui/styles/theme.cpp
-  src/drop_actions.cpp
+  src/app/drop_actions.cpp
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")

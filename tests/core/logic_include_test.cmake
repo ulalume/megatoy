@@ -1,7 +1,7 @@
 set(logic_directories core formats ym2612 audio patches workspace history
                       preferences midi system update platform)
 set(ui_includes
-    "gui/|imgui|app_context\\.hpp|app_state\\.hpp|app_services\\.hpp|patch_actions\\.hpp")
+    "app/|gui/|imgui|patch_actions\\.hpp")
 
 set(offenders "")
 foreach(directory IN LISTS logic_directories)

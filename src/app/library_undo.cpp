@@ -1,4 +1,4 @@
-#include "gui/library_undo.hpp"
+#include "app/library_undo.hpp"
 
 #include "core/status.hpp"
 #include "patches/patch_session.hpp"

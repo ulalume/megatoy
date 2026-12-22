@@ -1,6 +1,6 @@
 #include "envelope_image.hpp"
 
-#include "app_state.hpp"
+#include "app/state.hpp"
 #include "common.hpp"
 #include "gui/envelope/envelope_curve.hpp"
 #include "gui/envelope/envelope_handles.hpp"

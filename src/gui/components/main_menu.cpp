@@ -1,11 +1,11 @@
 #include "main_menu.hpp"
 
 #include "about_dialog.hpp"
+#include "app/file_prompts.hpp"
 #include "changelog_dialog.hpp"
 #include "gui/components/folded_tab_button.hpp"
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/menu_builder.hpp"
-#include "gui/file_prompts.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/image/picture.hpp"
 #include "gui/native_menu.hpp"

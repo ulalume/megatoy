@@ -1,5 +1,5 @@
-#include "gui/library_undo.hpp"
-#include "gui/ui_file_requests.hpp"
+#include "app/library_actions.hpp"
+#include "app/library_undo.hpp"
 #include "gui/ui_frame_contexts.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"

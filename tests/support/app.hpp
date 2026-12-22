@@ -1,8 +1,8 @@
 #pragma once
 
-#include "app_context.hpp"
-#include "app_services.hpp"
-#include "app_state.hpp"
+#include "app/context.hpp"
+#include "app/services.hpp"
+#include "app/state.hpp"
 #include "platform/platform_services.hpp"
 #include "platform/std_file_system.hpp"
 #include "support/silent_transport.hpp"

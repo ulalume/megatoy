@@ -1,9 +1,9 @@
-#include "app_services.hpp"
+#include "app/services.hpp"
 
-#include "app_state.hpp"
+#include "app/file_prompts.hpp"
+#include "app/state.hpp"
 #include "core/status.hpp"
 #include "gui/components/changelog_dialog.hpp"
-#include "gui/file_prompts.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"

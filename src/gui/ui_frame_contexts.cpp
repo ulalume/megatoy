@@ -1,16 +1,16 @@
 #include "ui_frame_contexts.hpp"
 
-#include "app_context.hpp"
-#include "app_services.hpp"
+#include "app/context.hpp"
+#include "app/drop_actions.hpp"
+#include "app/library_actions.hpp"
+#include "app/services.hpp"
 #include "core/status.hpp"
-#include "drop_actions.hpp"
 #include "gui/save_export_actions.hpp"
 #include "midi/midi_input_manager.hpp"
 #include "patch_actions.hpp"
 #include "platform/platform_config.hpp"
 #include "system/file_manager.hpp"
 #include "ui_document_flows.hpp"
-#include "ui_file_requests.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_workspace_download.hpp"
 #endif

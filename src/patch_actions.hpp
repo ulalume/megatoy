@@ -1,8 +1,8 @@
 #pragma once
 
-#include "app_context.hpp"
-#include "app_services.hpp"
-#include "app_state.hpp"
+#include "app/context.hpp"
+#include "app/services.hpp"
+#include "app/state.hpp"
 #include "core/status.hpp"
 #include "history/history_manager.hpp"
 #include "history/snapshot_entry.hpp"

@@ -1,8 +1,8 @@
 #include "platform/platform_config.hpp"
 
-#include "app_context.hpp"
-#include "app_services.hpp"
-#include "app_state.hpp"
+#include "app/context.hpp"
+#include "app/services.hpp"
+#include "app/state.hpp"
 #include "audio/audio_command.hpp"
 #include "core/status.hpp"
 #include "gui/envelope/envelope_curve.hpp"

@@ -1,10 +1,10 @@
-#include "ui_file_requests.hpp"
+#include "app/library_actions.hpp"
 
-#include "app_services.hpp"
+#include "app/file_prompts.hpp"
+#include "app/library_undo.hpp"
+#include "app/services.hpp"
 #include "core/status.hpp"
 #include "gui/components/common.hpp"
-#include "gui/file_prompts.hpp"
-#include "gui/library_undo.hpp"
 #include "gui/patch_save_dialog.hpp"
 #include "gui/save_export_actions.hpp"
 #include "patch_actions.hpp"
@@ -452,11 +452,10 @@ undo_copies(AppContext &ctx, std::vector<std::filesystem::path> copies) {
 static void report_copies(AppContext &ctx, const std::string &message,
                           const std::vector<std::filesystem::path> &copies,
                           const std::string &destination) {
-  report_done_once_stored(any_folder(copies),
-                          "Copying to \"" + destination + "\"...", message,
-                          copies, undo_copies(ctx, copies),
-                          "Could not save the copy",
-                          "it is gone after a reload.");
+  report_done_once_stored(
+      any_folder(copies), "Copying to \"" + destination + "\"...", message,
+      copies, undo_copies(ctx, copies), "Could not save the copy",
+      "it is gone after a reload.");
 }
 
 static void perform_patch_copy(AppContext &ctx,
@@ -639,8 +638,8 @@ writable_entry_folder(AppContext &ctx, const patches::PatchEntry &entry) {
 
 static void announce_saved_patch(AppContext &ctx,
                                  const std::filesystem::path &path) {
-  megatoy::status::success(
-      "Saved " + saved_path_label(ctx.services.patch_session, path));
+  megatoy::status::success("Saved " +
+                           saved_path_label(ctx.services.patch_session, path));
 }
 
 /// Open a copy just written, kept open. `patch` is what was written, for a

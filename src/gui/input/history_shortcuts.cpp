@@ -1,6 +1,6 @@
 #include "history_shortcuts.hpp"
-#include "app_context.hpp"
-#include "app_services.hpp"
+#include "app/context.hpp"
+#include "app/services.hpp"
 #include <imgui.h>
 
 namespace ui {

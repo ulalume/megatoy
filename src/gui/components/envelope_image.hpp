@@ -1,6 +1,6 @@
 #pragma once
 
-#include "app_state.hpp"
+#include "app/state.hpp"
 #include "audio/channel_allocator.hpp"
 #include "gui/envelope/envelope_handles.hpp"
 #include "ym2612/types.hpp"
