@@ -3,66 +3,62 @@
 // mechanism behind Save Version and the package entries in the patch tree.
 
 #include "formats/ginpkg.hpp"
-#include "ym2612/patch.hpp"
 
+#include "support/patches.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
+#include <filesystem>
 #include <string>
 
 namespace {
 
-ym2612::Patch make_patch(const char *name, uint8_t algorithm) {
-  ym2612::Patch patch;
-  patch.name = name;
-  patch.instrument.algorithm = algorithm;
-  return patch;
+struct Package {
+  TempDir dir;
+  std::filesystem::path path;
+
+  void save(const std::string &name, int algorithm) {
+    auto patch = make_patch(algorithm);
+    patch.name = name;
+    const auto saved = formats::ginpkg::save_patch(dir, patch, "pkg");
+    CHECK(saved.has_value());
+    path = *saved;
+  }
+
+  auto history() const {
+    const auto package = formats::ginpkg::load_package(path);
+    CHECK(package.has_value());
+    return package->history();
+  }
+};
+
+TEST_CASE("the first save makes a package without history") {
+  Package package;
+  package.save("first", 1);
+  CHECK(package.history().empty());
 }
 
-} // namespace
+TEST_CASE("saving again archives the patch before") {
+  Package package;
+  package.save("first", 1);
+  package.save("second", 2);
+  const auto history = package.history();
+  CHECK(history.size() == 1);
+  CHECK(!history[0].uuid.empty());
 
-TEST_CASE("ginpkg history") {
-  const TempDir dir;
-
-  // First save creates the package with no history.
-  auto path = formats::ginpkg::save_patch(dir, make_patch("first", 1), "pkg");
-  CHECK(path.has_value());
-  {
-    auto package = formats::ginpkg::load_package(*path);
-    CHECK(package.has_value());
-    CHECK(package->history().empty());
-  }
-
-  // Saving again archives the previous current patch as a version.
-  CHECK(formats::ginpkg::save_patch(dir, make_patch("second", 2), "pkg")
-            .has_value());
-  std::string first_uuid;
-  {
-    auto package = formats::ginpkg::load_package(*path);
-    CHECK(package.has_value());
-    CHECK(package->history().size() == 1);
-    first_uuid = package->history()[0].uuid;
-    CHECK(!first_uuid.empty());
-  }
-
-  // The archived version still holds the older patch.
-  auto archived = formats::ginpkg::read_version(*path, first_uuid);
+  const auto archived =
+      formats::ginpkg::read_version(package.path, history[0].uuid);
   CHECK(archived.has_value());
   CHECK(archived->name == "first");
   CHECK(archived->instrument.algorithm == 1);
 
   // And the package's current patch is the newer one.
-  {
-    auto loaded = formats::ginpkg::read_file(*path);
-    CHECK(loaded.size() == 1);
-    CHECK(loaded[0].name == "second");
-    CHECK(loaded[0].instrument.algorithm == 2);
-  }
+  const auto loaded = formats::ginpkg::read_file(package.path);
+  CHECK(loaded.size() == 1);
+  CHECK(loaded[0].name == "second");
+  CHECK(loaded[0].instrument.algorithm == 2);
 
-  // A third save stacks another version.
-  CHECK(formats::ginpkg::save_patch(dir, make_patch("third", 3), "pkg")
-            .has_value());
-  {
-    auto package = formats::ginpkg::load_package(*path);
-    CHECK(package->history().size() == 2);
-  }
+  package.save("third", 3);
+  CHECK(package.history().size() == 2);
 }
+
+} // namespace
