@@ -4,7 +4,7 @@
 #include "gui/view_state.hpp"
 
 class GuiManager;
-class MidiInputManager;
+class MidiBackend;
 
 namespace ui {
 
@@ -12,7 +12,7 @@ namespace ui {
 struct UiContext : AppContext {
   GuiManager &gui;
   ViewState &view;
-  MidiInputManager *midi = nullptr;
+  MidiBackend *midi = nullptr;
 };
 
 } // namespace ui

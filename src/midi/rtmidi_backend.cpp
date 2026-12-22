@@ -3,8 +3,13 @@
 #include "core/status.hpp"
 #include <algorithm>
 #include <iostream>
+#include <utility>
 
-RtMidiBackend::~RtMidiBackend() { shutdown(); }
+RtMidiBackend::~RtMidiBackend() {
+  for (auto &connection : connections_) {
+    close_connection(*connection);
+  }
+}
 
 bool RtMidiBackend::initialize() {
   try {
@@ -23,26 +28,9 @@ bool RtMidiBackend::initialize() {
   }
 }
 
-void RtMidiBackend::shutdown() {
-  for (auto &connection : connections_) {
-    close_connection(*connection);
-  }
-  connections_.clear();
-  retired_.clear();
-  enumerator_.reset();
-  available_ports_.clear();
-  synced_ports_.clear();
-  ports_dirty_ = false;
-}
-
-void RtMidiBackend::poll(std::vector<std::string> &available_ports,
-                         bool &ports_changed) {
+std::optional<std::vector<std::string>> RtMidiBackend::poll() {
   if (!enumerator_) {
-    if (!available_ports.empty()) {
-      available_ports.clear();
-      ports_changed = true;
-    }
-    return;
+    return std::nullopt;
   }
 
   try {
@@ -55,15 +43,14 @@ void RtMidiBackend::poll(std::vector<std::string> &available_ports,
       handle_port_changes();
     }
 
-    if (ports_dirty_) {
-      available_ports = available_ports_;
-      ports_changed = true;
-      ports_dirty_ = false;
+    if (std::exchange(ports_dirty_, false)) {
+      return available_ports_;
     }
   } catch (RtMidiError &error) {
     std::cerr << "RtMidi error while polling MIDI inputs: "
               << error.getMessage() << "\n";
   }
+  return std::nullopt;
 }
 
 std::vector<std::string> RtMidiBackend::enumerate_ports() {

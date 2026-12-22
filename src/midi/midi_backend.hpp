@@ -3,6 +3,7 @@
 #include "ym2612/note.hpp"
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -86,11 +87,10 @@ public:
   virtual ~MidiBackend() = default;
 
   virtual bool initialize() = 0;
-  virtual void shutdown() = 0;
 
-  /// Port bookkeeping only; notes are delivered through the sink.
-  virtual void poll(std::vector<std::string> &available_ports,
-                    bool &ports_changed) = 0;
+  /// The names of the ports, when they have changed since the last call. Notes
+  /// are delivered through the sink.
+  virtual std::optional<std::vector<std::string>> poll() = 0;
 
   // Optional status reporting (e.g., WebMIDI permission state).
   virtual StatusInfo status() const {

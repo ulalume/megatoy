@@ -19,7 +19,7 @@
 #include "gui/web_storage_dialogs.hpp"
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
-#include "midi/midi_input_manager.hpp"
+#include "midi/midi_backend.hpp"
 #include "ui_frame_contexts.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
@@ -62,10 +62,10 @@ void render_all(UiContext &ctx) {
 
   // Per-frame values; everything else in the contexts is stable references.
   {
-    MidiInputManager::StatusInfo status =
-        ctx.midi ? ctx.midi->status()
-                 : MidiInputManager::StatusInfo{
-                       .message = "MIDI backend unavailable."};
+    MidiBackend::StatusInfo status =
+        ctx.midi
+            ? ctx.midi->status()
+            : MidiBackend::StatusInfo{.message = "MIDI backend unavailable."};
     contexts.preferences.midi_status_message = std::move(status.message);
     contexts.preferences.show_web_midi_button = status.show_enable_button;
     contexts.preferences.web_midi_button_disabled =

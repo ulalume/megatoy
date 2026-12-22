@@ -8,8 +8,8 @@
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_renderer.hpp"
+#include "midi/midi_backend.hpp"
 #include "midi/midi_commands.hpp"
-#include "midi/midi_input_manager.hpp"
 #include "platform/frame_scheduler.hpp"
 #include "platform/host.hpp"
 #include "platform/run_loop.hpp"
@@ -26,6 +26,7 @@
 #include <SDL3/SDL_main.h>
 #endif
 #include <iostream>
+#include <memory>
 #include <utility>
 
 namespace {
@@ -141,8 +142,7 @@ void draw_frame(ui::UiContext &ctx) {
   } done{drawing};
 
   const auto &prefs = ctx.state.prefs;
-  ctx.midi->poll();
-  if (auto ports = ctx.midi->take_changed_ports()) {
+  if (auto ports = ctx.midi->poll()) {
     ctx.state.connected_midi_inputs = std::move(*ports);
   }
 
@@ -203,18 +203,18 @@ int main(int argc, char *argv[]) {
   emscripten_set_visibilitychange_callback(nullptr, true, on_visibility_change);
 #endif
 
-  MEGATOY_APP_STORAGE MidiInputManager midi(
-      platform::host::make_midi_backend());
+  MEGATOY_APP_STORAGE const std::unique_ptr<MidiBackend> midi =
+      platform::host::make_midi_backend();
   // Performance messages go straight from the driver's thread to the audio
   // thread, so their timing does not depend on how fast the UI is drawing.
-  midi.set_note_sink(
+  midi->set_note_sink(
       [&audio = services.audio_manager](const MidiMessage &message) {
         for (const auto &command : midi_commands::from_message(message)) {
           audio.submit_from_midi(command);
         }
       });
-  midi.init();
-  context.midi = &midi;
+  midi->initialize();
+  context.midi = midi.get();
 
   MEGATOY_APP_STORAGE MainLoop loop{context, {}};
 

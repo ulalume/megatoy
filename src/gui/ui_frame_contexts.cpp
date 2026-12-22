@@ -8,7 +8,7 @@
 #include "app/services.hpp"
 #include "core/status.hpp"
 #include "gui/ui_context.hpp"
-#include "midi/midi_input_manager.hpp"
+#include "midi/midi_backend.hpp"
 #include "platform/platform_config.hpp"
 #include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -237,10 +237,10 @@ MidiKeyboardContext make_midi_keyboard_context(UiContext &ctx) {
 
 PreferencesContext make_preferences_context(UiContext &ctx) {
   auto &state = ctx.state;
-  MidiInputManager::StatusInfo midi_status =
-      ctx.midi ? ctx.midi->status()
-               : MidiInputManager::StatusInfo{.message =
-                                                  "MIDI backend unavailable."};
+  MidiBackend::StatusInfo midi_status =
+      ctx.midi
+          ? ctx.midi->status()
+          : MidiBackend::StatusInfo{.message = "MIDI backend unavailable."};
   return {
       ctx.services.preference_manager,
       state.prefs,
@@ -253,7 +253,7 @@ PreferencesContext make_preferences_context(UiContext &ctx) {
       midi_status.enable_button_disabled,
       [&ctx]() {
         if (ctx.midi) {
-          ctx.midi->request_web_midi_access();
+          ctx.midi->request_access();
         }
       },
       [&ctx]() { ctx.services.patch_session.sync_workspace(); },

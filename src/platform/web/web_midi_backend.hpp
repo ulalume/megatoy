@@ -16,12 +16,10 @@ public:
   };
 
   WebMidiBackend() = default;
-  ~WebMidiBackend() override = default;
+  ~WebMidiBackend() override;
 
   bool initialize() override;
-  void shutdown() override;
-  void poll(std::vector<std::string> &available_ports,
-            bool &ports_changed) override;
+  std::optional<std::vector<std::string>> poll() override;
 
   MidiBackend::StatusInfo status() const override;
   void request_access() override;

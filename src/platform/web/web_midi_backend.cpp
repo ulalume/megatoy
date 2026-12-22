@@ -221,7 +221,7 @@ bool WebMidiBackend::initialize() {
 #endif
 }
 
-void WebMidiBackend::shutdown() {
+WebMidiBackend::~WebMidiBackend() {
   if (g_active_backend == this) {
     g_active_backend = nullptr;
   }
@@ -244,8 +244,7 @@ void WebMidiBackend::request_access() {
 #endif
 }
 
-void WebMidiBackend::poll(std::vector<std::string> &available_ports,
-                          bool &ports_changed) {
+std::optional<std::vector<std::string>> WebMidiBackend::poll() {
 #if defined(MEGATOY_PLATFORM_WEB)
   setup_js_state();
   using emscripten::val;
@@ -253,7 +252,7 @@ void WebMidiBackend::poll(std::vector<std::string> &available_ports,
 
   val ports_flag = module["megatoyMidiPortsChanged"];
   if (!ports_flag.isUndefined() && ports_flag.as<bool>()) {
-    available_ports.clear();
+    std::vector<std::string> available_ports;
     val ports = module["megatoyMidiPorts"];
     if (!ports.isUndefined()) {
       int len = ports["length"].as<int>();
@@ -262,14 +261,10 @@ void WebMidiBackend::poll(std::vector<std::string> &available_ports,
       }
     }
     module.set("megatoyMidiPortsChanged", val(false));
-    ports_changed = true;
+    return available_ports;
   }
-
-  // Notes arrive through megatoy_web_midi_message, not from here.
-#else
-  (void)available_ports;
-  (void)ports_changed;
 #endif
+  return std::nullopt;
 }
 
 } // namespace platform::web
