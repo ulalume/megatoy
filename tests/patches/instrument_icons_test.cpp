@@ -1,5 +1,5 @@
-#include "../test_check.hpp"
 #include "patches/instrument_icons.hpp"
+#include "support/test.hpp"
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -9,7 +9,7 @@
 
 using namespace patches::instrument_icons;
 
-void test_glyph_lookup() {
+TEST_CASE("glyph lookup") {
   CHECK(std::strcmp(glyph(""), none_glyph()) == 0);
   CHECK(std::strcmp(glyph("Bright lead"), none_glyph()) == 0);
   CHECK(std::strcmp(glyph("grand-piano"), none_glyph()) != 0);
@@ -17,7 +17,7 @@ void test_glyph_lookup() {
   std::cout << "test_glyph_lookup passed" << std::endl;
 }
 
-void test_every_icon_has_its_own_glyph() {
+TEST_CASE("every icon has its own glyph") {
   std::set<std::string> ids;
   std::set<std::string> glyphs{none_glyph()};
   std::size_t count = 0;
@@ -38,7 +38,7 @@ void test_every_icon_has_its_own_glyph() {
   std::cout << "test_every_icon_has_its_own_glyph passed" << std::endl;
 }
 
-void test_filter() {
+TEST_CASE("filter") {
   CHECK(matches("grand-piano", ""));
   CHECK(matches("grand-piano", "PIANO"));
   CHECK(matches("grand-piano", "d-p"));
@@ -52,7 +52,7 @@ void test_filter() {
   std::cout << "test_filter passed" << std::endl;
 }
 
-void test_names() {
+TEST_CASE("names") {
   CHECK(known("grand-piano"));
   CHECK(!known(""));
   CHECK(!known("Bright lead"));
@@ -65,7 +65,7 @@ void test_names() {
   std::cout << "test_names passed" << std::endl;
 }
 
-void test_groups_follow_the_library_vocabulary() {
+TEST_CASE("groups follow the library vocabulary") {
   std::ifstream file(YM2612_PATCHES_VOCABULARY);
   CHECK(file.good());
   const auto vocabulary = nlohmann::json::parse(file);
@@ -82,13 +82,4 @@ void test_groups_follow_the_library_vocabulary() {
     }
   }
   std::cout << "test_groups_follow_the_library_vocabulary passed" << std::endl;
-}
-
-int main() {
-  test_glyph_lookup();
-  test_every_icon_has_its_own_glyph();
-  test_filter();
-  test_names();
-  test_groups_follow_the_library_vocabulary();
-  return 0;
 }

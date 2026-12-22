@@ -1,12 +1,10 @@
-#include "../test_check.hpp"
 #include "gui/areas.hpp"
 #include "gui/window_title.hpp"
-
-#include <iostream>
+#include "support/test.hpp"
 
 namespace {
 
-void test_every_view_has_its_area() {
+TEST_CASE("every view has its area") {
   using ui::areas::Area;
   using ui::areas::area_of;
   CHECK(area_of(ui::LIBRARY_ID) == Area::Sidebar);
@@ -26,9 +24,3 @@ void test_every_view_has_its_area() {
 
 } // namespace
 
-int main() {
-  test_every_view_has_its_area();
-
-  std::cout << "All layout tests passed\n";
-  return 0;
-}

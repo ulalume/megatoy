@@ -2,13 +2,12 @@
 
 #include "core/status.hpp"
 
-#include "../test_check.hpp"
-#include <iostream>
+#include "support/test.hpp"
 #include <string>
 
 using megatoy::status::Severity;
 
-int main() {
+TEST_CASE("status") {
   megatoy::status::clear();
   CHECK(megatoy::status::entries().empty());
 
@@ -57,6 +56,4 @@ int main() {
   CHECK(entries.back().message == "entry 149");
 
   megatoy::status::clear();
-  std::cout << "All status tests passed\n";
-  return 0;
 }

@@ -1,6 +1,6 @@
 #include "patches/document_confirmation.hpp"
 #include "patches/save_controls.hpp"
-#include "session_test_environment.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <string>
 
@@ -68,7 +68,7 @@ void check_document(session_tests::Environment &env,
   CHECK(document.is_modified());
 }
 
-void test_document_flows() {
+TEST_CASE("document flows") {
   session_tests::Environment env("document_decisions");
   auto &session = env.session;
   CHECK(patches::close_document_decision(nullptr).action ==
@@ -136,7 +136,7 @@ void test_document_flows() {
   CHECK(!patches::exit_confirmation(session).show_unsaved_changes_dialog);
 }
 
-void test_labels() {
+TEST_CASE("labels") {
   patches::PatchDocument document(42);
   CHECK(patches::document_label(document) == "Untitled");
   document.set_path("folder/fallback.dmp");
@@ -149,7 +149,3 @@ void test_labels() {
 
 } // namespace
 
-int main() {
-  test_document_flows();
-  test_labels();
-}

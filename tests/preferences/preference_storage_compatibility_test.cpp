@@ -1,6 +1,7 @@
-#include "../test_check.hpp"
 #include "platform/std_file_system.hpp"
 #include "preferences/preference_storage.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -11,6 +12,8 @@
 namespace fs = std::filesystem;
 
 namespace {
+
+const fs::path fixtures = MEGATOY_TESTS_DIR "/preferences/fixtures";
 
 nlohmann::json read_json(const fs::path &path) {
   std::ifstream stream(path);
@@ -42,8 +45,9 @@ void check_fixture(const fs::path &fixtures, const fs::path &output,
 
 /// Every saved value differs from its default, so a field that stops loading
 /// comes back changed in the saved copy.
-void check_every_field_survives(const fs::path &fixtures,
-                                const fs::path &output) {
+TEST_CASE("every field survives") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
   const auto all = read_json(fixtures / "every_field.json");
   const auto defaults = read_json(fixtures / "default.json");
   CHECK(all.size() == defaults.size());
@@ -65,8 +69,9 @@ void check_every_field_survives(const fs::path &fixtures,
   CHECK(read_json(output) == current_keys(all));
 }
 
-void check_unknown_keys_are_ignored(const fs::path &fixtures,
-                                    const fs::path &output) {
+TEST_CASE("unknown keys are ignored") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
   const auto defaults = read_json(fixtures / "default.json");
   auto input = defaults;
   input["data_directory"] = "/unused";
@@ -97,8 +102,9 @@ void write_text(const fs::path &path, const std::string &text) {
 }
 
 /// A value of another type is passed over alone; the rest is read.
-void check_a_wrong_value_costs_only_itself(const fs::path &fixtures,
-                                           const fs::path &output) {
+TEST_CASE("a wrong value costs only itself") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
   const auto all = read_json(fixtures / "every_field.json");
   const auto defaults = read_json(fixtures / "default.json");
   platform::StdFileSystem vfs;
@@ -127,8 +133,9 @@ void check_a_wrong_value_costs_only_itself(const fs::path &fixtures,
   }
 }
 
-void check_an_unreadable_file_is_kept(const fs::path &fixtures,
-                                      const fs::path &output) {
+TEST_CASE("an unreadable file is kept") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
   auto kept = output;
   kept += ".broken";
   const auto whole = read_text(fixtures / "every_field.json");
@@ -146,8 +153,9 @@ void check_an_unreadable_file_is_kept(const fs::path &fixtures,
   fs::remove(kept);
 }
 
-void check_a_failed_save_leaves_the_file(const fs::path &fixtures,
-                                         const fs::path &output) {
+TEST_CASE("a failed save leaves the file") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
   const auto before = read_text(fixtures / "every_field.json");
   write_text(output, before);
   // A folder where the temporary file goes: it cannot be written.
@@ -160,13 +168,9 @@ void check_a_failed_save_leaves_the_file(const fs::path &fixtures,
   fs::remove_all(blocked);
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
-  CHECK(argc == 2);
-  const fs::path fixtures(argv[1]);
-  const auto output = fs::temp_directory_path() /
-                      "megatoy_preference_storage_compatibility.json";
+TEST_CASE("older files are read") {
+  const TempDir folder;
+  const auto output = folder / "preferences.json";
 
   PreferenceData expected;
   check_fixture(fixtures, output, "default.json", "default.json", expected);
@@ -183,11 +187,6 @@ int main(int argc, char **argv) {
       ui::LegacyTypingKeys{{571, 569, 548, 0}, 603, 605};
   check_fixture(fixtures, output, "older_custom.json", "custom.json", expected);
   check_fixture(fixtures, output, "custom.json", "custom.json", expected);
-  check_every_field_survives(fixtures, output);
-  check_unknown_keys_are_ignored(fixtures, output);
-  check_a_wrong_value_costs_only_itself(fixtures, output);
-  check_an_unreadable_file_is_kept(fixtures, output);
-  check_a_failed_save_leaves_the_file(fixtures, output);
-
-  fs::remove(output);
 }
+
+} // namespace

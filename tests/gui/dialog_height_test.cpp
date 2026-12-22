@@ -1,13 +1,12 @@
 // A dialog's warning comes and goes as its field is typed into; the dialog
 // keeps its height through it.
 
-#include "../test_check.hpp"
 #include "gui/components/confirmation_dialog.hpp"
+#include "support/test.hpp"
 
 #include <filesystem>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <iostream>
 #include <string>
 
 namespace {
@@ -50,7 +49,7 @@ struct Dialogs {
   }
 };
 
-void test_new_patch_dialog_keeps_its_height() {
+TEST_CASE("new patch dialog keeps its height") {
   Gui gui;
   Dialogs dialogs;
   dialogs.new_patch.request(std::filesystem::temp_directory_path(),
@@ -64,7 +63,7 @@ void test_new_patch_dialog_keeps_its_height() {
   CHECK(dialogs.height() == empty);
 }
 
-void test_text_prompt_keeps_its_height() {
+TEST_CASE("text prompt keeps its height") {
   Gui gui;
   Dialogs dialogs;
   dialogs.text_prompt.request(
@@ -79,9 +78,3 @@ void test_text_prompt_keeps_its_height() {
 
 } // namespace
 
-int main() {
-  test_new_patch_dialog_keeps_its_height();
-  test_text_prompt_keeps_its_height();
-  std::cout << "All dialog height tests passed\n";
-  return 0;
-}

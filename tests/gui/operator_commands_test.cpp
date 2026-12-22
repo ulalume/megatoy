@@ -1,11 +1,10 @@
-#include "../test_check.hpp"
 #include "core/status.hpp"
 #include "gui/components/operator_commands.hpp"
+#include "support/test.hpp"
 #include "ym2612/operator_text.hpp"
 #include "ym2612/patch.hpp"
 
 #include <imgui.h>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -80,7 +79,7 @@ void check_pasted(const ym2612::OperatorSettings &actual,
   CHECK(actual == source);
 }
 
-void test_labels_and_availability_follow_the_selection() {
+TEST_CASE("labels and availability follow the selection") {
   TestEnvironment env;
   CHECK(!ui::can_copy_operator(env.state));
   CHECK(!ui::can_paste_operator(env.state, env.clipboard));
@@ -97,7 +96,7 @@ void test_labels_and_availability_follow_the_selection() {
   CHECK(ui::swap_operators_label(env.state) == "Swap OP1 and OP3");
 }
 
-void test_copy_without_a_selection_preserves_both_clipboards() {
+TEST_CASE("copy without a selection preserves both clipboards") {
   TestEnvironment env;
   env.clipboard = ym2612::copy_operator(env.instrument, 0);
   env.text = "other application";
@@ -111,7 +110,7 @@ void test_copy_without_a_selection_preserves_both_clipboards() {
                "Select an operator to copy.");
 }
 
-void test_copy_exports_selected_rows_in_display_order() {
+TEST_CASE("copy exports selected rows in display order") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.state.selection.select_only(3);
@@ -128,7 +127,7 @@ void test_copy_exports_selected_rows_in_display_order() {
   check_notice(megatoy::status::Severity::Info, "Copied OP2, OP4.");
 }
 
-void test_multi_operator_copy_pastes_distinct_rows() {
+TEST_CASE("multi operator copy pastes distinct rows") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.state.selection.select_only(3);
@@ -146,7 +145,7 @@ void test_multi_operator_copy_pastes_distinct_rows() {
       (env.events == std::vector<std::string>{"Paste to OP2, OP3", "commit"}));
 }
 
-void test_own_single_copy_restores_feedback_only_at_op1() {
+TEST_CASE("own single copy restores feedback only at op1") {
   TestEnvironment env;
   env.state.selection.select_only(0);
   ui::copy_operator_command(env.context);
@@ -170,7 +169,7 @@ void test_own_single_copy_restores_feedback_only_at_op1() {
                                               "Paste to OP1, OP4", "commit"}));
 }
 
-void test_external_single_row_fills_selected_slots_and_preserves_mutes() {
+TEST_CASE("external single row fills selected slots and preserves mutes") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.clipboard = ym2612::copy_operator(env.instrument, 0);
@@ -190,7 +189,7 @@ void test_external_single_row_fills_selected_slots_and_preserves_mutes() {
   check_notice(megatoy::status::Severity::Success, "Pasted into OP1, OP2.");
 }
 
-void test_four_rows_paste_without_a_selection() {
+TEST_CASE("four rows paste without a selection") {
   for (const int selected : {-1, 2}) {
     TestEnvironment env;
     if (selected >= 0) {
@@ -212,7 +211,7 @@ void test_four_rows_paste_without_a_selection() {
   }
 }
 
-void test_partial_rows_follow_selection_order_and_ignore_other_text() {
+TEST_CASE("partial rows follow selection order and ignore other text") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.text =
@@ -231,7 +230,7 @@ void test_partial_rows_follow_selection_order_and_ignore_other_text() {
       (env.events == std::vector<std::string>{"Paste to OP2, OP3", "commit"}));
 }
 
-void test_text_values_are_clamped_before_paste() {
+TEST_CASE("text values are clamped before paste") {
   TestEnvironment env;
   env.state.selection.select_only(2);
   env.text = "-1 999 100 -8 99 999 99 -3 90 0\n";
@@ -250,7 +249,7 @@ void test_text_values_are_clamped_before_paste() {
   CHECK(!op.amplitude_modulation_enable);
 }
 
-void test_unavailable_or_invalid_text_uses_the_internal_copy() {
+TEST_CASE("unavailable or invalid text uses the internal copy") {
   for (const std::string text :
        {"", "not MML", "1 2 3", "1 2 3 4 5 6 7 8 9 x"}) {
     TestEnvironment env;
@@ -270,7 +269,7 @@ void test_unavailable_or_invalid_text_uses_the_internal_copy() {
   check_pasted(ym2612::operator_at(env.instrument, 3), env.clipboard.op, false);
 }
 
-void test_failed_paste_leaves_the_patch_and_transaction_alone() {
+TEST_CASE("failed paste leaves the patch and transaction alone") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.state.selection.select_only(1);
@@ -289,7 +288,7 @@ void test_failed_paste_leaves_the_patch_and_transaction_alone() {
   CHECK(env.events.empty());
 }
 
-void test_swap_is_one_transaction_and_preserves_feedback_and_mutes() {
+TEST_CASE("swap is one transaction and preserves feedback and mutes") {
   TestEnvironment env;
   const auto original = env.instrument;
   for (const int count : {0, 1, 3, 4}) {
@@ -316,7 +315,7 @@ void test_swap_is_one_transaction_and_preserves_feedback_and_mutes() {
   CHECK(env.instrument == original);
 }
 
-void test_commands_work_without_history_callbacks() {
+TEST_CASE("commands work without history callbacks") {
   TestEnvironment env;
   const auto original = env.instrument;
   env.context.begin_history = {};
@@ -336,20 +335,3 @@ void test_commands_work_without_history_callbacks() {
 
 } // namespace
 
-int main() {
-  test_labels_and_availability_follow_the_selection();
-  test_copy_without_a_selection_preserves_both_clipboards();
-  test_copy_exports_selected_rows_in_display_order();
-  test_multi_operator_copy_pastes_distinct_rows();
-  test_own_single_copy_restores_feedback_only_at_op1();
-  test_external_single_row_fills_selected_slots_and_preserves_mutes();
-  test_four_rows_paste_without_a_selection();
-  test_partial_rows_follow_selection_order_and_ignore_other_text();
-  test_text_values_are_clamped_before_paste();
-  test_unavailable_or_invalid_text_uses_the_internal_copy();
-  test_failed_paste_leaves_the_patch_and_transaction_alone();
-  test_swap_is_one_transaction_and_preserves_feedback_and_mutes();
-  test_commands_work_without_history_callbacks();
-  std::cout << "All operator command tests passed\n";
-  return 0;
-}

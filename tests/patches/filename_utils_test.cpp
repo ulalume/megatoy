@@ -1,16 +1,16 @@
 #include "patches/filename_utils.hpp"
 
-#include "../test_check.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <string>
 
 namespace fs = std::filesystem;
 
 namespace {
 
-void test_append_extension_if_missing() {
+TEST_CASE("append extension if missing") {
   using patches::append_extension_if_missing;
 
   CHECK(append_extension_if_missing("Bass 2.0", ".gin") == "Bass 2.0.gin");
@@ -20,7 +20,8 @@ void test_append_extension_if_missing() {
   CHECK(append_extension_if_missing("bass", ".gin") == "bass.gin");
 }
 
-void test_new_patch_name_error(const fs::path &root) {
+TEST_CASE("new patch name error") {
+  const TempDir root;
   using patches::new_patch_name_error;
 
   const auto folder = root / "folder";
@@ -58,7 +59,7 @@ void test_new_patch_name_error(const fs::path &root) {
   fs::remove_all(folder);
 }
 
-void test_unused_folder_name() {
+TEST_CASE("unused folder name") {
   using patches::unused_folder_name;
 
   CHECK(unused_folder_name({}, "New folder") == "New folder");
@@ -74,7 +75,8 @@ void test_unused_folder_name() {
   CHECK(unused_folder_name({"new FOLDER"}, "New folder") == "New folder 2");
 }
 
-void test_new_folder_name_error(const fs::path &root) {
+TEST_CASE("new folder name error") {
+  const TempDir root;
   using patches::new_folder_name_error;
 
   const auto parent = root / "parent";
@@ -100,17 +102,3 @@ void test_new_folder_name_error(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto root = fs::temp_directory_path() / "megatoy_filename_utils_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-
-  test_append_extension_if_missing();
-  test_new_patch_name_error(root);
-  test_unused_folder_name();
-  test_new_folder_name_error(root);
-
-  fs::remove_all(root);
-  std::cout << "All filename utility tests passed\n";
-  return 0;
-}

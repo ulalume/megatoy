@@ -8,7 +8,7 @@
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <atomic>
 #include <cstdint>
 #include <iostream>
@@ -38,7 +38,7 @@ void render_block(AudioEngine &engine, uint32_t frames) {
                 pcm.data());
 }
 
-void test_queue_basics() {
+TEST_CASE("queue basics") {
   audio::AudioCommandQueue queue(4);
   audio::AudioCommand out;
 
@@ -64,7 +64,7 @@ void test_queue_basics() {
 
 // A submitted note must not reach the chip until the audio thread renders --
 // that deferral is the whole point.
-void test_commands_apply_on_render() {
+TEST_CASE("commands apply on render") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
@@ -91,7 +91,7 @@ void test_commands_apply_on_render() {
 
 // With no device open there is no audio thread to defer to, so state has to
 // stay consistent anyway.
-void test_applies_inline_when_stopped() {
+TEST_CASE("applies inline when stopped") {
   AudioEngine engine;
   const auto note = ym2612::Note::from_midi_note(64);
   engine.submit(audio::AudioCommand::note_on(note, 100));
@@ -101,7 +101,7 @@ void test_applies_inline_when_stopped() {
 // With no audio thread draining, a MIDI submission must be dropped, not
 // applied inline: that apply ran on the driver thread and raced the UI
 // thread's own inline path above.
-void test_midi_submissions_dropped_while_stopped() {
+TEST_CASE("midi submissions dropped while stopped") {
   AudioEngine engine;
   const auto note = ym2612::Note::from_midi_note(64);
   CHECK(!engine.is_running());
@@ -114,7 +114,7 @@ void test_midi_submissions_dropped_while_stopped() {
   CHECK(!engine.submit_from_midi(audio::AudioCommand::note_off(note)));
 }
 
-void test_voice_limit_and_all_notes_off() {
+TEST_CASE("voice limit and all notes off") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -135,7 +135,7 @@ void test_voice_limit_and_all_notes_off() {
 
 // Letting go of every note leaves each channel its place in the order they
 // are taken in, so the notes that follow are spread over all six.
-void test_channels_take_turns_after_all_notes_off() {
+TEST_CASE("channels take turns after all notes off") {
   ym2612::Device device;
   device.init(kSampleRate);
   ChannelAllocator allocator;
@@ -163,7 +163,7 @@ void test_channels_take_turns_after_all_notes_off() {
 
 // The MIDI queue has its own producer. Pushing from another thread while the
 // "audio thread" renders must not lose or corrupt anything.
-void test_midi_submissions_from_another_thread() {
+TEST_CASE("midi submissions from another thread") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -194,7 +194,7 @@ void test_midi_submissions_from_another_thread() {
   CHECK(engine.notes().published_notes().empty());
 }
 
-void test_midi_overflow_cannot_leave_a_note_stuck() {
+TEST_CASE("midi overflow cannot leave a note stuck") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -207,7 +207,8 @@ void test_midi_overflow_cannot_leave_a_note_stuck() {
     for (int i = 0; i < 200; ++i) {
       const auto note = ym2612::Note::from_midi_note(60);
       engine.submit_from_midi(audio::AudioCommand::note_on(note, 100));
-      CHECK(engine.submit_from_midi(audio::AudioCommand::note_off(note)));
+      DOCTEST_CHECK(
+          engine.submit_from_midi(audio::AudioCommand::note_off(note)));
     }
   });
   producer.join();
@@ -230,7 +231,7 @@ const VoiceActivity *find_voice(const VoiceActivityFrame &frame,
 
 // The graph needs times, not just "is it sounding": when the key went down,
 // when it came up, and where the chip's clock is now.
-void test_the_voice_record_carries_the_key_times() {
+TEST_CASE("the voice record carries the key times") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -275,7 +276,7 @@ void test_the_voice_record_carries_the_key_times() {
 }
 
 // A stolen channel must read as a new voice, not as the old one carrying on.
-void test_a_steal_starts_a_new_voice() {
+TEST_CASE("a steal starts a new voice") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -308,7 +309,7 @@ void test_a_steal_starts_a_new_voice() {
 
 // Six channels, six records, and the newest is the largest sequence -- which
 // is the order the graph fades them in.
-void test_every_channel_gets_its_own_record() {
+TEST_CASE("every channel gets its own record") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -340,7 +341,7 @@ void test_every_channel_gets_its_own_record() {
  * voice's note paired with another's numbers, which is exactly the failure
  * the generation counter exists to prevent.
  */
-void test_a_reader_never_sees_half_a_record() {
+TEST_CASE("a reader never sees half a record") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.submit(audio::AudioCommand::apply_patch(
@@ -387,20 +388,3 @@ void test_a_reader_never_sees_half_a_record() {
 
 } // namespace
 
-int main() {
-  test_queue_basics();
-  test_commands_apply_on_render();
-  test_applies_inline_when_stopped();
-  test_midi_submissions_dropped_while_stopped();
-  test_voice_limit_and_all_notes_off();
-  test_channels_take_turns_after_all_notes_off();
-  test_midi_submissions_from_another_thread();
-  test_midi_overflow_cannot_leave_a_note_stuck();
-  test_the_voice_record_carries_the_key_times();
-  test_a_steal_starts_a_new_voice();
-  test_every_channel_gets_its_own_record();
-  test_a_reader_never_sees_half_a_record();
-
-  std::cout << "All audio command tests passed\n";
-  return 0;
-}

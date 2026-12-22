@@ -1,12 +1,11 @@
-#include "../test_check.hpp"
 #include "platform/std_file_system.hpp"
 #include "preferences/preference_manager.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "system/path_service.hpp"
 
 #include <filesystem>
 #include <fstream>
-#include <imgui.h>
-#include <iostream>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -29,8 +28,8 @@ struct TestEnvironment {
   }
 };
 
-void test_settings_are_persisted_without_waiting_for_destruction(
-    const fs::path &root) {
+TEST_CASE("settings are persisted without waiting for destruction") {
+  const TempDir root;
   TestEnvironment env(root);
   PreferenceManager preferences(env.directories);
   CHECK(preferences.is_initialized());
@@ -65,8 +64,8 @@ void test_settings_are_persisted_without_waiting_for_destruction(
   CHECK(loaded.ui_preferences() == ui);
 }
 
-void test_workspace_changes_survive_reload_and_reject_invalid_moves(
-    const fs::path &root) {
+TEST_CASE("workspace changes survive reload and reject invalid moves") {
+  const TempDir root;
   TestEnvironment env(root);
   const auto a = fs::weakly_canonical(root / "A");
   const auto b = fs::weakly_canonical(root / "B");
@@ -92,8 +91,8 @@ void test_workspace_changes_survive_reload_and_reject_invalid_moves(
   CHECK((loaded.workspace().paths() == std::vector<fs::path>{renamed}));
 }
 
-void test_last_save_directory_falls_back_when_the_remembered_folder_is_gone(
-    const fs::path &root) {
+TEST_CASE("last save directory falls back when the remembered folder is gone") {
+  const TempDir root;
   TestEnvironment env(root);
   const auto workspace = fs::weakly_canonical(root / "patches");
   const auto exported = root / "exports";
@@ -120,8 +119,8 @@ void test_last_save_directory_falls_back_when_the_remembered_folder_is_gone(
         megatoy::system::PathService::default_documents_directory());
 }
 
-void test_malformed_reload_and_failed_save_preserve_current_settings(
-    const fs::path &root) {
+TEST_CASE("malformed reload and failed save preserve current settings") {
+  const TempDir root;
   TestEnvironment env(root);
   PreferenceManager preferences(env.directories);
   preferences.set_last_seen_version("v1.0.0");
@@ -148,12 +147,13 @@ void test_malformed_reload_and_failed_save_preserve_current_settings(
   CHECK(loaded.ui_preferences() == ui);
 }
 
-void test_windows_are_shown_by_default() {
+TEST_CASE("windows are shown by default") {
   const UIPreferences preferences;
   CHECK(preferences.show_patch_selector);
 }
 
-void test_fresh_workspace(const std::filesystem::path &root) {
+TEST_CASE("fresh workspace") {
+  const TempDir root;
   platform::StdFileSystem fs;
 
   const auto fresh_config = root / "fresh-config";
@@ -164,8 +164,8 @@ void test_fresh_workspace(const std::filesystem::path &root) {
   }
 }
 
-void test_failed_preferences_load_can_be_repaired(
-    const std::filesystem::path &root) {
+TEST_CASE("failed preferences load can be repaired") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "corrupt-preferences-config";
   std::filesystem::create_directories(config);
@@ -189,8 +189,8 @@ void test_failed_preferences_load_can_be_repaired(
   CHECK(repaired.at("workspace_folders").empty());
 }
 
-void test_velocity_sensitivity_preference_round_trip(
-    const std::filesystem::path &root) {
+TEST_CASE("velocity sensitivity preference round trip") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "velocity-preference-config";
   std::filesystem::remove_all(config);
@@ -219,7 +219,8 @@ void test_velocity_sensitivity_preference_round_trip(
   }
 }
 
-void test_chip_type_preference_round_trip(const std::filesystem::path &root) {
+TEST_CASE("chip type preference round trip") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "chip-type-preference-config";
   std::filesystem::remove_all(config);
@@ -270,7 +271,8 @@ void test_chip_type_preference_round_trip(const std::filesystem::path &root) {
   }
 }
 
-void test_core_preference_round_trip(const std::filesystem::path &root) {
+TEST_CASE("core preference round trip") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "core-preference-config";
   std::filesystem::remove_all(config);
@@ -314,8 +316,8 @@ void test_core_preference_round_trip(const std::filesystem::path &root) {
   }
 }
 
-void test_envelope_reference_note_preference_round_trip(
-    const std::filesystem::path &root) {
+TEST_CASE("envelope reference note preference round trip") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "envelope-reference-note-config";
   std::filesystem::remove_all(config);
@@ -344,7 +346,8 @@ void test_envelope_reference_note_preference_round_trip(
   }
 }
 
-void test_last_patch_preference_round_trip(const std::filesystem::path &root) {
+TEST_CASE("last patch preference round trip") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "last-patch-preference-config";
   std::filesystem::remove_all(config);
@@ -371,7 +374,8 @@ void test_last_patch_preference_round_trip(const std::filesystem::path &root) {
   }
 }
 
-void test_normal_workspace_folder_removal(const std::filesystem::path &root) {
+TEST_CASE("normal workspace folder removal") {
+  const TempDir root;
   platform::StdFileSystem fs;
   const auto config = root / "normal-removal-config";
   const auto folder = root / "normal-removal-folder";
@@ -384,30 +388,3 @@ void test_normal_workspace_folder_removal(const std::filesystem::path &root) {
 }
 
 } // namespace
-
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_preference_manager_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-  test_settings_are_persisted_without_waiting_for_destruction(root /
-                                                              "settings");
-  test_workspace_changes_survive_reload_and_reject_invalid_moves(root /
-                                                                 "workspace");
-  test_last_save_directory_falls_back_when_the_remembered_folder_is_gone(
-      root / "save");
-  test_malformed_reload_and_failed_save_preserve_current_settings(root /
-                                                                  "failures");
-  test_windows_are_shown_by_default();
-  test_fresh_workspace(root);
-  test_failed_preferences_load_can_be_repaired(root);
-  test_velocity_sensitivity_preference_round_trip(root);
-  test_chip_type_preference_round_trip(root);
-  test_core_preference_round_trip(root);
-  test_envelope_reference_note_preference_round_trip(root);
-  test_last_patch_preference_round_trip(root);
-  test_normal_workspace_folder_removal(root);
-  fs::remove_all(root);
-  std::cout << "All preference manager tests passed\n";
-  return 0;
-}

@@ -1,12 +1,12 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
-#include <iostream>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -41,7 +41,8 @@ ym2612::Patch make_patch(int algorithm) {
   return patch;
 }
 
-void test_file_move(const fs::path &root) {
+TEST_CASE("file move") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "files";
   fs::create_directories(folder / "pads");
@@ -91,7 +92,8 @@ void test_file_move(const fs::path &root) {
   CHECK(!fs::exists(folder / "pads" / ".ym2612"));
 }
 
-void test_directory_move(const fs::path &root) {
+TEST_CASE("directory move") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "dirs";
   fs::create_directories(folder / "bass" / "inner");
@@ -148,7 +150,8 @@ void test_directory_move(const fs::path &root) {
       entry_at(repository, folder / "low" / "elsewhere")));
 }
 
-void test_collision_refused(const fs::path &root) {
+TEST_CASE("collision refused") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "collide";
   fs::create_directories(folder / "kit" / "drums");
@@ -179,7 +182,8 @@ void test_collision_refused(const fs::path &root) {
   CHECK(!fs::exists(folder / "kit" / "drums" / "b.dmp"));
 }
 
-void test_containers(const fs::path &root) {
+TEST_CASE("containers") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "containers";
   fs::create_directories(folder / "keep");
@@ -226,12 +230,14 @@ void test_containers(const fs::path &root) {
   CHECK((*followed)["star_rating"] == 2);
   const auto *moved =
       find_entry(repository.tree(), folder / "keep" / saved.path.filename());
-  CHECK(moved != nullptr && !moved->children.empty());
+  CHECK(moved != nullptr);
+  CHECK(!moved->children.empty());
   CHECK(moved->children.front().metadata.has_value());
   CHECK(moved->children.front().metadata->star_rating == 2);
 }
 
-void test_cross_storage_refused(const fs::path &root) {
+TEST_CASE("cross storage refused") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto first = root / "first";
   const auto second = root / "second";
@@ -252,7 +258,8 @@ void test_cross_storage_refused(const fs::path &root) {
   CHECK(fs::exists(first / "a.dmp"));
 }
 
-void test_read_only_refused(const fs::path &root) {
+TEST_CASE("read only refused") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto builtin = root / "builtin";
   fs::create_directories(builtin / "sub");
@@ -270,22 +277,3 @@ void test_read_only_refused(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto temp =
-      fs::temp_directory_path() / "megatoy_patch_repository_move_test";
-  fs::remove_all(temp);
-  fs::create_directories(temp);
-  // The repository stores resolved paths; on macOS /var is /private/var.
-  const auto root = fs::canonical(temp);
-
-  test_file_move(root);
-  test_directory_move(root);
-  test_collision_refused(root);
-  test_containers(root);
-  test_cross_storage_refused(root);
-  test_read_only_refused(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository move tests passed\n";
-  return 0;
-}

@@ -2,14 +2,13 @@
 // starts runs once the tree is drawn, because the tree's rows point into the
 // repository's tree and a write to the folder rebuilds it.
 
-#include "../patches/session_test_environment.hpp"
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/patch_tree_view.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <functional>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <iostream>
 #include <string>
 
 namespace {
@@ -78,7 +77,7 @@ bool scan_down(ui::PatchSelectorContext &context, const ImGuiWindow *window,
   return false;
 }
 
-void test_duplicate_runs_once_the_tree_is_drawn() {
+TEST_CASE("duplicate runs once the tree is drawn") {
   LaunchedEnvironment env("patch_selector_menu_test");
   const auto file = env.folder / "violin.dmp";
   CHECK(patches::write_patch(env.session.current_patch(), file));
@@ -140,8 +139,3 @@ void test_duplicate_runs_once_the_tree_is_drawn() {
 
 } // namespace
 
-int main() {
-  test_duplicate_runs_once_the_tree_is_drawn();
-  std::cout << "All patch selector menu tests passed\n";
-  return 0;
-}

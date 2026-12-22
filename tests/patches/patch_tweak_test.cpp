@@ -1,7 +1,6 @@
-#include "../test_check.hpp"
 #include "patches/patch_tweak.hpp"
+#include "support/test.hpp"
 
-#include <iostream>
 #include <string>
 
 namespace {
@@ -29,7 +28,7 @@ ChannelInstrument make_instrument(uint8_t algorithm) {
   return instrument;
 }
 
-void test_brightness_moves_the_modulators_together() {
+TEST_CASE("brightness moves the modulators together") {
   auto base = make_instrument(4); // S1 and S3 modulate, S2 and S4 are carriers.
   base.operators[0].total_level = 30;
   base.operators[1].total_level = 50;
@@ -55,7 +54,7 @@ void test_brightness_moves_the_modulators_together() {
   CHECK(with_tweak(base, Tweak::Brightness, 97) == base);
 }
 
-void test_brightness_needs_a_modulator() {
+TEST_CASE("brightness needs a modulator") {
   auto base = make_instrument(7);
   base.feedback = 2;
   CHECK(!tweak_value(base, Tweak::Brightness));
@@ -66,31 +65,37 @@ void test_brightness_needs_a_modulator() {
   }
 }
 
-void test_fields_are_the_ones_a_tweak_moves() {
+TEST_CASE("fields are the ones a tweak moves") {
   auto base = make_instrument(4); // S1 and S3 modulate, S2 and S4 are carriers.
   base.operators[3].enable = false;
   base.operators[1].sustain_rate = 0;
 
   const auto volume = tweak_fields(base, Tweak::Volume);
-  CHECK(!volume[0].total_level && !volume[1].total_level);
-  CHECK(volume[2].total_level && !volume[3].total_level);
+  CHECK(!volume[0].total_level);
+  CHECK(!volume[1].total_level);
+  CHECK(volume[2].total_level);
+  CHECK(!volume[3].total_level);
   CHECK(!volume[2].attack_rate);
 
   const auto brightness = tweak_fields(base, Tweak::Brightness);
-  CHECK(brightness[0].total_level && brightness[1].total_level);
+  CHECK(brightness[0].total_level);
+  CHECK(brightness[1].total_level);
   CHECK(!brightness[2].total_level);
 
   const auto decay = tweak_fields(base, Tweak::Decay);
-  CHECK(decay[0].decay_rate && decay[0].sustain_level);
+  CHECK(decay[0].decay_rate);
+  CHECK(decay[0].sustain_level);
   CHECK(!decay[3].decay_rate);
 
   // A held note stays held, so its sustain rate is not moved.
   const auto release = tweak_fields(base, Tweak::Release);
-  CHECK(release[0].release_rate && release[0].sustain_rate);
-  CHECK(release[1].release_rate && !release[1].sustain_rate);
+  CHECK(release[0].release_rate);
+  CHECK(release[0].sustain_rate);
+  CHECK(release[1].release_rate);
+  CHECK(!release[1].sustain_rate);
 }
 
-void test_volume_keeps_the_carriers_in_balance() {
+TEST_CASE("volume keeps the carriers in balance") {
   auto base = make_instrument(4);
   base.operators[2].total_level = 10;
   base.operators[3].total_level = 40;
@@ -113,7 +118,7 @@ void test_volume_keeps_the_carriers_in_balance() {
   CHECK(tweak_value(quiet, Tweak::Volume) == 31);
 }
 
-void test_volume_leaves_a_silent_carrier_silent() {
+TEST_CASE("volume leaves a silent carrier silent") {
   auto base = make_instrument(4);
   base.operators[2].total_level = 0;
   base.operators[3].total_level = 127;
@@ -132,7 +137,8 @@ void test_volume_leaves_a_silent_carrier_silent() {
   CHECK(back.operators[3].total_level == 127);
   // Volume lights only the carrier it moves.
   const auto fields = tweak_fields(base, Tweak::Volume);
-  CHECK(fields[2].total_level && !fields[3].total_level);
+  CHECK(fields[2].total_level);
+  CHECK(!fields[3].total_level);
 
   // With every carrier silent, they all come up together.
   auto silent = base;
@@ -142,7 +148,7 @@ void test_volume_leaves_a_silent_carrier_silent() {
   CHECK(louder.operators[3].total_level == 100);
 }
 
-void test_shape_follows_the_carriers() {
+TEST_CASE("shape follows the carriers") {
   auto base = make_instrument(4);
   base.operators[2].total_level = 0;
   base.operators[3].total_level = 64;
@@ -168,7 +174,7 @@ void test_shape_follows_the_carriers() {
   CHECK(!patch_lab::tweak_shape(none));
 }
 
-void test_attack_follows_the_fastest_carrier_and_keeps_sounding() {
+TEST_CASE("attack follows the fastest carrier and keeps sounding") {
   auto base = make_instrument(4);
   base.operators[0].attack_rate = 20;
   base.operators[2].attack_rate = 25;
@@ -193,7 +199,7 @@ void test_attack_follows_the_fastest_carrier_and_keeps_sounding() {
   CHECK(with_tweak(slow, Tweak::Attack, 2) == slow);
 }
 
-void test_decay_moves_rate_and_level_as_a_pair() {
+TEST_CASE("decay moves rate and level as a pair") {
   auto base = make_instrument(7);
   base.operators[3].sustain_level = 2;
   base.operators[3].decay_rate = 6;
@@ -215,7 +221,7 @@ void test_decay_moves_rate_and_level_as_a_pair() {
   CHECK(shortest.operators[3].sustain_level == 15);
 }
 
-void test_release_moves_both_tails_and_leaves_a_held_note_held() {
+TEST_CASE("release moves both tails and leaves a held note held") {
   auto base = make_instrument(7);
   base.operators[0].sustain_rate = 0;
   base.operators[1].sustain_rate = 3;
@@ -233,7 +239,7 @@ void test_release_moves_both_tails_and_leaves_a_held_note_held() {
   CHECK(longer.operators[2].sustain_rate == 1);
 }
 
-void test_disabled_operators_stay_as_they_are() {
+TEST_CASE("disabled operators stay as they are") {
   auto base = make_instrument(4);
   base.operators[0].enable = false;
   base.operators[3].enable = false;
@@ -256,7 +262,7 @@ void test_disabled_operators_stay_as_they_are() {
   }
 }
 
-void test_every_algorithm_reads_back_what_was_set() {
+TEST_CASE("every algorithm reads back what was set") {
   for (uint8_t algorithm = 0; algorithm < 8; ++algorithm) {
     auto base = make_instrument(algorithm);
     for (std::size_t i = 0; i < 4; ++i) {
@@ -285,18 +291,3 @@ void test_every_algorithm_reads_back_what_was_set() {
 
 } // namespace
 
-int main() {
-  test_brightness_moves_the_modulators_together();
-  test_brightness_needs_a_modulator();
-  test_fields_are_the_ones_a_tweak_moves();
-  test_volume_keeps_the_carriers_in_balance();
-  test_volume_leaves_a_silent_carrier_silent();
-  test_shape_follows_the_carriers();
-  test_attack_follows_the_fastest_carrier_and_keeps_sounding();
-  test_decay_moves_rate_and_level_as_a_pair();
-  test_release_moves_both_tails_and_leaves_a_held_note_held();
-  test_disabled_operators_stay_as_they_are();
-  test_every_algorithm_reads_back_what_was_set();
-  std::cout << "All patch tweak tests passed\n";
-  return 0;
-}

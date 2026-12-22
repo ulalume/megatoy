@@ -1,10 +1,9 @@
-#include "../test_check.hpp"
 #include "formats/ym2612_format_adapter.hpp"
+#include "support/test.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/operator_text.hpp"
 #include "ym2612/patch.hpp" // OperatorSettings comparison
 
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -27,13 +26,13 @@ OperatorSettings make_operator(int ar, int dr, int sr, int rr, int sl, int tl,
   return op;
 }
 
-void test_a_line_matches_the_ctrmml_layout() {
+TEST_CASE("a line matches the ctrmml layout") {
   const auto op = make_operator(31, 12, 0, 7, 2, 28, 0, 1, 3);
   CHECK(ym2612::format_operator_line(op, 0) ==
         "   31  12   0   7   2  28   0   1   3   0 ; OP1\n");
 }
 
-void test_the_ssg_column_packs_type_ssg_and_am() {
+TEST_CASE("the ssg column packs type ssg and am") {
   auto op = make_operator(1, 2, 3, 4, 5, 6, 1, 2, 7);
   op.ssg_type_envelope_control = 5;
   op.ssg_enable = true;
@@ -44,7 +43,7 @@ void test_the_ssg_column_packs_type_ssg_and_am() {
         "    1   2   3   4   5   6   1   2   7 113 ; OP2\n");
 }
 
-void test_edge_values_round_trip() {
+TEST_CASE("edge values round trip") {
   std::vector<OperatorSettings> ops;
 
   auto am_only = make_operator(0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -81,7 +80,7 @@ void test_edge_values_round_trip() {
   }
 }
 
-void test_lines_follow_the_given_display_slots() {
+TEST_CASE("lines follow the given display slots") {
   ym2612::ChannelInstrument instrument;
   for (int slot = 0; slot < 4; ++slot) {
     ym2612::operator_at(instrument, slot).total_level =
@@ -92,7 +91,7 @@ void test_lines_follow_the_given_display_slots() {
                 "    0   0   0   0   0  40   0   0   0   0 ; OP4\n");
 }
 
-void test_the_three_written_forms_parse() {
+TEST_CASE("the three written forms parse") {
   const auto spaced = ym2612::parse_operator_lines(
       "  31  12   0   7   2  28   0   1   3   0 ; OP1");
   CHECK(spaced.size() == 1);
@@ -116,7 +115,7 @@ void test_the_three_written_forms_parse() {
   CHECK(mixed[0].ssg_type_envelope_control == 0);
 }
 
-void test_a_whole_ctrmml_instrument_yields_four_rows() {
+TEST_CASE("a whole ctrmml instrument yields four rows") {
   ym2612::Patch patch;
   patch.name = "Bell";
   patch.instrument.algorithm = 4;
@@ -154,7 +153,7 @@ void test_a_whole_ctrmml_instrument_yields_four_rows() {
   }
 }
 
-void test_out_of_range_values_clamp() {
+TEST_CASE("out of range values clamp") {
   const auto rows = ym2612::parse_operator_lines(
       "99 99 99 99 99 999 9 99 9 0\n"
       "-1 -1 -1 -1 -1 -1 -1 -1 -1 0\n");
@@ -163,7 +162,7 @@ void test_out_of_range_values_clamp() {
   CHECK(rows[1] == make_operator(0, 0, 0, 0, 0, 0, 0, 0, 0));
 }
 
-void test_junk_yields_nothing() {
+TEST_CASE("junk yields nothing") {
   CHECK(ym2612::parse_operator_lines("").empty());
   CHECK(ym2612::parse_operator_lines("hello world").empty());
   CHECK(ym2612::parse_operator_lines("@1 fm ; Piano\n   4   5\n").empty());
@@ -193,14 +192,14 @@ rows_of(const std::vector<ym2612::OperatorPasteTarget> &t) {
   return rows;
 }
 
-void test_one_row_fills_every_selected_slot() {
+TEST_CASE("one row fills every selected slot") {
   const auto targets = ym2612::operator_paste_targets(1, {0, 2, 3});
   CHECK((slots_of(targets) == std::vector<int>{0, 2, 3}));
   CHECK((rows_of(targets) == std::vector<std::size_t>{0, 0, 0}));
   CHECK(ym2612::operator_paste_targets(1, {}).empty());
 }
 
-void test_four_rows_fill_the_instrument_with_at_most_one_selected() {
+TEST_CASE("four rows fill the instrument with at most one selected") {
   for (const auto &selected :
        {std::vector<int>{}, std::vector<int>{2}}) {
     const auto targets = ym2612::operator_paste_targets(4, selected);
@@ -209,7 +208,7 @@ void test_four_rows_fill_the_instrument_with_at_most_one_selected() {
   }
 }
 
-void test_rows_fill_the_selection_in_order() {
+TEST_CASE("rows fill the selection in order") {
   const auto four_into_two = ym2612::operator_paste_targets(4, {1, 3});
   CHECK((slots_of(four_into_two) == std::vector<int>{1, 3}));
   CHECK((rows_of(four_into_two) == std::vector<std::size_t>{0, 1}));
@@ -224,19 +223,3 @@ void test_rows_fill_the_selection_in_order() {
 
 } // namespace
 
-int main() {
-  test_a_line_matches_the_ctrmml_layout();
-  test_the_ssg_column_packs_type_ssg_and_am();
-  test_edge_values_round_trip();
-  test_lines_follow_the_given_display_slots();
-  test_the_three_written_forms_parse();
-  test_a_whole_ctrmml_instrument_yields_four_rows();
-  test_out_of_range_values_clamp();
-  test_junk_yields_nothing();
-  test_one_row_fills_every_selected_slot();
-  test_four_rows_fill_the_instrument_with_at_most_one_selected();
-  test_rows_fill_the_selection_in_order();
-
-  std::cout << "All operator text tests passed\n";
-  return 0;
-}

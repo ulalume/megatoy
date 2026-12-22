@@ -17,7 +17,8 @@
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 
-#include "../test_check.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -158,16 +159,12 @@ void check_two_distinct_instruments(const formats::PatchLoadResult &loaded,
 
 } // namespace
 
-int main() {
+TEST_CASE("vgm multi instrument") {
   // The browser relies on this to know a .vgm/.vgz load can hand back more
   // than one patch, the same way it does for .dmf/.fur/.opm/.mml banks.
   CHECK(formats::adapter::is_multi_patch(ym2612_format::Format::Vgm));
 
-  const auto dir = std::filesystem::temp_directory_path() /
-                   "megatoy_vgm_multi_instrument";
-  std::error_code ec;
-  std::filesystem::remove_all(dir, ec);
-  std::filesystem::create_directories(dir, ec);
+  const TempDir dir;
 
   const auto bytes = make_two_instrument_vgm();
 
@@ -186,8 +183,4 @@ int main() {
   write_bytes(vgz_path, gz_bytes);
   const auto vgz_loaded = formats::PatchRegistry::instance().load(vgz_path);
   check_two_distinct_instruments(vgz_loaded, ".vgz");
-
-  std::filesystem::remove_all(dir, ec);
-  std::cout << "vgm_multi_instrument_test passed\n";
-  return 0;
 }

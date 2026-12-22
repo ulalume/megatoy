@@ -6,7 +6,7 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -168,7 +168,7 @@ std::vector<std::uint8_t> gzip_wrap(const std::vector<std::uint8_t> &plain) {
 
 } // namespace
 
-int main() {
+TEST_CASE("import pipeline") {
   namespace fs = std::filesystem;
   namespace pipeline = platform::import_pipeline;
 
@@ -383,6 +383,4 @@ int main() {
   CHECK(!fs::exists(rollback_destination));
 
   fs::remove_all(root, ec);
-  std::cout << "import_pipeline_test passed\n";
-  return 0;
 }

@@ -1,7 +1,8 @@
-#include "../test_check.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
@@ -19,7 +20,8 @@ bool link(const fs::path &target, const fs::path &at) {
 }
 
 /// A link to a folder is followed, unless it leads back to one it lies in.
-void test_links_that_lead_back_are_passed_over(const fs::path &root) {
+TEST_CASE("links that lead back are passed over") {
+  const TempDir root;
   const auto folder = root / "patches";
   const auto elsewhere = root / "elsewhere";
   fs::create_directories(folder / "pads");
@@ -52,11 +54,3 @@ void test_links_that_lead_back_are_passed_over(const fs::path &root) {
 }
 
 } // namespace
-
-int main() {
-  const auto temp = fs::temp_directory_path() / "megatoy_repository_links_test";
-  fs::remove_all(temp);
-  fs::create_directories(temp);
-  test_links_that_lead_back_are_passed_over(fs::canonical(temp));
-  fs::remove_all(temp);
-}

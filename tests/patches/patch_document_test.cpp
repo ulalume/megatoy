@@ -1,4 +1,3 @@
-#include "../test_check.hpp"
 #include "audio/audio_manager.hpp"
 #include "audio/audio_transport.hpp"
 #include "patches/background_folder_scan.hpp"
@@ -7,6 +6,7 @@
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
 #include "preferences/preference_manager.hpp"
+#include "support/test.hpp"
 #include "system/path_service.hpp"
 
 #include <chrono>
@@ -103,7 +103,7 @@ ym2612::Patch make_patch(int algorithm) {
   return patch;
 }
 
-void test_open_activate_close() {
+TEST_CASE("open activate close") {
   TestEnvironment env;
   auto &session = env.session;
   CHECK(session.documents().size() == 1);
@@ -113,7 +113,9 @@ void test_open_activate_close() {
 
   const auto second = session.open_document(make_patch(2), {});
   const auto third = session.open_document(make_patch(3), {});
-  CHECK(second != first && third != first && third != second);
+  CHECK(second != first);
+  CHECK(third != first);
+  CHECK(third != second);
   CHECK(session.documents().size() == 3);
   // Opening does not activate.
   CHECK(session.active_document_id() == first);
@@ -142,14 +144,17 @@ void test_open_activate_close() {
 
   // Ids are never handed out twice.
   const auto fifth = session.open_default_document();
-  CHECK(fifth != first && fifth != second && fifth != third && fifth != fourth);
+  CHECK(fifth != first);
+  CHECK(fifth != second);
+  CHECK(fifth != third);
+  CHECK(fifth != fourth);
   CHECK(session.find_document(fifth)->id() == fifth);
   CHECK(session.find_document(fifth)->pinned());
   const auto preview = session.open_document(make_patch(5), {}, {}, false);
   CHECK(!session.find_document(preview)->pinned());
 }
 
-void test_last_default_document_cannot_close() {
+TEST_CASE("last default document cannot close") {
   TestEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
@@ -170,7 +175,7 @@ void test_last_default_document_cannot_close() {
   CHECK(session.can_close_document(replacement));
 }
 
-void test_activation_reaches_the_chip() {
+TEST_CASE("activation reaches the chip") {
   TestEnvironment env;
   auto &session = env.session;
   CHECK(env.audio.initialize(44100));
@@ -186,7 +191,7 @@ void test_activation_reaches_the_chip() {
   env.audio.shutdown();
 }
 
-void test_find_by_selection_path() {
+TEST_CASE("find by selection path") {
   TestEnvironment env;
   auto &session = env.session;
   const auto warm = env.patches_folder / "warm.dmp";
@@ -211,7 +216,7 @@ void test_find_by_selection_path() {
   CHECK(!session.find_document_by_selection_path({}));
 }
 
-void test_modified_per_document() {
+TEST_CASE("modified per document") {
   TestEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
@@ -234,7 +239,7 @@ void test_modified_per_document() {
   CHECK(session.modified_document_count() == 0);
 }
 
-void test_rename_and_move_follow_inactive_documents() {
+TEST_CASE("rename and move follow inactive documents") {
   TestEnvironment env;
   auto &session = env.session;
   const auto pads = env.patches_folder / "pads";
@@ -294,7 +299,7 @@ void test_rename_and_move_follow_inactive_documents() {
         env.relative(kit) + "/latest");
 }
 
-void test_delete_clears_every_document_showing_it() {
+TEST_CASE("delete clears every document showing it") {
   TestEnvironment env;
   auto &session = env.session;
   const auto doomed = env.patches_folder / "doomed.dmp";
@@ -320,7 +325,7 @@ void test_delete_clears_every_document_showing_it() {
   CHECK(env.preferences.last_patch_path().empty());
 }
 
-void test_workspace_relabel_follows_inactive_documents() {
+TEST_CASE("workspace relabel follows inactive documents") {
   TestEnvironment env;
   auto &session = env.session;
   const auto other_input = env.root / "other" / "patches";
@@ -344,7 +349,7 @@ void test_workspace_relabel_follows_inactive_documents() {
   CHECK(session.repository().to_absolute_path(after) == saved);
 }
 
-void test_snapshot_per_document() {
+TEST_CASE("snapshot per document") {
   TestEnvironment env;
   auto &session = env.session;
   const auto first = session.active_document_id();
@@ -383,7 +388,7 @@ struct BrowserFixture {
   }
 };
 
-void test_preview_is_reused() {
+TEST_CASE("preview is reused") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -409,7 +414,7 @@ void test_preview_is_reused() {
   CHECK(session.preview_document_id() == preview);
 }
 
-void test_open_beside_preview() {
+TEST_CASE("open beside preview") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -418,7 +423,8 @@ void test_open_beside_preview() {
 
   const auto cold = session.open_or_activate(env.entry_at(fixture.cold), true,
                                              /*reuse_preview=*/false);
-  CHECK(cold.has_value() && *cold != *warm);
+  CHECK(cold.has_value());
+  CHECK(*cold != *warm);
   CHECK(session.documents().size() == 2);
   CHECK(session.active_document_id() == *cold);
   CHECK(session.find_document(*cold)->pinned());
@@ -433,7 +439,7 @@ void write_outside(const ym2612::Patch &patch, const fs::path &path) {
   fs::last_write_time(path, before + std::chrono::seconds(2));
 }
 
-void test_outside_write_is_reported_once() {
+TEST_CASE("outside write is reported once") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -454,7 +460,7 @@ void test_outside_write_is_reported_once() {
   CHECK(!session.find_document(*warm)->is_modified());
 }
 
-void test_own_save_is_not_reported() {
+TEST_CASE("own save is not reported") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -465,7 +471,7 @@ void test_own_save_is_not_reported() {
   CHECK(session.take_disk_versions().empty());
 }
 
-void test_keeping_edits_over_an_outside_write() {
+TEST_CASE("keeping edits over an outside write") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -485,7 +491,7 @@ void test_keeping_edits_over_an_outside_write() {
   CHECK(session.take_disk_versions().empty());
 }
 
-void test_rating_and_icon_are_kept_with_the_entry() {
+TEST_CASE("rating and icon are kept with the entry") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -502,7 +508,7 @@ void test_rating_and_icon_are_kept_with_the_entry() {
   CHECK(env.entry_at(fixture.warm).metadata->icon == "pad");
 }
 
-void test_a_nested_folder_is_folded_into_the_outer_one() {
+TEST_CASE("a nested folder is folded into the outer one") {
   TestEnvironment env;
   auto &session = env.session;
   const auto bass = env.patches_folder / "bass";
@@ -534,14 +540,15 @@ void test_a_nested_folder_is_folded_into_the_outer_one() {
   CHECK(env.preferences.open_patches().size() == 1);
   CHECK(env.preferences.open_patches().front().path == document->path());
   const auto entry = env.entry_at(lead);
-  CHECK(entry.metadata.has_value() && entry.metadata->star_rating == 4);
+  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata->star_rating == 4);
 
   // Opening it again finds the same document.
   CHECK(session.open_or_activate(env.entry_at(lead), true) == opened);
   CHECK(session.find_document_by_selection_path(lead) == opened);
 }
 
-void test_nesting_saved_earlier_is_folded_when_a_session_starts() {
+TEST_CASE("nesting saved earlier is folded when a session starts") {
   TestEnvironment env;
   const auto bass = env.patches_folder / "bass";
   fs::create_directories(bass);
@@ -559,10 +566,11 @@ void test_nesting_saved_earlier_is_folded_when_a_session_starts() {
   const auto *entry = started.find_entry(
       started.repository().to_relative_path(lead).generic_string());
   CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value() && entry->metadata->star_rating == 2);
+  CHECK(entry->metadata.has_value());
+  CHECK(entry->metadata->star_rating == 2);
 }
 
-void test_adding_a_chosen_folder_asks_before_merging() {
+TEST_CASE("adding a chosen folder asks before merging") {
   TestEnvironment env;
   const auto bass = env.patches_folder / "bass";
   fs::create_directories(bass);
@@ -589,7 +597,7 @@ void test_adding_a_chosen_folder_asks_before_merging() {
         std::vector<fs::path>{env.patches_folder});
 }
 
-void test_a_chosen_folder_joins_once_its_scan_is_done() {
+TEST_CASE("a chosen folder joins once its scan is done") {
   TestEnvironment env;
   const auto bass = env.patches_folder / "bass";
   fs::create_directories(bass);
@@ -617,7 +625,7 @@ void test_a_chosen_folder_joins_once_its_scan_is_done() {
         (std::vector<fs::path>{bass, env.patches_folder}));
 }
 
-void test_display_path_tells_same_named_folders_apart() {
+TEST_CASE("display path tells same named folders apart") {
   TestEnvironment env;
   auto &session = env.session;
   const auto other = env.root / "elsewhere" / "patches";
@@ -637,7 +645,7 @@ void test_display_path_tells_same_named_folders_apart() {
         "/not/in/the/tree.dmp");
 }
 
-void test_open_entry_activates_open_document() {
+TEST_CASE("open entry activates open document") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -645,7 +653,8 @@ void test_open_entry_activates_open_document() {
   CHECK(warm.has_value());
   CHECK(session.find_document(*warm)->pinned());
   const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
-  CHECK(cold.has_value() && *cold != *warm);
+  CHECK(cold.has_value());
+  CHECK(*cold != *warm);
   CHECK(session.documents().size() == 2);
   CHECK(session.active_document_id() == *cold);
 
@@ -657,7 +666,7 @@ void test_open_entry_activates_open_document() {
   CHECK(session.find_document(*cold)->path() == env.relative(fixture.cold));
 }
 
-void test_modified_preview_is_kept() {
+TEST_CASE("modified preview is kept") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -666,7 +675,8 @@ void test_modified_preview_is_kept() {
   session.current_patch().instrument.feedback = 6;
 
   const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
-  CHECK(cold.has_value() && *cold != *warm);
+  CHECK(cold.has_value());
+  CHECK(*cold != *warm);
   CHECK(session.documents().size() == 2);
   CHECK(session.find_document(*warm)->pinned());
   CHECK(session.find_document(*warm)->is_modified());
@@ -676,7 +686,7 @@ void test_modified_preview_is_kept() {
   CHECK(session.preview_document_id() == cold);
 }
 
-void test_pinning() {
+TEST_CASE("pinning") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -689,14 +699,17 @@ void test_pinning() {
 
   // A single click and then a double click on the same entry.
   const auto cold = session.open_or_activate(env.entry_at(fixture.cold), false);
-  CHECK(cold.has_value() && *cold != *warm);
+  CHECK(cold.has_value());
+  CHECK(*cold != *warm);
   CHECK(!session.find_document(*cold)->pinned());
   CHECK(session.open_or_activate(env.entry_at(fixture.cold), true) == cold);
   CHECK(session.find_document(*cold)->pinned());
   CHECK(session.documents().size() == 2);
 
   const auto lead = session.open_or_activate(env.entry_at(fixture.lead), false);
-  CHECK(lead.has_value() && *lead != *cold && *lead != *warm);
+  CHECK(lead.has_value());
+  CHECK(*lead != *cold);
+  CHECK(*lead != *warm);
   CHECK(session.documents().size() == 3);
   CHECK(session.pin(*lead));
   CHECK(!session.pin(9999));
@@ -729,7 +742,7 @@ void test_pinning() {
   CHECK(!session.preview_document_id());
 }
 
-void test_closing_the_last_leaves_a_default_preview() {
+TEST_CASE("closing the last leaves a default preview") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -746,7 +759,7 @@ void test_closing_the_last_leaves_a_default_preview() {
   CHECK(session.current_patch() == session.default_patch());
 }
 
-void test_dropped_patch_follows_the_preview_rules() {
+TEST_CASE("dropped patch follows the preview rules") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -769,7 +782,7 @@ void test_dropped_patch_follows_the_preview_rules() {
   CHECK(session.documents().size() == 2);
 }
 
-void test_a_file_outside_the_workspace_saves_in_place() {
+TEST_CASE("a file outside the workspace saves in place") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -800,7 +813,7 @@ void test_a_file_outside_the_workspace_saves_in_place() {
   CHECK(session.can_save_in_place());
 }
 
-void test_a_file_outside_the_workspace_reports_outside_writes() {
+TEST_CASE("a file outside the workspace reports outside writes") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -845,7 +858,7 @@ void test_a_file_outside_the_workspace_reports_outside_writes() {
   CHECK(session.take_disk_versions().empty());
 }
 
-void test_a_file_outside_the_workspace_keeps_its_path_through_a_sync() {
+TEST_CASE("a file outside the workspace keeps its path through a sync") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -872,7 +885,7 @@ void test_a_file_outside_the_workspace_keeps_its_path_through_a_sync() {
         outside.generic_string());
 }
 
-void test_an_open_package_version_survives_a_sync() {
+TEST_CASE("an open package version survives a sync") {
   TestEnvironment env;
   auto &session = env.session;
   const auto package = env.patches_folder / "lead.ginpkg";
@@ -898,7 +911,7 @@ void test_an_open_package_version_survives_a_sync() {
   CHECK(document.selection_path() == env.relative(package) + "/older");
 }
 
-void test_presets_and_untitled_do_not_save_in_place() {
+TEST_CASE("presets and untitled do not save in place") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -911,7 +924,7 @@ void test_presets_and_untitled_do_not_save_in_place() {
   CHECK(!session.can_save_in_place());
 }
 
-void test_new_patch_opens_pinned() {
+TEST_CASE("new patch opens pinned") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -926,7 +939,7 @@ void test_new_patch_opens_pinned() {
   CHECK(session.documents().size() == before);
 }
 
-void test_new_document_is_untitled() {
+TEST_CASE("new document is untitled") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -947,14 +960,16 @@ void test_new_document_is_untitled() {
   CHECK(session.documents().size() == before + 1);
 }
 
-void test_open_documents_round_trip() {
+TEST_CASE("open documents round trip") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
   const auto warm = session.open_or_activate(env.entry_at(fixture.warm), true);
   const auto cold = session.open_or_activate(env.entry_at(fixture.cold), true);
   const auto lead = session.open_or_activate(env.entry_at(fixture.lead), false);
-  CHECK(warm && cold && lead);
+  CHECK(warm);
+  CHECK(cold);
+  CHECK(lead);
   // Unsaved changes and documents without a file are not kept.
   session.find_document(*cold)->patch().instrument.feedback = 1;
   session.open_document(make_patch(4), {});
@@ -999,13 +1014,13 @@ void test_open_documents_round_trip() {
   CHECK(again.current_patch_path() == env.relative(fixture.cold));
 }
 
-void test_nothing_to_restore() {
+TEST_CASE("nothing to restore") {
   TestEnvironment env;
   CHECK(!env.session.restore_open_documents());
   CHECK(env.session.documents().size() == 1);
 }
 
-void test_failed_loads_preserve_unsaved_contents_and_paths() {
+TEST_CASE("failed loads preserve unsaved contents and paths") {
   TestEnvironment env;
   auto &session = env.session;
   session.set_current_patch(make_patch(2), env.patches_folder / "original.dmp");
@@ -1031,7 +1046,7 @@ void test_failed_loads_preserve_unsaved_contents_and_paths() {
   CHECK(env.preferences.last_patch_path() == remembered);
 }
 
-void test_rejected_creation_preserves_the_active_document() {
+TEST_CASE("rejected creation preserves the active document") {
   TestEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 4;
@@ -1062,7 +1077,7 @@ void test_rejected_creation_preserves_the_active_document() {
   CHECK(session.documents().size() == 1);
 }
 
-void test_creating_a_folder_keeps_edits_and_lists_the_folder() {
+TEST_CASE("creating a folder keeps edits and lists the folder") {
   TestEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 5;
@@ -1080,7 +1095,7 @@ void test_creating_a_folder_keeps_edits_and_lists_the_folder() {
   CHECK(session.capture_snapshot() == snapshot);
 }
 
-void test_save_as_writes_where_the_prompt_answers() {
+TEST_CASE("save as writes where the prompt answers") {
   BrowserFixture fixture;
   auto &env = fixture.env;
   auto &session = env.session;
@@ -1135,7 +1150,7 @@ void test_save_as_writes_where_the_prompt_answers() {
 
 /// The copy is the entry the browser lists it as, with the rating of the
 /// patch it was opened from, in a bank or package too.
-void test_save_as_selects_what_it_wrote() {
+TEST_CASE("save as selects what it wrote") {
   for (const std::string extension : {".tfi", ".mml", ".ginpkg"}) {
     TestEnvironment env;
     auto &session = env.session;
@@ -1157,13 +1172,14 @@ void test_save_as_selects_what_it_wrote() {
       listed = patches::PatchEntry(listed.children.front());
     }
     CHECK(session.current_patch_selection_path() == listed.relative_path);
-    CHECK(listed.metadata.has_value() && listed.metadata->star_rating == 4);
+    CHECK(listed.metadata.has_value());
+    CHECK(listed.metadata->star_rating == 4);
     const auto open = session.active_document_id();
     CHECK(session.open_or_activate(listed, /*pinned=*/true) == open);
   }
 }
 
-void test_save_as_with_no_one_to_ask_writes_into_the_workspace() {
+TEST_CASE("save as with no one to ask writes into the workspace") {
   BrowserFixture fixture;
   auto &session = fixture.env.session;
   session.open_document(make_patch(4), {});
@@ -1182,7 +1198,7 @@ void test_save_as_with_no_one_to_ask_writes_into_the_workspace() {
   CHECK(!session.is_modified());
 }
 
-void test_failed_in_place_save_preserves_edits_and_the_clean_snapshot() {
+TEST_CASE("failed in place save preserves edits and the clean snapshot") {
   TestEnvironment env;
   auto &session = env.session;
   const auto blocker = env.root / "blocker";
@@ -1205,7 +1221,7 @@ void test_failed_in_place_save_preserves_edits_and_the_clean_snapshot() {
   CHECK(!session.is_modified());
 }
 
-void test_restore_skips_unreadable_records_and_keeps_only_one_preview() {
+TEST_CASE("restore skips unreadable records and keeps only one preview") {
   TestEnvironment env;
   auto &session = env.session;
   const auto first = env.root / "first.dmp";
@@ -1240,7 +1256,7 @@ void test_restore_skips_unreadable_records_and_keeps_only_one_preview() {
   CHECK(env.preferences.last_patch_path() == a.path());
 }
 
-void test_invalid_document_ids_do_not_replace_the_active_patch() {
+TEST_CASE("invalid document ids do not replace the active patch") {
   TestEnvironment env;
   auto &session = env.session;
   session.current_patch().instrument.feedback = 3;
@@ -1254,7 +1270,7 @@ void test_invalid_document_ids_do_not_replace_the_active_patch() {
   CHECK(session.is_modified());
 }
 
-void test_metadata_is_rejected_for_directories_and_unknown_entries() {
+TEST_CASE("metadata is rejected for directories and unknown entries") {
   TestEnvironment env;
   auto &session = env.session;
   patches::PatchEntry directory;
@@ -1273,7 +1289,7 @@ void test_metadata_is_rejected_for_directories_and_unknown_entries() {
 
 } // namespace
 
-void test_find_document_with_sound() {
+TEST_CASE("find document with sound") {
   TestEnvironment env;
   auto &session = env.session;
   const auto second = session.open_document(make_patch(5), {});
@@ -1291,53 +1307,4 @@ void test_find_document_with_sound() {
   const auto twin = session.open_document(make_patch(5), {});
   session.activate(twin);
   CHECK(session.find_document_with_sound(make_patch(5)) == twin);
-}
-
-int main() {
-  test_open_activate_close();
-  test_last_default_document_cannot_close();
-  test_activation_reaches_the_chip();
-  test_find_by_selection_path();
-  test_modified_per_document();
-  test_rename_and_move_follow_inactive_documents();
-  test_delete_clears_every_document_showing_it();
-  test_workspace_relabel_follows_inactive_documents();
-  test_snapshot_per_document();
-  test_preview_is_reused();
-  test_open_beside_preview();
-  test_outside_write_is_reported_once();
-  test_own_save_is_not_reported();
-  test_keeping_edits_over_an_outside_write();
-  test_rating_and_icon_are_kept_with_the_entry();
-  test_a_nested_folder_is_folded_into_the_outer_one();
-  test_nesting_saved_earlier_is_folded_when_a_session_starts();
-  test_adding_a_chosen_folder_asks_before_merging();
-  test_a_chosen_folder_joins_once_its_scan_is_done();
-  test_display_path_tells_same_named_folders_apart();
-  test_open_entry_activates_open_document();
-  test_modified_preview_is_kept();
-  test_pinning();
-  test_closing_the_last_leaves_a_default_preview();
-  test_dropped_patch_follows_the_preview_rules();
-  test_a_file_outside_the_workspace_saves_in_place();
-  test_a_file_outside_the_workspace_reports_outside_writes();
-  test_a_file_outside_the_workspace_keeps_its_path_through_a_sync();
-  test_an_open_package_version_survives_a_sync();
-  test_presets_and_untitled_do_not_save_in_place();
-  test_new_patch_opens_pinned();
-  test_new_document_is_untitled();
-  test_open_documents_round_trip();
-  test_nothing_to_restore();
-  test_find_document_with_sound();
-  test_failed_loads_preserve_unsaved_contents_and_paths();
-  test_rejected_creation_preserves_the_active_document();
-  test_creating_a_folder_keeps_edits_and_lists_the_folder();
-  test_save_as_writes_where_the_prompt_answers();
-  test_save_as_selects_what_it_wrote();
-  test_save_as_with_no_one_to_ask_writes_into_the_workspace();
-  test_failed_in_place_save_preserves_edits_and_the_clean_snapshot();
-  test_restore_skips_unreadable_records_and_keeps_only_one_preview();
-  test_invalid_document_ids_do_not_replace_the_active_patch();
-  test_metadata_is_rejected_for_directories_and_unknown_entries();
-  return 0;
 }

@@ -1,15 +1,15 @@
-#include "../test_check.hpp"
 #include "formats/ginpkg.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_metadata.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -43,7 +43,8 @@ find_named(const std::vector<patches::PatchEntry> &entries,
   return nullptr;
 }
 
-void test_writable_storage_deletes_patch(const fs::path &root) {
+TEST_CASE("writable storage deletes patch") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "writable";
   fs::create_directories(writable);
@@ -78,7 +79,8 @@ void test_writable_storage_deletes_patch(const fs::path &root) {
   CHECK(!fs::exists(saved.path.parent_path() / ".ym2612"));
 }
 
-void test_read_only_storage_refuses_delete(const fs::path &root) {
+TEST_CASE("read only storage refuses delete") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto builtin = root / "builtin";
   fs::create_directories(builtin);
@@ -99,7 +101,8 @@ void test_read_only_storage_refuses_delete(const fs::path &root) {
   CHECK(fs::exists(path));
 }
 
-void test_builtin_metadata_lives_outside_presets(const fs::path &root) {
+TEST_CASE("builtin metadata lives outside presets") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto builtin = root / "builtin_rated";
   fs::create_directories(builtin);
@@ -140,10 +143,12 @@ void test_builtin_metadata_lives_outside_presets(const fs::path &root) {
                                      root / "no_presets", stored);
   patches::PatchRepository again(file_system, workspace, builtin, stored);
   found = find_entry(again.tree(), path);
-  CHECK(found != nullptr && found->metadata.has_value());
+  CHECK(found != nullptr);
+  CHECK(found->metadata.has_value());
 }
 
-void test_builtin_presets_show_bundled_metadata(const fs::path &root) {
+TEST_CASE("builtin presets show bundled metadata") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto builtin = root / "builtin_bundled";
   const auto bundled = builtin / ".ym2612" / "preset.dmp.json";
@@ -169,7 +174,8 @@ void test_builtin_presets_show_bundled_metadata(const fs::path &root) {
     patches::PatchRepository repository(file_system, workspace, builtin,
                                         stored);
     const auto *found = find_entry(repository.tree(), path);
-    CHECK(found != nullptr && found->metadata.has_value());
+    CHECK(found != nullptr);
+    CHECK(found->metadata.has_value());
     CHECK(found->metadata->icon == "organ");
     CHECK(!fs::exists(stored));
 
@@ -184,12 +190,14 @@ void test_builtin_presets_show_bundled_metadata(const fs::path &root) {
 
   patches::PatchRepository reopened(file_system, workspace, builtin, stored);
   const auto *found = find_entry(reopened.tree(), path);
-  CHECK(found != nullptr && found->metadata.has_value());
+  CHECK(found != nullptr);
+  CHECK(found->metadata.has_value());
   CHECK(found->metadata->icon == "organ");
   CHECK(found->metadata->star_rating == 5);
 }
 
-void test_duplicate_save_requires_overwrite(const fs::path &root) {
+TEST_CASE("duplicate save requires overwrite") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "duplicate";
   fs::create_directories(writable);
@@ -221,7 +229,8 @@ void test_duplicate_save_requires_overwrite(const fs::path &root) {
   CHECK(loaded.instrument.algorithm == 6);
 }
 
-void test_container_parse_cache_invalidates_on_change(const fs::path &root) {
+TEST_CASE("container parse cache invalidates on change") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable_input = root / "cache";
   fs::create_directories(writable_input);
@@ -281,7 +290,8 @@ void test_container_parse_cache_invalidates_on_change(const fs::path &root) {
   CHECK(container->children.size() == 4);
 }
 
-void test_repository_revision_tracks_refresh(const fs::path &root) {
+TEST_CASE("repository revision tracks refresh") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "revision";
   fs::create_directories(writable);
@@ -302,7 +312,8 @@ void test_repository_revision_tracks_refresh(const fs::path &root) {
   CHECK(repository.revision() == after_refresh);
 }
 
-void test_scan_lists_folders_that_hold_nothing(const fs::path &root) {
+TEST_CASE("scan lists folders that hold nothing") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "scan";
   fs::create_directories(folder / "fresh");
@@ -341,7 +352,8 @@ void test_scan_lists_folders_that_hold_nothing(const fs::path &root) {
 
 // The system's Trash is stood in for by a folder: what restore() does with
 // a trashed entry is move it and its sidecars back.
-void test_restore_from_trash(const fs::path &root) {
+TEST_CASE("restore from trash") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "trash_restore";
   const auto trash = root / "trash_restore_bin";
@@ -398,7 +410,8 @@ void test_restore_from_trash(const fs::path &root) {
   CHECK(fs::exists(deleted.trashed));
 }
 
-void test_unlisted_files(const fs::path &root) {
+TEST_CASE("unlisted files") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "unlisted";
   const auto folder = writable / "mixed";
@@ -429,24 +442,3 @@ void test_unlisted_files(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_patch_repository_delete_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-
-  test_writable_storage_deletes_patch(root);
-  test_read_only_storage_refuses_delete(root);
-  test_builtin_metadata_lives_outside_presets(root);
-  test_builtin_presets_show_bundled_metadata(root);
-  test_duplicate_save_requires_overwrite(root);
-  test_container_parse_cache_invalidates_on_change(root);
-  test_repository_revision_tracks_refresh(root);
-  test_scan_lists_folders_that_hold_nothing(root);
-  test_restore_from_trash(root);
-  test_unlisted_files(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository delete tests passed\n";
-  return 0;
-}

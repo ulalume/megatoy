@@ -5,9 +5,8 @@
 #include "formats/ginpkg.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <filesystem>
-#include <iostream>
 
 namespace {
 
@@ -20,7 +19,7 @@ ym2612::Patch make_patch(const char *name, uint8_t algorithm) {
 
 } // namespace
 
-int main() {
+TEST_CASE("ginpkg history") {
   const auto dir =
       std::filesystem::temp_directory_path() / "megatoy_ginpkg_history";
   std::filesystem::remove_all(dir);
@@ -70,6 +69,4 @@ int main() {
   }
 
   std::filesystem::remove_all(dir);
-  std::cout << "All ginpkg history tests passed\n";
-  return 0;
 }

@@ -1,9 +1,9 @@
-#include "../test_check.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/patch_loader.hpp"
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/patch_write.hpp"
+#include "support/test.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
 #include <algorithm>
@@ -78,7 +78,7 @@ bool is_lossless(const std::string &extension) {
 
 } // namespace
 
-int main() {
+TEST_CASE("patch io roundtrip") {
   const std::filesystem::path tmp =
       std::filesystem::temp_directory_path() / "megatoy_format_roundtrip";
   clean_dir(tmp);
@@ -200,7 +200,4 @@ int main() {
     CHECK(std::find(readable.begin(), readable.end(), required) !=
           readable.end());
   }
-
-  std::cout << "patch_io_roundtrip_test passed\n";
-  return 0;
 }

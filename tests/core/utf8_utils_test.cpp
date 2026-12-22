@@ -1,10 +1,9 @@
 #include "core/utf8_utils.hpp"
 
-#include "../test_check.hpp"
-#include <iostream>
+#include "support/test.hpp"
 #include <string>
 
-int main() {
+TEST_CASE("utf8 utils") {
   using megatoy::utf8::trim_incomplete_suffix;
   using megatoy::utf8::truncate;
 
@@ -25,7 +24,4 @@ int main() {
   std::string corrupted = "有効";
   corrupted.push_back(static_cast<char>(0xe5));
   CHECK(trim_incomplete_suffix(corrupted) == "有効");
-
-  std::cout << "All UTF-8 utility tests passed\n";
-  return 0;
 }

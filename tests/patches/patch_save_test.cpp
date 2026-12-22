@@ -1,17 +1,16 @@
 #include "formats/patch_registry.hpp"
 #include "patches/patch_metadata.hpp"
-#include "session_test_environment.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <algorithm>
 #include <filesystem>
-#include <iostream>
 
 namespace {
 
 using session_tests::LaunchedEnvironment;
 using session_tests::find_patch_entry;
 
-void test_workspace_folder_is_visible() {
+TEST_CASE("workspace folder is visible") {
   LaunchedEnvironment env("patch_save_test");
   const auto &folders = env.preferences.workspace().folders();
   CHECK(folders.size() == 1);
@@ -31,7 +30,7 @@ void test_workspace_folder_is_visible() {
 
 // Saving must land in the workspace folder, and its metadata must end up in
 // the folder's own sidecar rather than anywhere global.
-void test_save_and_metadata_roundtrip() {
+TEST_CASE("save and metadata roundtrip") {
   LaunchedEnvironment env("patch_save_test");
   env.session.current_patch().name = "workspace test";
   env.session.current_patch().instrument.algorithm = 5;
@@ -81,7 +80,7 @@ void test_save_and_metadata_roundtrip() {
   CHECK(reloaded->star_rating == 4);
 }
 
-void test_default_save_format_is_dmp() {
+TEST_CASE("default save format is dmp") {
   LaunchedEnvironment env("patch_save_test");
   const auto saved = env.session.repository().save_patch(
       env.session.current_patch(), "default format", /*overwrite=*/true, {});
@@ -89,7 +88,7 @@ void test_default_save_format_is_dmp() {
   CHECK(saved.path.extension() == ".dmp");
 }
 
-void test_ginpkg_versions_appear_as_container_items() {
+TEST_CASE("ginpkg versions appear as container items") {
   LaunchedEnvironment env("patch_save_test");
   auto patch = env.session.current_patch();
   patch.name = "package patch";
@@ -142,7 +141,7 @@ void test_ginpkg_versions_appear_as_container_items() {
 }
 
 // Save must not overwrite a file it cannot safely rewrite.
-void test_save_in_place_rules() {
+TEST_CASE("save in place rules") {
   LaunchedEnvironment env("patch_save_test");
   auto &repository = env.session.repository();
   const auto saved = repository.save_patch(
@@ -168,7 +167,7 @@ void test_save_in_place_rules() {
   CHECK(!env.session.can_save_in_place());
 }
 
-void test_create_patch_in_folder() {
+TEST_CASE("create patch in folder") {
   LaunchedEnvironment env("patch_save_test");
   auto &session = env.session;
   const auto defaults = session.default_patch();
@@ -233,13 +232,3 @@ void test_create_patch_in_folder() {
 
 } // namespace
 
-int main() {
-  test_workspace_folder_is_visible();
-  test_save_and_metadata_roundtrip();
-  test_default_save_format_is_dmp();
-  test_ginpkg_versions_appear_as_container_items();
-  test_save_in_place_rules();
-  test_create_patch_in_folder();
-  std::cout << "All patch save tests passed\n";
-  return 0;
-}

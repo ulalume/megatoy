@@ -1,12 +1,11 @@
-#include "../patches/session_test_environment.hpp"
 #include "audio/audio_transport.hpp"
 #include "audio/load_meter.hpp"
+#include "support/session_test_environment.hpp"
 #include "ym2612/note.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <vector>
 
@@ -86,7 +85,7 @@ ym2612::Patch make_session_audio_patch(uint8_t total_level) {
   return patch;
 }
 
-void test_session_applies_direct_patch_mutation() {
+TEST_CASE("session applies direct patch mutation") {
   LaunchedEnvironment env("session_audio_test");
   auto transport = std::make_unique<TestAudioTransport>();
   auto *test_transport = transport.get();
@@ -114,7 +113,7 @@ void test_session_applies_direct_patch_mutation() {
   CHECK(!session.apply_patch_to_audio_if_changed());
 }
 
-void test_performance_commands_do_not_dirty_session() {
+TEST_CASE("performance commands do not dirty session") {
   LaunchedEnvironment env("session_audio_test");
   auto transport = std::make_unique<TestAudioTransport>();
   auto *test_transport = transport.get();
@@ -143,7 +142,7 @@ void test_performance_commands_do_not_dirty_session() {
 // A buffer size change reopens the device while the app runs. The patch has
 // to survive it, nothing may be left keyed on, and the load history cannot
 // carry entries recorded at the previous size.
-void test_buffer_size_change_reopens_the_device() {
+TEST_CASE("buffer size change reopens the device") {
   LaunchedEnvironment env("session_audio_test");
   auto transport = std::make_unique<TestAudioTransport>();
   auto *test_transport = transport.get();
@@ -199,7 +198,7 @@ void test_buffer_size_change_reopens_the_device() {
   audio.submit(audio::AudioCommand::all_notes_off());
 }
 
-void test_note_allocation() {
+TEST_CASE("note allocation") {
   LaunchedEnvironment env("session_audio_test");
   PreferenceManager::UIPreferences prefs{};
   prefs.use_velocity = true;
@@ -221,11 +220,3 @@ void test_note_allocation() {
 
 } // namespace
 
-int main() {
-  test_session_applies_direct_patch_mutation();
-  test_performance_commands_do_not_dirty_session();
-  test_buffer_size_change_reopens_the_device();
-  test_note_allocation();
-  std::cout << "All session audio tests passed\n";
-  return 0;
-}

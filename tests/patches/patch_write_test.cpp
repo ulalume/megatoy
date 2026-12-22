@@ -7,14 +7,13 @@
 #include "patches/patch_write.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <filesystem>
-#include <iostream>
 #include <iterator>
 #include <string>
 #include <vector>
 
-int main() {
+TEST_CASE("patch write") {
   using patches::can_overwrite_in_place;
 
   // Single-patch writable formats: safe to overwrite.
@@ -59,8 +58,8 @@ int main() {
     CHECK(patches::write_patch(patch, path));
     auto loaded = formats::load_patch_from_file(
         name == std::string("out.ginpkg") ? path : path);
-    CHECK(loaded.status == formats::PatchLoadStatus::Success ||
-          loaded.status == formats::PatchLoadStatus::MultiInstrument);
+    CHECK((loaded.status == formats::PatchLoadStatus::Success ||
+           loaded.status == formats::PatchLoadStatus::MultiInstrument));
     CHECK(!loaded.patches.empty());
     CHECK(loaded.patches[0].instrument.algorithm == 5);
   }
@@ -111,6 +110,4 @@ int main() {
         std::filesystem::path("lead.txt.dmp"));
 
   std::filesystem::remove_all(dir);
-  std::cout << "All patch write tests passed\n";
-  return 0;
 }

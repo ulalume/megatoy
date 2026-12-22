@@ -1,4 +1,4 @@
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include "system/file_manager.hpp"
 
 #include <chrono>
@@ -12,7 +12,8 @@
 namespace fs = std::filesystem;
 
 /// The path reaches the file manager as it is, whatever is in its name.
-int main() {
+
+TEST_CASE("file manager") {
   const auto root = fs::temp_directory_path() / "megatoy_file_manager_test";
   fs::remove_all(root);
   fs::create_directories(root / "bin");

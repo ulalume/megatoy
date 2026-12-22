@@ -1,13 +1,11 @@
-#include "../test_check.hpp"
 #include "gui/components/operator_selection.hpp"
-
-#include <iostream>
+#include "support/test.hpp"
 
 namespace {
 
 using ui::OperatorSelection;
 
-void test_a_fresh_selection_is_empty() {
+TEST_CASE("a fresh selection is empty") {
   OperatorSelection selection;
   CHECK(selection.empty());
   CHECK(selection.primary == -1);
@@ -15,7 +13,7 @@ void test_a_fresh_selection_is_empty() {
   CHECK(ui::operator_selection_label(selection).empty());
 }
 
-void test_a_plain_click_collapses_the_selection() {
+TEST_CASE("a plain click collapses the selection") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.extend(1);
@@ -31,7 +29,7 @@ void test_a_plain_click_collapses_the_selection() {
 
 // The sequence from the feature's own description: edit OP1, shift-click
 // OP2, then plain-click OP3.
-void test_the_documented_walkthrough() {
+TEST_CASE("the documented walkthrough") {
   OperatorSelection selection;
 
   selection.touch(0);
@@ -49,7 +47,7 @@ void test_the_documented_walkthrough() {
   CHECK(selection.primary == 2);
 }
 
-void test_editing_inside_the_selection_keeps_the_group() {
+TEST_CASE("editing inside the selection keeps the group") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.extend(1);
@@ -61,7 +59,7 @@ void test_editing_inside_the_selection_keeps_the_group() {
   CHECK(selection.primary == 0);
 }
 
-void test_editing_outside_the_selection_resets_it() {
+TEST_CASE("editing outside the selection resets it") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.extend(1);
@@ -72,7 +70,7 @@ void test_editing_outside_the_selection_resets_it() {
   CHECK(selection.primary == 3);
 }
 
-void test_shift_click_removes_an_already_selected_operator() {
+TEST_CASE("shift click removes an already selected operator") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.toggle_extend(1);
@@ -86,7 +84,7 @@ void test_shift_click_removes_an_already_selected_operator() {
   CHECK(selection.primary == 2);
 }
 
-void test_removing_the_lead_hands_it_on() {
+TEST_CASE("removing the lead hands it on") {
   OperatorSelection selection;
   selection.select_only(1);
   selection.toggle_extend(3);
@@ -97,7 +95,7 @@ void test_removing_the_lead_hands_it_on() {
   CHECK(selection.primary == 1);
 }
 
-void test_removing_the_last_operator_empties_the_selection() {
+TEST_CASE("removing the last operator empties the selection") {
   OperatorSelection selection;
   selection.select_only(2);
   selection.toggle_extend(2);
@@ -107,7 +105,7 @@ void test_removing_the_last_operator_empties_the_selection() {
 
 // Shift-dragging a slider on an operator that is already selected must not
 // take it back out of the selection halfway through the drag.
-void test_extend_never_removes() {
+TEST_CASE("extend never removes") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.extend(1);
@@ -117,7 +115,7 @@ void test_extend_never_removes() {
   CHECK(selection.primary == 1);
 }
 
-void test_out_of_range_slots_are_ignored() {
+TEST_CASE("out of range slots are ignored") {
   OperatorSelection selection;
   selection.select_only(0);
 
@@ -131,7 +129,7 @@ void test_out_of_range_slots_are_ignored() {
   CHECK(selection.primary == 0);
 }
 
-void test_labels_read_in_display_order() {
+TEST_CASE("labels read in display order") {
   CHECK(ui::operator_slot_label(0) == "OP1");
   CHECK(ui::operator_slot_label(3) == "OP4");
 
@@ -141,7 +139,7 @@ void test_labels_read_in_display_order() {
   CHECK(ui::operator_selection_label(selection) == "OP1, OP3");
 }
 
-void test_clear_drops_the_lead() {
+TEST_CASE("clear drops the lead") {
   OperatorSelection selection;
   selection.select_only(0);
   selection.extend(2);
@@ -153,20 +151,3 @@ void test_clear_drops_the_lead() {
 
 } // namespace
 
-int main() {
-  test_a_fresh_selection_is_empty();
-  test_a_plain_click_collapses_the_selection();
-  test_the_documented_walkthrough();
-  test_editing_inside_the_selection_keeps_the_group();
-  test_editing_outside_the_selection_resets_it();
-  test_shift_click_removes_an_already_selected_operator();
-  test_removing_the_lead_hands_it_on();
-  test_removing_the_last_operator_empties_the_selection();
-  test_extend_never_removes();
-  test_out_of_range_slots_are_ignored();
-  test_labels_read_in_display_order();
-  test_clear_drops_the_lead();
-
-  std::cout << "All operator selection tests passed\n";
-  return 0;
-}

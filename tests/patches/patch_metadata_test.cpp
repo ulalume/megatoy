@@ -1,13 +1,13 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -61,14 +61,15 @@ std::string relative_of(const patches::PatchRepository &repo,
   return repo.to_relative_path(path).generic_string();
 }
 
-void test_sidecar_paths() {
+TEST_CASE("sidecar paths") {
   CHECK(patches::sidecar::path_for("/lib/bass/sub.dmp") ==
         fs::path("/lib/bass/.ym2612/sub.dmp.json"));
   CHECK(patches::sidecar::path_for("/lib/bank.opm", "0_piano") ==
         fs::path("/lib/.ym2612/bank.opm/0_piano.json"));
 }
 
-void test_round_trip_keeps_unknown_fields(const fs::path &root) {
+TEST_CASE("round trip keeps unknown fields") {
+  const TempDir root;
   const auto folder = root / "round_trip";
   const auto patch = folder / "bass" / "sub bass.dmp";
   write_dmp(patch);
@@ -81,7 +82,8 @@ void test_round_trip_keeps_unknown_fields(const fs::path &root) {
   CHECK(workspace.add(folder));
   patches::PatchRepository repository(file_system, workspace);
   const auto *entry = find_entry(repository, fs::canonical(patch));
-  CHECK(entry != nullptr && entry->metadata.has_value());
+  CHECK(entry != nullptr);
+  CHECK(entry->metadata.has_value());
   CHECK(entry->metadata->icon == "synth-bass");
   CHECK(entry->metadata->extra["role"] == "bass");
 
@@ -101,7 +103,8 @@ void test_round_trip_keeps_unknown_fields(const fs::path &root) {
   CHECK(written["updated_at"].is_string());
 }
 
-void test_wrong_types_are_ignored_and_kept(const fs::path &root) {
+TEST_CASE("wrong types are ignored and kept") {
+  const TempDir root;
   const auto folder = root / "wrong_types";
   const auto patch = folder / "lead.dmp";
   write_dmp(patch);
@@ -115,7 +118,8 @@ void test_wrong_types_are_ignored_and_kept(const fs::path &root) {
   CHECK(workspace.add(folder));
   patches::PatchRepository repository(file_system, workspace);
   const auto *entry = find_entry(repository, fs::canonical(patch));
-  CHECK(entry != nullptr && entry->metadata.has_value());
+  CHECK(entry != nullptr);
+  CHECK(entry->metadata.has_value());
   CHECK(entry->metadata->icon.empty());
   CHECK(entry->metadata->star_rating == 0);
   CHECK(entry->metadata->tags.empty());
@@ -131,7 +135,8 @@ void test_wrong_types_are_ignored_and_kept(const fs::path &root) {
   CHECK(written["notes"] == "n");
 }
 
-void test_unreadable_sidecar_affects_one_patch(const fs::path &root) {
+TEST_CASE("unreadable sidecar affects one patch") {
+  const TempDir root;
   const auto folder = root / "unreadable";
   write_dmp(folder / "a.dmp");
   write_dmp(folder / "b.dmp");
@@ -146,8 +151,11 @@ void test_unreadable_sidecar_affects_one_patch(const fs::path &root) {
   const auto canonical = fs::canonical(folder);
   const auto *a = find_entry(repository, canonical / "a.dmp");
   const auto *b = find_entry(repository, canonical / "b.dmp");
-  CHECK(a != nullptr && !a->metadata.has_value());
-  CHECK(b != nullptr && b->metadata.has_value() && b->metadata->icon == "bell");
+  CHECK(a != nullptr);
+  CHECK(!a->metadata.has_value());
+  CHECK(b != nullptr);
+  CHECK(b->metadata.has_value());
+  CHECK(b->metadata->icon == "bell");
 
   // Not written over: the file may be someone's to fix.
   patches::PatchMetadata metadata;
@@ -156,7 +164,8 @@ void test_unreadable_sidecar_affects_one_patch(const fs::path &root) {
   CHECK(read_text(broken) == "{not json");
 }
 
-void test_empty_entry_removes_file(const fs::path &root) {
+TEST_CASE("empty entry removes file") {
+  const TempDir root;
   const auto folder = root / "empty";
   write_dmp(folder / "a.dmp");
 
@@ -180,7 +189,8 @@ void test_empty_entry_removes_file(const fs::path &root) {
   CHECK(!fs::exists(canonical / ".ym2612"));
 }
 
-void test_migration(const fs::path &root) {
+TEST_CASE("migration") {
+  const TempDir root;
   const auto folder = root / "migrate";
   write_dmp(folder / "a.dmp");
   write_dmp(folder / "sub" / "b.dmp");
@@ -218,11 +228,13 @@ void test_migration(const fs::path &root) {
   CHECK(!fs::exists(folder / ".megatoy"));
 
   const auto *entry = find_entry(repository, fs::canonical(folder) / "a.dmp");
-  CHECK(entry != nullptr && entry->metadata.has_value());
+  CHECK(entry != nullptr);
+  CHECK(entry->metadata.has_value());
   CHECK(entry->metadata->icon == "organ");
 }
 
-void test_unreadable_legacy_file_is_left(const fs::path &root) {
+TEST_CASE("unreadable legacy file is left") {
+  const TempDir root;
   const auto folder = root / "broken_legacy";
   write_dmp(folder / "a.dmp");
   const auto legacy = folder / ".ym2612" / "patches.json";
@@ -236,11 +248,13 @@ void test_unreadable_legacy_file_is_left(const fs::path &root) {
 
   CHECK(read_text(legacy) == "{broken");
   const auto *entry = find_entry(repository, fs::canonical(folder) / "a.dmp");
-  CHECK(entry != nullptr && entry->metadata.has_value());
+  CHECK(entry != nullptr);
+  CHECK(entry->metadata.has_value());
   CHECK(entry->metadata->icon == "bass");
 }
 
-void test_builtin_base_layer(const fs::path &root) {
+TEST_CASE("builtin base layer") {
+  const TempDir root;
   const auto builtin = root / "builtin";
   const auto preset = builtin / "keys" / "piano.dmp";
   write_dmp(preset);
@@ -254,7 +268,8 @@ void test_builtin_base_layer(const fs::path &root) {
   megatoy::workspace::Workspace workspace;
   const auto entry_in = [&](const patches::PatchRepository &repository) {
     const auto *entry = find_entry(repository, preset);
-    CHECK(entry != nullptr && entry->metadata.has_value());
+    CHECK(entry != nullptr);
+    CHECK(entry->metadata.has_value());
     return *entry;
   };
   const auto stored_entry = [&]() {
@@ -305,7 +320,8 @@ void test_builtin_base_layer(const fs::path &root) {
   CHECK(read_text(bundled) == bundled_text);
 }
 
-void test_copy_takes_metadata_without_bookkeeping(const fs::path &root) {
+TEST_CASE("copy takes metadata without bookkeeping") {
+  const TempDir root;
   const auto folder = root / "copy";
   write_dmp(folder / "a.dmp");
   write_text(folder / ".ym2612" / "a.dmp.json",
@@ -341,32 +357,14 @@ void test_copy_takes_metadata_without_bookkeeping(const fs::path &root) {
     repository.copy_patch_metadata(metadata, canonical / name);
     repository.refresh();
     const auto *container = repository.find_by_full_path(canonical / name);
-    CHECK(container != nullptr && container->children.size() == 1);
+    CHECK(container != nullptr);
+    CHECK(container->children.size() == 1);
     const auto &listed = container->children.front();
-    CHECK(listed.metadata.has_value() && listed.metadata->icon == "bell");
+    CHECK(listed.metadata.has_value());
+    CHECK(listed.metadata->icon == "bell");
     CHECK(!fs::exists(canonical / ".ym2612" / (name + ".json")));
   }
 }
 
 } // namespace
 
-int main() {
-  const auto temp = fs::temp_directory_path() / "megatoy_patch_metadata_test";
-  fs::remove_all(temp);
-  fs::create_directories(temp);
-  const auto root = fs::canonical(temp);
-
-  test_sidecar_paths();
-  test_round_trip_keeps_unknown_fields(root);
-  test_wrong_types_are_ignored_and_kept(root);
-  test_unreadable_sidecar_affects_one_patch(root);
-  test_empty_entry_removes_file(root);
-  test_migration(root);
-  test_unreadable_legacy_file_is_left(root);
-  test_builtin_base_layer(root);
-  test_copy_takes_metadata_without_bookkeeping(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch metadata tests passed\n";
-  return 0;
-}

@@ -1,8 +1,8 @@
-#include "../test_check.hpp"
 #include "formats/patch_loader.hpp"
 #include "patches/document_disk_versions.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/test.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -60,7 +60,7 @@ void rewrite(const fs::path &path, int algorithm) {
   fs::last_write_time(path, time + std::chrono::seconds(1));
 }
 
-void test_workspace_and_outside_writes() {
+TEST_CASE("workspace and outside writes") {
   Fixture env;
   const auto inside = env.root / "workspace" / "inside.dmp";
   const auto outside = env.root / "outside.dmp";
@@ -98,7 +98,7 @@ void test_workspace_and_outside_writes() {
   CHECK(env.versions.take(env.documents).empty());
 }
 
-void test_remember_save_and_forget_unavailable_documents() {
+TEST_CASE("remember save and forget unavailable documents") {
   Fixture env;
   const auto path = env.root / "outside.dmp";
   write(path, 1);
@@ -138,7 +138,3 @@ void test_remember_save_and_forget_unavailable_documents() {
 
 } // namespace
 
-int main() {
-  test_workspace_and_outside_writes();
-  test_remember_save_and_forget_unavailable_documents();
-}

@@ -12,11 +12,10 @@
 #include "ym2612/patch.hpp"
 #include "ym2612/ymfm_chip.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <vector>
 
 namespace {
@@ -100,7 +99,7 @@ float render_ac_peak(AudioEngine &engine, uint32_t frames) {
   return static_cast<float>(peak / 32768.0);
 }
 
-void test_raw_idle_dc_by_chip_type() {
+TEST_CASE("raw idle dc by chip type") {
   ym2612::YmfmChip chip(ym2612::Device::kClock);
   constexpr uint32_t kFrames = 16;
   int32_t left[kFrames] = {};
@@ -122,7 +121,7 @@ void test_raw_idle_dc_by_chip_type() {
 // idle stretch is made of samples the pause itself produces. They have to be
 // the offset the chip emits, held for the whole stretch: a run of zeroes
 // would step the signal at both ends of the pause.
-void test_nuked_raw_idle_dc_by_chip_type() {
+TEST_CASE("nuked raw idle dc by chip type") {
   ym2612::NukedChip chip(ym2612::Device::kClock);
   constexpr uint32_t kFrames = 4096;
   std::vector<int32_t> left(kFrames, 0);
@@ -155,7 +154,7 @@ void test_nuked_raw_idle_dc_by_chip_type() {
 // A note released into a long silence and then retriggered. The core stops
 // somewhere in the middle of that silence and starts again on the write, and
 // the samples across both boundaries have to sit at the same level.
-void test_nuked_idle_stretch_holds_its_level() {
+TEST_CASE("nuked idle stretch holds its level") {
   constexpr float kIdleLevel = 512.0f / 32768.0f;
 
   ym2612::Device device;
@@ -198,7 +197,7 @@ void test_nuked_idle_stretch_holds_its_level() {
   CHECK(peak > 0.01f);
 }
 
-void test_sample_rates() {
+TEST_CASE("sample rates") {
   ym2612::Device device;
   device.init(kSampleRate);
   CHECK(device.is_initialized());
@@ -209,7 +208,7 @@ void test_sample_rates() {
   CHECK(!device.is_initialized());
 }
 
-void test_ctrmml_lowpass_response() {
+TEST_CASE("ctrmml lowpass response") {
   audio::LowPassFilter filter;
   filter.init(kSampleRate);
 
@@ -227,7 +226,10 @@ void test_ctrmml_lowpass_response() {
   CHECK(left == right);
 }
 
-void test_key_on_produces_audio(AudioEngine &engine) {
+TEST_CASE("key on produces audio") {
+  AudioEngine engine;
+  CHECK(engine.initialize(kSampleRate));
+  CHECK(engine.is_running());
   engine.apply_patch_to_all_channels(make_sustained_patch());
 
   // Let the DC blocker absorb the chip's startup offset before asserting
@@ -245,7 +247,10 @@ void test_key_on_produces_audio(AudioEngine &engine) {
   CHECK(peak < 0.5f);
 }
 
-void test_key_off_decays_to_silence(AudioEngine &engine) {
+TEST_CASE("key off decays to silence") {
+  AudioEngine engine;
+  CHECK(engine.initialize(kSampleRate));
+  CHECK(engine.is_running());
   engine.device().channel(ym2612::ChannelIndex::Fm1).write_key_off();
 
   // Let the release stage run out.
@@ -256,7 +261,10 @@ void test_key_off_decays_to_silence(AudioEngine &engine) {
 // A key-off immediately followed by a key-on -- which is what voice stealing
 // does -- must restart the envelope instead of being swallowed as "no state
 // change".
-void test_retrigger_restarts_envelope(AudioEngine &engine) {
+TEST_CASE("retrigger restarts envelope") {
+  AudioEngine engine;
+  CHECK(engine.initialize(kSampleRate));
+  CHECK(engine.is_running());
   engine.apply_patch_to_all_channels(make_percussive_patch());
 
   auto channel = engine.device().channel(ym2612::ChannelIndex::Fm2);
@@ -279,7 +287,7 @@ void test_retrigger_restarts_envelope(AudioEngine &engine) {
 // The chip idles at a constant DAC offset; the engine must remove it so an
 // idle app emits true digital silence. Shipping the offset to the DAC made
 // amplifiers gate in and out of standby, popping every few seconds.
-void test_idle_settles_to_digital_silence() {
+TEST_CASE("idle settles to digital silence") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
@@ -297,7 +305,7 @@ void test_idle_settles_to_digital_silence() {
   CHECK(peak <= 1);
 }
 
-void test_apply_patch_reaches_sustaining_note() {
+TEST_CASE("apply patch reaches sustaining note") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
@@ -316,7 +324,7 @@ void test_apply_patch_reaches_sustaining_note() {
   CHECK(quiet < loud * 0.25f);
 }
 
-void test_apply_patch_updates_instrument_for_future_notes() {
+TEST_CASE("apply patch updates instrument for future notes") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
@@ -336,7 +344,7 @@ void test_apply_patch_updates_instrument_for_future_notes() {
   CHECK(second_peak < first_peak * 0.35f);
 }
 
-void test_apply_patch_preserves_sustaining_note_velocity() {
+TEST_CASE("apply patch preserves sustaining note velocity") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   engine.set_note_options(true, 100, true);
@@ -356,7 +364,7 @@ void test_apply_patch_preserves_sustaining_note_velocity() {
   CHECK(after > before * 0.5f);
 }
 
-void test_switching_chip_type_releases_notes_and_keeps_audio_working() {
+TEST_CASE("switching chip type releases notes and keeps audio working") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
 
@@ -389,7 +397,7 @@ void test_switching_chip_type_releases_notes_and_keeps_audio_working() {
 // The core is swapped on the audio thread, and the chip it hands over to
 // starts blank: the engine has to re-establish the registers before the next
 // note, exactly as it does for a chip-type change.
-void test_switching_core_releases_notes_and_keeps_audio_working() {
+TEST_CASE("switching core releases notes and keeps audio working") {
   AudioEngine engine;
   CHECK(engine.initialize(kSampleRate));
   CHECK(engine.device().core_type() == ym2612::CoreType::Ymfm);
@@ -418,28 +426,3 @@ void test_switching_core_releases_notes_and_keeps_audio_working() {
 }
 
 } // namespace
-
-int main() {
-  test_sample_rates();
-  test_raw_idle_dc_by_chip_type();
-  test_nuked_raw_idle_dc_by_chip_type();
-  test_nuked_idle_stretch_holds_its_level();
-  test_ctrmml_lowpass_response();
-  test_idle_settles_to_digital_silence();
-  test_apply_patch_reaches_sustaining_note();
-  test_apply_patch_updates_instrument_for_future_notes();
-  test_apply_patch_preserves_sustaining_note_velocity();
-  test_switching_chip_type_releases_notes_and_keeps_audio_working();
-  test_switching_core_releases_notes_and_keeps_audio_working();
-
-  AudioEngine engine;
-  CHECK(engine.initialize(kSampleRate));
-  CHECK(engine.is_running());
-
-  test_key_on_produces_audio(engine);
-  test_key_off_decays_to_silence(engine);
-  test_retrigger_restarts_envelope(engine);
-
-  std::cout << "All YM2612 render tests passed\n";
-  return 0;
-}

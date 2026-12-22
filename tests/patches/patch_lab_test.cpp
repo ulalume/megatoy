@@ -9,7 +9,7 @@
 #include "patches/patch_lab.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <algorithm>
 #include <iostream>
 #include <set>
@@ -46,7 +46,7 @@ uint8_t result_register(uint8_t a, uint8_t b, float mix) {
   return patch.instrument.operators[0].detune;
 }
 
-void test_plus_one_to_minus_two_passes_through_the_pitches_between() {
+TEST_CASE("plus one to minus two passes through the pitches between") {
   // +1 -> -2 is 1, 0.25, -0.5, -1.25, -2 on the signed scale. Halves round
   // away from zero, like lerp_value.
   const uint8_t expected[5] = {1, 0, 5, 5, 6};
@@ -58,7 +58,7 @@ void test_plus_one_to_minus_two_passes_through_the_pitches_between() {
                "passed\n";
 }
 
-void test_plus_three_to_minus_one_steps_down_one_at_a_time() {
+TEST_CASE("plus three to minus one steps down one at a time") {
   // +3 -> -1: 3, 2, 1, 0, -1.
   const uint8_t expected[5] = {3, 2, 1, 0, 5};
   const float mix[5] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
@@ -74,7 +74,7 @@ void test_plus_three_to_minus_one_steps_down_one_at_a_time() {
                "passed\n";
 }
 
-void test_zero_is_written_as_register_zero() {
+TEST_CASE("zero is written as register zero") {
   // -1 -> +1 crosses zero at the midpoint.
   CHECK(result_register(5, 1, 0.5f) == 0);
   // Register 4 is the "-0" alias of register 0.
@@ -83,7 +83,7 @@ void test_zero_is_written_as_register_zero() {
   std::cout << "test_zero_is_written_as_register_zero passed\n";
 }
 
-void test_every_pair_moves_monotonically_between_its_endpoints() {
+TEST_CASE("every pair moves monotonically between its endpoints") {
   constexpr int kSteps = 20;
   for (uint8_t a = 0; a < 8; ++a) {
     for (uint8_t b = 0; b < 8; ++b) {
@@ -97,9 +97,11 @@ void test_every_pair_moves_monotonically_between_its_endpoints() {
         const int current = signed_detune(result_register(
             a, b, static_cast<float>(step) / static_cast<float>(kSteps)));
         if (to >= from) {
-          CHECK(current >= previous && current <= to);
+          CHECK(current >= previous);
+          CHECK(current <= to);
         } else {
-          CHECK(current <= previous && current >= to);
+          CHECK(current <= previous);
+          CHECK(current >= to);
         }
         previous = current;
       }
@@ -135,7 +137,7 @@ void check_same_sound(const ym2612::Patch &actual,
   CHECK(actual.instrument == expected.instrument);
 }
 
-void test_morph_endpoints_return_the_source_patches() {
+TEST_CASE("morph endpoints return the source patches") {
   const int silenced[4] = {0, 127, 127, 127};
   const int ordinary[4] = {20, 30, 5, 60};
   const ym2612::Patch sawtooth = patch_with_levels(7, silenced, 1);
@@ -166,7 +168,7 @@ void test_morph_endpoints_return_the_source_patches() {
   std::cout << "test_morph_endpoints_return_the_source_patches passed\n";
 }
 
-void test_morph_keeps_a_silenced_carrier_silent() {
+TEST_CASE("morph keeps a silenced carrier silent") {
   const int silenced[4] = {0, 127, 127, 127};
   const ym2612::Patch a = patch_with_levels(7, silenced, 1);
   const ym2612::Patch b = patch_with_levels(7, silenced, 11);
@@ -180,7 +182,7 @@ void test_morph_keeps_a_silenced_carrier_silent() {
   std::cout << "test_morph_keeps_a_silenced_carrier_silent passed\n";
 }
 
-void test_morph_interpolates_a_carrier_between_silent_and_loud() {
+TEST_CASE("morph interpolates a carrier between silent and loud") {
   const int silenced[4] = {0, 127, 127, 127};
   const int loud[4] = {0, 0, 0, 0};
   const ym2612::Patch a = patch_with_levels(7, silenced, 1);
@@ -195,7 +197,7 @@ void test_morph_interpolates_a_carrier_between_silent_and_loud() {
                "passed\n";
 }
 
-void test_morph_caps_an_operator_that_changes_from_modulator_to_carrier() {
+TEST_CASE("morph caps an operator that changes from modulator to carrier") {
   // Operator 2 modulates in ALG0 (a) and carries in ALG4 (b, the algorithm
   // chosen from the midpoint on). Only its carrier TL in b is exempt from the
   // cap, and that is already below it.
@@ -218,7 +220,7 @@ void test_morph_caps_an_operator_that_changes_from_modulator_to_carrier() {
 }
 
 // The source of a merged operator is found by its attack rate.
-void test_merge_keeps_silenced_carriers_and_caps_former_modulators() {
+TEST_CASE("merge keeps silenced carriers and caps former modulators") {
   const int modulating[4] = {90, 91, 92, 93};
   const int silenced[4] = {0, 127, 127, 127};
   const ym2612::Patch a = patch_with_levels(0, modulating, 10);
@@ -234,7 +236,7 @@ void test_merge_keeps_silenced_carriers_and_caps_former_modulators() {
     for (int i = 0; i < 4; ++i) {
       const auto &op = patch.instrument.operators[i];
       const bool from_a = op.attack_rate == 10 + i;
-      CHECK(from_a || op.attack_rate == 20 + i);
+      CHECK((from_a || op.attack_rate == 20 + i));
       const auto &source = from_a ? a : b;
       const int source_level = source.instrument.operators[i].total_level;
       const bool carries_in_result =
@@ -264,7 +266,7 @@ void test_merge_keeps_silenced_carriers_and_caps_former_modulators() {
                "passed\n";
 }
 
-void test_mutate_does_not_pull_a_silenced_carrier_down_to_the_cap() {
+TEST_CASE("mutate does not pull a silenced carrier down to the cap") {
   const int silenced[4] = {0, 127, 127, 127};
   for (int seed = 0; seed < 32; ++seed) {
     ym2612::Patch patch = patch_with_levels(7, silenced, 1);
@@ -285,7 +287,7 @@ void test_mutate_does_not_pull_a_silenced_carrier_down_to_the_cap() {
                "passed\n";
 }
 
-void test_mutate_caps_an_operator_that_becomes_a_carrier() {
+TEST_CASE("mutate caps an operator that becomes a carrier") {
   const int modulating[4] = {90, 91, 92, 93};
   bool changed_role = false;
   for (int seed = 0; seed < 64; ++seed) {
@@ -337,7 +339,7 @@ void check_register_ranges(const ym2612::Patch &patch) {
   }
 }
 
-void test_category_ids_and_labels_generate_the_same_seeded_sound() {
+TEST_CASE("category ids and labels generate the same seeded sound") {
   const auto categories = patch_lab::available_categories();
   CHECK(categories.size() == 4);
   std::set<std::string> ids;
@@ -367,7 +369,7 @@ void test_category_ids_and_labels_generate_the_same_seeded_sound() {
   CHECK((ids == std::set<std::string>{"bass", "bell", "lead", "pad"}));
 }
 
-void test_seeded_random_patches_repeat_and_stay_in_register_ranges() {
+TEST_CASE("seeded random patches repeat and stay in register ranges") {
   for (const auto mode : {patch_lab::RandomOptions::Mode::Wild,
                           patch_lab::RandomOptions::Mode::Category}) {
     // An unknown category falls back to a wild patch; a known one mutates
@@ -397,7 +399,7 @@ void test_seeded_random_patches_repeat_and_stay_in_register_ranges() {
   }
 }
 
-void test_zero_probability_preserves_patch() {
+TEST_CASE("zero probability preserves patch") {
   for (int seed = 0; seed < 256; ++seed) {
     const int levels[4] = {90, 91, 92, 127};
     const auto original = patch_with_levels(7, levels, 1);
@@ -410,7 +412,7 @@ void test_zero_probability_preserves_patch() {
   }
 }
 
-void test_seeded_mutation_preserves_name_pan_mutes_and_fixed_algorithm() {
+TEST_CASE("seeded mutation preserves name pan mutes and fixed algorithm") {
   ym2612::Patch source;
   source.name = "Quiet bass";
   source.channel.left_speaker = false;
@@ -442,7 +444,7 @@ void test_seeded_mutation_preserves_name_pan_mutes_and_fixed_algorithm() {
   }
 }
 
-void test_morph_clamps_mix_and_switches_flags_at_operator_thresholds() {
+TEST_CASE("morph clamps mix and switches flags at operator thresholds") {
   auto a = patch_with_detune(1);
   auto b = patch_with_detune(6);
   a.name = "First";
@@ -473,7 +475,7 @@ void test_morph_clamps_mix_and_switches_flags_at_operator_thresholds() {
   CHECK(interpolated.patch.instrument.algorithm == 4);
 }
 
-void test_merge_repeats_without_modifying_either_source() {
+TEST_CASE("merge repeats without modifying either source") {
   const int levels[4] = {10, 20, 30, 40};
   auto a = patch_with_levels(7, levels, 1);
   auto b = patch_with_levels(7, levels, 20);
@@ -491,35 +493,13 @@ void test_merge_repeats_without_modifying_either_source() {
   CHECK(result.patch.name.empty());
   CHECK(a == original_a);
   CHECK(b == original_b);
-  CHECK(result.patch.instrument.feedback == 1 ||
-        result.patch.instrument.feedback == 6);
+  CHECK((result.patch.instrument.feedback == 1 ||
+         result.patch.instrument.feedback == 6));
   for (int i = 0; i < 4; ++i) {
     const auto &op = result.patch.instrument.operators[i];
-    CHECK(op == a.instrument.operators[i] || op == b.instrument.operators[i]);
+    CHECK((op == a.instrument.operators[i] || op == b.instrument.operators[i]));
   }
 }
 
 } // namespace
 
-int main() {
-  test_plus_one_to_minus_two_passes_through_the_pitches_between();
-  test_plus_three_to_minus_one_steps_down_one_at_a_time();
-  test_zero_is_written_as_register_zero();
-  test_every_pair_moves_monotonically_between_its_endpoints();
-  test_morph_endpoints_return_the_source_patches();
-  test_morph_keeps_a_silenced_carrier_silent();
-  test_morph_interpolates_a_carrier_between_silent_and_loud();
-  test_morph_caps_an_operator_that_changes_from_modulator_to_carrier();
-  test_merge_keeps_silenced_carriers_and_caps_former_modulators();
-  test_mutate_does_not_pull_a_silenced_carrier_down_to_the_cap();
-  test_mutate_caps_an_operator_that_becomes_a_carrier();
-  test_category_ids_and_labels_generate_the_same_seeded_sound();
-  test_zero_probability_preserves_patch();
-  test_seeded_random_patches_repeat_and_stay_in_register_ranges();
-  test_seeded_mutation_preserves_name_pan_mutes_and_fixed_algorithm();
-  test_morph_clamps_mix_and_switches_flags_at_operator_thresholds();
-  test_merge_repeats_without_modifying_either_source();
-
-  std::cout << "All patch lab tests passed\n";
-  return 0;
-}

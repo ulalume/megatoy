@@ -4,11 +4,11 @@
 #include "platform/std_file_system.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -70,7 +70,8 @@ void check_subtree(const patches::PatchEntry &actual,
   }
 }
 
-void test_round_trip_and_identity(const fs::path &root) {
+TEST_CASE("round trip and identity") {
+  const TempDir root;
   const auto cache_path = root / "round-trip.json";
   const auto container_path = (root / "bank.ginpkg").lexically_normal();
   const auto modified = file_time(std::chrono::milliseconds(123456));
@@ -106,7 +107,8 @@ void test_round_trip_and_identity(const fs::path &root) {
             .has_value());
 }
 
-void test_invalid_files(const fs::path &root) {
+TEST_CASE("invalid files") {
+  const TempDir root;
   const auto cache_path = root / "invalid.json";
   const auto container_path = root / "invalid.ginpkg";
   const auto modified = file_time(std::chrono::milliseconds(42));
@@ -124,7 +126,8 @@ void test_invalid_files(const fs::path &root) {
   CHECK(!wrong_version.dirty());
 }
 
-void test_cap_eviction(const fs::path &root) {
+TEST_CASE("cap eviction") {
+  const TempDir root;
   const auto cache_path = root / "cap.json";
   const auto modified = file_time(std::chrono::milliseconds(500));
   constexpr std::size_t extra_entries = 5;
@@ -157,7 +160,8 @@ ym2612::Patch integration_patch() {
   return patch;
 }
 
-void test_filesystem_storage_integration(const fs::path &root) {
+TEST_CASE("filesystem storage integration") {
+  const TempDir root;
   const auto library = root / "integration-library";
   const auto cache_path = root / "integration-cache.json";
   const auto package =
@@ -189,22 +193,3 @@ void test_filesystem_storage_integration(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_persistent_parse_cache_test";
-  std::error_code error;
-  fs::remove_all(root, error);
-  error.clear();
-  fs::create_directories(root, error);
-  CHECK(!error);
-
-  test_round_trip_and_identity(root);
-  test_invalid_files(root);
-  test_cap_eviction(root);
-  test_filesystem_storage_integration(root);
-
-  fs::remove_all(root, error);
-  CHECK(!error);
-  std::cout << "persistent_parse_cache_test passed\n";
-  return 0;
-}

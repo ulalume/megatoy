@@ -4,16 +4,15 @@
 #include "ym2612/patch.hpp"
 #include "ym2612/types.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 
 namespace {
 
-void test_velocity_table() {
+TEST_CASE("velocity table") {
   for (int velocity = 0; velocity < 128; ++velocity) {
     const int regenerated =
         velocity == 0
@@ -33,7 +32,7 @@ void test_velocity_table() {
   CHECK(ym2612::velocity_tl_offset[127] == 0);
 }
 
-void test_velocity_behavior() {
+TEST_CASE("velocity behavior") {
   ym2612::ChannelInstrument instrument;
   instrument.algorithm = 7;
   for (int op = 0; op < 4; ++op) {
@@ -74,7 +73,7 @@ double cents_error(const ym2612::Note &note, float bend,
   return std::abs(1200.0 * std::log2(actual / ideal));
 }
 
-void test_pitch_bend_math() {
+TEST_CASE("pitch bend math") {
   const auto a4 = ym2612::Note::from_midi_note(69);
   const auto center = ym2612::frequency_with_bend(a4, 0.0f);
   const auto up = ym2612::frequency_with_bend(a4, 2.0f);
@@ -110,7 +109,7 @@ void test_pitch_bend_math() {
   CHECK(maximum_error < 3.1);
 }
 
-void test_mod_wheel_composition() {
+TEST_CASE("mod wheel composition") {
   CHECK(audio::performance::wheel_pms(0) == 0);
   CHECK(audio::performance::wheel_pms(1) == 1);
   CHECK(audio::performance::wheel_pms(64) == 4);
@@ -159,7 +158,7 @@ void test_mod_wheel_composition() {
         channel);
 }
 
-void test_performance_commands() {
+TEST_CASE("performance commands") {
   const auto bend = audio::AudioCommand::pitch_bend(12345);
   CHECK(bend.type == audio::AudioCommand::Type::PitchBend);
   CHECK(bend.pitch_bend_value == 12345);
@@ -170,12 +169,3 @@ void test_performance_commands() {
 
 } // namespace
 
-int main() {
-  test_velocity_table();
-  test_velocity_behavior();
-  test_pitch_bend_math();
-  test_mod_wheel_composition();
-  test_performance_commands();
-  std::cout << "All MIDI performance tests passed\n";
-  return 0;
-}

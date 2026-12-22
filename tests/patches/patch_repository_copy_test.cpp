@@ -1,13 +1,13 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -28,7 +28,8 @@ ym2612::Patch make_patch(int algorithm) {
   return patch;
 }
 
-void test_file_copy(const fs::path &root) {
+TEST_CASE("file copy") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "files";
   fs::create_directories(folder / "pads");
@@ -49,10 +50,12 @@ void test_file_copy(const fs::path &root) {
   const auto pads = entry_at(repository, folder / "pads");
   CHECK(repository.can_copy_patch(file, pads));
   const auto copied = repository.copy_patch(file, pads, ".dmp");
-  CHECK(copied.has_value() && *copied == folder / "pads" / "lead.dmp");
+  CHECK(copied.has_value());
+  CHECK(*copied == folder / "pads" / "lead.dmp");
   CHECK(fs::exists(folder / "lead.dmp"));
   const auto *copy = repository.find_by_full_path(*copied);
-  CHECK(copy != nullptr && copy->metadata.has_value());
+  CHECK(copy != nullptr);
+  CHECK(copy->metadata.has_value());
   CHECK(copy->metadata->star_rating == 4);
 
   // Into its own folder it takes a name of its own.
@@ -63,7 +66,8 @@ void test_file_copy(const fs::path &root) {
         folder / "lead copy 2.dmp");
 }
 
-void test_directory_copy(const fs::path &root) {
+TEST_CASE("directory copy") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "dirs";
   fs::create_directories(folder / "bass" / "inner");
@@ -95,11 +99,13 @@ void test_directory_copy(const fs::path &root) {
   CHECK(fs::exists(folder / "bass" / "inner" / "sub.dmp"));
   const auto *copy = repository.find_by_full_path(folder / "low" / "bass" /
                                                   "inner" / "sub.dmp");
-  CHECK(copy != nullptr && copy->metadata.has_value());
+  CHECK(copy != nullptr);
+  CHECK(copy->metadata.has_value());
   CHECK(copy->metadata->icon == "Bass");
 }
 
-void test_across_folders(const fs::path &root) {
+TEST_CASE("across folders") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto builtin = root / "builtin";
   const auto first = root / "first";
@@ -130,7 +136,8 @@ void test_across_folders(const fs::path &root) {
   CHECK(!repository.can_copy_patch(a, entry_at(repository, builtin)));
 }
 
-void test_package_version_copy(const fs::path &root) {
+TEST_CASE("package version copy") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "packages";
   fs::create_directories(folder / "keep");
@@ -160,7 +167,8 @@ void test_package_version_copy(const fs::path &root) {
 }
 
 /// A package copied whole takes along what its patches have recorded.
-void test_whole_package_copy(const fs::path &root) {
+TEST_CASE("whole package copy") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "whole";
   fs::create_directories(folder / "keep");
@@ -185,7 +193,8 @@ void test_whole_package_copy(const fs::path &root) {
   CHECK(copy.children.front().metadata->star_rating == 2);
 }
 
-void test_undo(const fs::path &root) {
+TEST_CASE("undo") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "undo";
   fs::create_directories(folder / "kit" / "inner");
@@ -223,7 +232,8 @@ void test_undo(const fs::path &root) {
   // Not over something that has taken its place since.
   CHECK(!repository.restore(*kept));
   const auto restored = entry_at(repository, folder / "snare.dmp");
-  CHECK(restored.metadata.has_value() && restored.metadata->star_rating == 3);
+  CHECK(restored.metadata.has_value());
+  CHECK(restored.metadata->star_rating == 3);
   ym2612::Patch loaded;
   CHECK(repository.load_patch(restored, loaded));
   CHECK(loaded.instrument.algorithm == 6);
@@ -239,13 +249,15 @@ void test_undo(const fs::path &root) {
   const auto kit = entry_at(repository, folder / "kit");
   CHECK(repository.can_delete_patch(kit));
   const auto kept_kit = repository.keep_for_restore(kit);
-  CHECK(kept_kit.has_value() && kept_kit->is_directory);
+  CHECK(kept_kit.has_value());
+  CHECK(kept_kit->is_directory);
   CHECK(repository.delete_patch(kit));
   CHECK(!fs::exists(folder / "kit"));
   CHECK(repository.restore(*kept_kit));
   CHECK(fs::is_directory(folder / "kit" / "empty"));
   const auto x = entry_at(repository, folder / "kit" / "inner" / "x.dmp");
-  CHECK(x.metadata.has_value() && x.metadata->star_rating == 3);
+  CHECK(x.metadata.has_value());
+  CHECK(x.metadata->star_rating == 3);
 
   // Too large to keep: no undo offered.
   CHECK(!repository.keep_for_restore(kit, 1).has_value());
@@ -254,7 +266,8 @@ void test_undo(const fs::path &root) {
   CHECK(!repository.can_delete_patch(entry_at(repository, folder)));
 }
 
-void test_files_from_outside(const fs::path &root) {
+TEST_CASE("files from outside") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto folder = root / "inbox";
   const auto outside = root / "outside";
@@ -291,14 +304,16 @@ void test_files_from_outside(const fs::path &root) {
   const auto again =
       repository.copy_files_in({outside / "kit", outside / "docs"},
                                entry_at(repository, folder), skipped);
-  CHECK(again.size() == 1 && skipped == 1);
+  CHECK(again.size() == 1);
+  CHECK(skipped == 1);
   CHECK(fs::exists(folder / "kit copy" / "snare.dmp"));
   CHECK(!fs::exists(folder / "kit copy" / "readme.txt"));
   CHECK(!fs::exists(folder / "docs"));
   CHECK(repository.remove_copies(again));
 
   CHECK(repository.remove_copies(copies));
-  CHECK(!fs::exists(folder / "lead.dmp") && !fs::exists(folder / "kit"));
+  CHECK(!fs::exists(folder / "lead.dmp"));
+  CHECK(!fs::exists(folder / "kit"));
 
   // Nor a folder into one inside it.
   fs::create_directories(outside / "kit" / "deeper");
@@ -315,23 +330,3 @@ void test_files_from_outside(const fs::path &root) {
 
 } // namespace
 
-int main() {
-  const auto temp =
-      fs::temp_directory_path() / "megatoy_patch_repository_copy_test";
-  fs::remove_all(temp);
-  fs::create_directories(temp);
-  // The repository stores resolved paths; on macOS /var is /private/var.
-  const auto root = fs::canonical(temp);
-
-  test_file_copy(root);
-  test_directory_copy(root);
-  test_across_folders(root);
-  test_package_version_copy(root);
-  test_whole_package_copy(root);
-  test_undo(root);
-  test_files_from_outside(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository copy tests passed\n";
-  return 0;
-}

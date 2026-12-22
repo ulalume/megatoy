@@ -1,10 +1,9 @@
-#include "../test_check.hpp"
 #include "gui/areas.hpp"
 #include "gui/window_title.hpp"
+#include "support/test.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <iostream>
 
 namespace {
 
@@ -42,7 +41,7 @@ struct TestEnvironment {
   ~TestEnvironment() { ImGui::DestroyContext(); }
 };
 
-void test_editor_names_require_a_complete_stable_id() {
+TEST_CASE("editor names require a complete stable id") {
   for (const auto name : {"Patch Editor", "Patch Editor 2", "Patch Editor 123",
                           "Bass###Patch Editor", "Bass *###Patch Editor 2"}) {
     CHECK(ui::areas::is_editor_window(name));
@@ -57,7 +56,7 @@ void test_editor_names_require_a_complete_stable_id() {
   }
 }
 
-void test_saved_layout_accepts_main_splits_and_shared_side_tabs() {
+TEST_CASE("saved layout accepts main splits and shared side tabs") {
   TestEnvironment env;
   env.dock_side_views();
   CHECK(ui::areas::layout_fits_areas());
@@ -72,7 +71,7 @@ void test_saved_layout_accepts_main_splits_and_shared_side_tabs() {
   CHECK(ui::areas::layout_fits_areas());
 }
 
-void test_saved_layout_rejects_mixed_areas_and_separate_side_tabs() {
+TEST_CASE("saved layout rejects mixed areas and separate side tabs") {
   TestEnvironment env;
   env.dock_side_views();
   ImGui::DockBuilderDockWindow(ui::PREFERENCES_TITLE, env.left);
@@ -90,7 +89,7 @@ void test_saved_layout_rejects_mixed_areas_and_separate_side_tabs() {
   CHECK(ui::areas::layout_fits_areas());
 }
 
-void test_saved_layout_rejects_side_views_outside_the_main_dockspace() {
+TEST_CASE("saved layout rejects side views outside the main dockspace") {
   TestEnvironment env;
   env.dock_side_views();
   const ImGuiID floating = ImGui::DockBuilderAddNode(0);
@@ -103,7 +102,7 @@ void test_saved_layout_rejects_side_views_outside_the_main_dockspace() {
   CHECK(!ui::areas::layout_fits_areas());
 }
 
-void test_saved_layout_rejects_one_missing_a_side_view() {
+TEST_CASE("saved layout rejects one missing a side view") {
   TestEnvironment env;
   CHECK(!ui::areas::layout_fits_areas());
   ImGui::DockBuilderDockWindow(ui::WAVEFORM_TITLE, env.footer_left);
@@ -118,12 +117,3 @@ void test_saved_layout_rejects_one_missing_a_side_view() {
 
 } // namespace
 
-int main() {
-  test_editor_names_require_a_complete_stable_id();
-  test_saved_layout_accepts_main_splits_and_shared_side_tabs();
-  test_saved_layout_rejects_mixed_areas_and_separate_side_tabs();
-  test_saved_layout_rejects_side_views_outside_the_main_dockspace();
-  test_saved_layout_rejects_one_missing_a_side_view();
-  std::cout << "All area tests passed\n";
-  return 0;
-}

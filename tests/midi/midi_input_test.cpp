@@ -9,10 +9,9 @@
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 
-#include "../test_check.hpp"
+#include "support/test.hpp"
 #include <algorithm>
 #include <cstdint>
-#include <iostream>
 #include <vector>
 
 namespace {
@@ -78,7 +77,7 @@ MidiMessage parsed(std::uint8_t status, std::uint8_t data1,
   return message;
 }
 
-void test_messages_are_read_from_their_bytes() {
+TEST_CASE("messages are read from their bytes") {
   // Whatever the channel.
   auto message = parsed(0x93, 60, 100);
   CHECK(message.type == MidiMessage::Type::NoteOn);
@@ -106,7 +105,7 @@ void test_messages_are_read_from_their_bytes() {
   }
 }
 
-void test_messages_become_commands() {
+TEST_CASE("messages become commands") {
   MidiMessage message = parsed(0x90, 60, 100);
   message.source = kPads;
   auto commands = midi_commands::from_message(message);
@@ -151,7 +150,7 @@ void test_messages_become_commands() {
   CHECK(commands.items[2].mod_wheel_value == 0);
 }
 
-void test_a_note_sounds_until_its_last_holder_lets_go() {
+TEST_CASE("a note sounds until its last holder lets go") {
   Rig rig;
   rig.send(AudioCommand::note_on(c4, 100, kKeyboard));
   rig.send(AudioCommand::note_on(c4, 100)); // the app's own keyboard
@@ -169,7 +168,7 @@ void test_a_note_sounds_until_its_last_holder_lets_go() {
   CHECK(!rig.sounding(c4));
 }
 
-void test_the_pedal_holds_notes_let_go() {
+TEST_CASE("the pedal holds notes let go") {
   Rig rig;
   rig.send(AudioCommand::note_on(c4, 100, kKeyboard));
   rig.send(AudioCommand::sustain(kKeyboard, true));
@@ -199,7 +198,7 @@ void test_the_pedal_holds_notes_let_go() {
   CHECK(!rig.sounding(e4));
 }
 
-void test_an_input_that_goes_takes_only_what_it_held() {
+TEST_CASE("an input that goes takes only what it held") {
   Rig rig;
   rig.send(AudioCommand::note_on(c4, 100, kKeyboard));
   rig.send(AudioCommand::note_on(e4, 100, kPads));
@@ -219,7 +218,7 @@ void test_an_input_that_goes_takes_only_what_it_held() {
   CHECK(!rig.sounding(e4));
 }
 
-void test_all_notes_off_lifts_keys_and_pedals() {
+TEST_CASE("all notes off lifts keys and pedals") {
   Rig rig;
   rig.send(AudioCommand::sustain(kKeyboard, true));
   rig.send(AudioCommand::note_on(c4, 100, kKeyboard));
@@ -233,13 +232,3 @@ void test_all_notes_off_lifts_keys_and_pedals() {
 
 } // namespace
 
-int main() {
-  test_messages_are_read_from_their_bytes();
-  test_messages_become_commands();
-  test_a_note_sounds_until_its_last_holder_lets_go();
-  test_the_pedal_holds_notes_let_go();
-  test_an_input_that_goes_takes_only_what_it_held();
-  test_all_notes_off_lifts_keys_and_pedals();
-  std::cout << "All MIDI input tests passed\n";
-  return 0;
-}

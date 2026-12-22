@@ -65,6 +65,7 @@ target_include_directories(megatoy_resampler PUBLIC ${CMAKE_SOURCE_DIR}/src)
 set(MEGATOY_PRESETS_SOURCE_DIR "${ym2612_patches_SOURCE_DIR}")
 
 set(MEGATOY_LOGIC_SOURCES
+  src/changelog_gate.cpp
   src/audio/channel_allocator.cpp
   src/audio/audio_engine.cpp
   src/audio/scope_buffer.cpp
@@ -131,7 +132,6 @@ set(MEGATOY_CORE_SOURCES
   src/app_services.cpp
   src/app_state.cpp
   src/changelog.cpp
-  src/changelog_gate.cpp
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp

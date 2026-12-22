@@ -1,12 +1,12 @@
-#include "../patches/session_test_environment.hpp"
 #include "patches/patch_display.hpp"
 #include "patches/patch_lab_sources.hpp"
+#include "support/session_test_environment.hpp"
 
 #include <algorithm>
 
 namespace {
 
-void test_source_list() {
+TEST_CASE("source list") {
   session_tests::Environment env("lab_sources");
   auto &session = env.session;
   session.repository().set_show_builtin_presets(false);
@@ -30,11 +30,14 @@ void test_source_list() {
   CHECK(session.activate(alpha.id()));
   const auto all = ui::patch_lab_sources(session, entries, "");
   CHECK(all.size() == 8);
-  CHECK(all[0].kind == ui::SourceRowKind::Heading && all[0].text() == "Open");
+  CHECK(all[0].kind == ui::SourceRowKind::Heading);
+  CHECK(all[0].text() == "Open");
   CHECK(all[1].kind == ui::SourceRowKind::Document);
   CHECK(all[1].text() == "Untitled");
-  CHECK(all[2].document == &zebra && all[2].text() == "zebra");
-  CHECK(all[3].document == &alpha && all[3].text() == "Alpha");
+  CHECK(all[2].document == &zebra);
+  CHECK(all[2].text() == "zebra");
+  CHECK(all[3].document == &alpha);
+  CHECK(all[3].text() == "Alpha");
   CHECK(all[4].kind == ui::SourceRowKind::Heading);
   CHECK(all[4].text() == "Patches");
   CHECK(all[5].kind == ui::SourceRowKind::Entry);
@@ -66,7 +69,7 @@ void test_source_list() {
   CHECK(closed[0].kind == ui::SourceRowKind::Entry);
 }
 
-void test_source_labels() {
+TEST_CASE("source labels") {
   session_tests::Environment env("lab_source_labels");
   const auto &repository = env.session.repository();
   patches::PatchEntry entry;
@@ -100,7 +103,3 @@ void test_source_labels() {
 
 } // namespace
 
-int main() {
-  test_source_list();
-  test_source_labels();
-}

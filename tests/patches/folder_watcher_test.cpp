@@ -1,10 +1,9 @@
-#include "../test_check.hpp"
 #include "patches/folder_watcher.hpp"
+#include "support/test.hpp"
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -29,7 +28,7 @@ void write_file(const fs::path &path) {
   std::ofstream(path) << "x";
 }
 
-void test_a_change_below_a_watched_folder_is_reported() {
+TEST_CASE("a change below a watched folder is reported") {
   const auto root = fs::temp_directory_path() / "megatoy_folder_watcher_test";
   fs::remove_all(root);
   fs::create_directories(root / "deep" / "er");
@@ -55,8 +54,3 @@ void test_a_change_below_a_watched_folder_is_reported() {
 
 } // namespace
 
-int main() {
-  test_a_change_below_a_watched_folder_is_reported();
-  std::cout << "All folder watcher tests passed\n";
-  return 0;
-}

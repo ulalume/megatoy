@@ -1,11 +1,11 @@
-#include "../test_check.hpp"
 #include "patches/patch_metadata.hpp"
 #include "patches/patch_repository.hpp"
 #include "platform/std_file_system.hpp"
+#include "support/temp_dir.hpp"
+#include "support/test.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
-#include <iostream>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -26,7 +26,8 @@ find_entry(const std::vector<patches::PatchEntry> &entries,
   return nullptr;
 }
 
-void test_repository_rename(const fs::path &root) {
+TEST_CASE("repository rename") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto writable = root / "writable";
   fs::create_directories(writable);
@@ -105,7 +106,8 @@ void test_repository_rename(const fs::path &root) {
 
 // Renaming a folder is a different operation from renaming a file: the whole
 // directory moves, and everything under it, sidecars included, moves with it.
-void test_directory_rename(const fs::path &root) {
+TEST_CASE("directory rename") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto added = root / "folders";
   fs::create_directories(added);
@@ -182,7 +184,8 @@ void test_directory_rename(const fs::path &root) {
 
 // The workspace root is a folder too, and the one whose rename the workspace
 // list has to be told about.
-void test_workspace_root_rename(const fs::path &root) {
+TEST_CASE("workspace root rename") {
+  const TempDir root;
   platform::StdFileSystem file_system;
   const auto added = root / "library";
   fs::create_directories(added);
@@ -236,8 +239,8 @@ void test_workspace_root_rename(const fs::path &root) {
   CHECK(find_entry(repository.tree(), renamed / "lead.dmp") != nullptr);
 }
 
-void test_workspace_rename_keeps_position_and_refuses_collisions(
-    const fs::path &root) {
+TEST_CASE("workspace rename keeps position and refuses collisions") {
+  const TempDir root;
   const auto first = root / "one";
   const auto second = root / "two";
   const auto third = root / "three";
@@ -277,18 +280,3 @@ void test_workspace_rename_keeps_position_and_refuses_collisions(
 
 } // namespace
 
-int main() {
-  const auto root =
-      fs::temp_directory_path() / "megatoy_patch_repository_rename_test";
-  fs::remove_all(root);
-  fs::create_directories(root);
-
-  test_repository_rename(root);
-  test_directory_rename(root);
-  test_workspace_root_rename(root);
-  test_workspace_rename_keeps_position_and_refuses_collisions(root);
-
-  fs::remove_all(root);
-  std::cout << "All patch repository rename tests passed\n";
-  return 0;
-}

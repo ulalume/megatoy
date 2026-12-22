@@ -1,9 +1,8 @@
-#include "../test_check.hpp"
 #include "formats/patch_registry.hpp"
+#include "support/test.hpp"
 #include <array>
-#include <iostream>
 
-int main() {
+TEST_CASE("patch registry") {
   const auto formats = formats::PatchRegistry::instance().save_formats();
   bool has_dmp = false;
   bool has_mml = false;
@@ -17,8 +16,8 @@ int main() {
       CHECK(fmt.is_text);
     }
   }
-  CHECK(has_dmp && "DMP save format should be registered");
-  CHECK(has_mml && "MML save format should be registered");
+  CHECK(has_dmp);
+  CHECK(has_mml);
 
   static constexpr std::array<const char *, 6> expected_order = {
       ".dmp", ".fui", ".eif", ".tfi", ".vgi", ".mml"};
@@ -39,7 +38,4 @@ int main() {
   const formats::SaveFormatInfo extensionless{"", "megatoy", false};
   CHECK(unlabelled.display_name() == ".gin");
   CHECK(extensionless.display_name() == "megatoy");
-
-  std::cout << "patch_registry_test passed\n";
-  return 0;
 }
