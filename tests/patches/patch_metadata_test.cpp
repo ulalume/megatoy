@@ -183,6 +183,9 @@ TEST_CASE("builtin base layer") {
       R"({"icon": "grand-piano", "role": "keys", "star_rating": 2})";
   write_text(bundled, bundled_text);
   const auto stored = root / "config" / "builtin_presets.json";
+  // One the bundle has no metadata for.
+  const auto plain = builtin / "plain.dmp";
+  add_patch(plain);
 
   const auto entry_in = [&](const patches::PatchRepository &repository) {
     const auto entry = entry_at(repository, preset);
@@ -201,6 +204,8 @@ TEST_CASE("builtin base layer") {
     auto entry = entry_in(repository);
     CHECK(entry.metadata->icon == "grand-piano");
     CHECK(entry.metadata->star_rating == 2);
+    CHECK(repository.can_edit_metadata(entry));
+    CHECK(!repository.can_delete_patch(entry));
     CHECK(!fs::exists(stored));
 
     auto metadata = *entry.metadata;
@@ -217,7 +222,14 @@ TEST_CASE("builtin base layer") {
     metadata.icon.clear();
     CHECK(repository.update_patch_metadata(entry.relative_path, metadata));
     CHECK(stored_entry()["icon"] == "");
+
+    CHECK(repository.update_patch_metadata(relative_of(repository, plain),
+                                           {.star_rating = 4, .icon = "bass"}));
+    CHECK(!fs::exists(builtin / ".ym2612"));
   }
+
+  // Presets that are missing for once lose nothing.
+  patches::PatchRepository(file_system, workspace, root / "no_presets", stored);
 
   {
     patches::PatchRepository repository(file_system, workspace, builtin,
@@ -226,6 +238,10 @@ TEST_CASE("builtin base layer") {
     CHECK(entry.metadata->star_rating == 5);
     CHECK(entry.metadata->icon.empty());
     CHECK(entry.metadata->extra["role"] == "keys");
+    const auto rated = entry_at(repository, plain).metadata;
+    CHECK(rated.has_value());
+    CHECK(rated->star_rating == 4);
+    CHECK(rated->icon == "bass");
 
     // Back to the bundle's values: nothing of the user's is left.
     auto metadata = *entry.metadata;

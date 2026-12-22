@@ -2,10 +2,10 @@
 #include "formats/patch_loader.hpp"
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
-#include "patches/patch_write.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
+#include "support/vgm.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
 #include <algorithm>
@@ -143,7 +143,43 @@ TEST_CASE("every writable format survives a save and a load") {
   }
   // .gin is read only.
   CHECK(std::find(covered.begin(), covered.end(), ".gin") == covered.end());
-  CHECK(!patches::can_overwrite_in_place(dir / "read_only.gin"));
+}
+
+TEST_CASE("the save formats have an order and are named extension first") {
+  const auto formats = formats::PatchRegistry::instance().save_formats();
+  const std::vector<std::string> expected_order = {".dmp", ".fui", ".eif",
+                                                   ".tfi", ".vgi", ".mml"};
+  CHECK(formats.size() >= expected_order.size());
+  for (std::size_t i = 0; i < expected_order.size(); ++i) {
+    CHECK(formats[i].extension == expected_order[i]);
+  }
+
+  CHECK(formats[0].display_name() == ".dmp (DefleMask Preset)");
+  CHECK(formats[1].display_name() == ".fui (Furnace Instrument)");
+  // A format with only one of the two halves still reads sensibly.
+  const formats::SaveFormatInfo unlabelled{".gin", "", false};
+  const formats::SaveFormatInfo extensionless{"", "megatoy", false};
+  CHECK(unlabelled.display_name() == ".gin");
+  CHECK(extensionless.display_name() == "megatoy");
+}
+
+// A register log holds as many instruments as it keys on, like a bank. The
+// registry has to send .vgz to the handler of .vgm, the one extension
+// ym2612_format lists.
+TEST_CASE("a register log loads as several instruments") {
+  CHECK(formats::adapter::is_multi_patch(ym2612_format::Format::Vgm));
+  const TempDir dir;
+  const auto vgm = make_vgm({2, 3});
+  write_bytes(dir / "two.vgm", vgm);
+  write_bytes(dir / "two.vgz", gzip_wrap(vgm));
+  for (const auto *name : {"two.vgm", "two.vgz"}) {
+    DOCTEST_CAPTURE(name);
+    const auto loaded = formats::load_patch_from_file(dir / name);
+    CHECK(loaded.status == formats::PatchLoadStatus::MultiInstrument);
+    CHECK(loaded.patches.size() >= 2);
+    CHECK(loaded.patches[0].instrument.algorithm !=
+          loaded.patches[1].instrument.algorithm);
+  }
 }
 
 // A file explicitly named .dmp keeps the legacy best-effort behaviour even

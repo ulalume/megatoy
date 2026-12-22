@@ -6,7 +6,6 @@
 #include "system/path_service.hpp"
 
 #include <filesystem>
-#include <string>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -29,6 +28,7 @@ TEST_CASE("settings are persisted without waiting for destruction") {
   TestEnvironment env(root);
   PreferenceManager preferences(env.directories);
   CHECK(preferences.is_initialized());
+  CHECK(preferences.last_patch_path().empty());
   CHECK(preferences.get_imgui_ini_file() ==
         env.directories.paths().imgui_ini_file);
   preferences.set_last_patch_path(
@@ -43,6 +43,10 @@ TEST_CASE("settings are persisted without waiting for destruction") {
   ui.ui_scale = 1.5f;
   ui.show_waveform = false;
   ui.use_mod_wheel = true;
+  ui.velocity_sensitivity_depth = 37;
+  ui.ym2612_chip_type = 1;
+  ui.ym2612_core = static_cast<int>(ym2612::CoreType::Nuked);
+  ui.envelope_reference_midi_note = 72;
   preferences.set_ui_preferences(ui);
   preferences.set_ui_preferences(ui);
   preferences.set_last_seen_version("v1.2.3");
@@ -58,6 +62,15 @@ TEST_CASE("settings are persisted without waiting for destruction") {
   CHECK(loaded.open_patches() == records);
   CHECK(loaded.active_open_patch() == 1);
   CHECK(loaded.ui_preferences() == ui);
+
+  const auto stored = read_json(env.directories.paths().preferences_file);
+  CHECK(stored.at("last_patch_path") == "Bass/warm.gin");
+  const auto &stored_ui = stored.at("ui");
+  CHECK(stored_ui.at("velocity_sensitivity_depth") == 37);
+  CHECK(stored_ui.at("ym2612_chip_type") == 1);
+  CHECK(stored_ui.at("ym2612_core") ==
+        static_cast<int>(ym2612::CoreType::Nuked));
+  CHECK(stored_ui.at("envelope_reference_midi_note") == 72);
 }
 
 TEST_CASE("workspace changes survive reload and reject invalid moves") {
@@ -144,18 +157,6 @@ TEST_CASE("windows are shown by default") {
   CHECK(preferences.show_patch_selector);
 }
 
-TEST_CASE("fresh workspace") {
-  const TempDir root;
-  platform::StdFileSystem fs;
-
-  const auto fresh_config = root / "fresh-config";
-  {
-    megatoy::system::PathService paths(fs, fresh_config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.workspace().empty());
-  }
-}
-
 TEST_CASE("failed preferences load can be repaired") {
   const TempDir root;
   platform::StdFileSystem fs;
@@ -172,150 +173,19 @@ TEST_CASE("failed preferences load can be repaired") {
   CHECK(read_json(config / "preferences.json").at("workspace_folders").empty());
 }
 
-TEST_CASE("velocity sensitivity preference round trip") {
+TEST_CASE("a chip out of range is brought into it") {
   const TempDir root;
-  platform::StdFileSystem fs;
-  const auto config = root / "velocity-preference-config";
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    auto ui = preferences.ui_preferences();
-    CHECK(ui.velocity_sensitivity_depth == 100);
-    ui.velocity_sensitivity_depth = 37;
-    preferences.set_ui_preferences(ui);
-  }
-
-  auto stored = read_json(config / "preferences.json");
-  CHECK(stored.at("ui").at("velocity_sensitivity_depth").get<int>() == 37);
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().velocity_sensitivity_depth == 37);
-  }
-}
-
-TEST_CASE("chip type preference round trip") {
-  const TempDir root;
-  platform::StdFileSystem fs;
-  const auto config = root / "chip-type-preference-config";
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    auto ui = preferences.ui_preferences();
-    CHECK(ui.ym2612_chip_type == 0);
-    ui.ym2612_chip_type = 1;
-    preferences.set_ui_preferences(ui);
-  }
-
-  auto stored = read_json(config / "preferences.json");
-  CHECK(stored.at("ui").at("ym2612_chip_type").get<int>() == 1);
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().ym2612_chip_type == 1);
-  }
-
-  stored["ui"]["ym2612_chip_type"] = -7;
-  write_text(config / "preferences.json", stored.dump(2));
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().ym2612_chip_type == 0);
-  }
-
-  stored["ui"]["ym2612_chip_type"] = 8;
-  write_text(config / "preferences.json", stored.dump(2));
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().ym2612_chip_type == 1);
-  }
-}
-
-TEST_CASE("core preference round trip") {
-  const TempDir root;
-  platform::StdFileSystem fs;
-  const auto config = root / "core-preference-config";
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    auto ui = preferences.ui_preferences();
-    CHECK(ui.ym2612_core == static_cast<int>(ym2612::CoreType::Ymfm));
-    ui.ym2612_core = static_cast<int>(ym2612::CoreType::Nuked);
-    preferences.set_ui_preferences(ui);
-  }
-
-  auto stored = read_json(config / "preferences.json");
-  CHECK(stored.at("ui").at("ym2612_core").get<int>() ==
-        static_cast<int>(ym2612::CoreType::Nuked));
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().ym2612_core ==
-          static_cast<int>(ym2612::CoreType::Nuked));
-  }
-
-  // Out of range falls back to the default.
-  stored["ui"]["ym2612_core"] = 9;
-  write_text(config / "preferences.json", stored.dump(2));
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().ym2612_core ==
-          static_cast<int>(ym2612::CoreType::Ymfm));
-  }
-}
-
-TEST_CASE("envelope reference note preference round trip") {
-  const TempDir root;
-  platform::StdFileSystem fs;
-  const auto config = root / "envelope-reference-note-config";
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    auto ui = preferences.ui_preferences();
-    CHECK(ui.envelope_reference_midi_note == 60); // middle C
-    ui.envelope_reference_midi_note = 72;         // C5
-    preferences.set_ui_preferences(ui);
-  }
-
-  auto stored = read_json(config / "preferences.json");
-  CHECK(stored.at("ui").at("envelope_reference_midi_note").get<int>() == 72);
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.ui_preferences().envelope_reference_midi_note == 72);
-  }
-}
-
-TEST_CASE("last patch preference round trip") {
-  const TempDir root;
-  platform::StdFileSystem fs;
-  const auto config = root / "last-patch-preference-config";
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.last_patch_path().empty());
-    preferences.set_last_patch_path("patches/bass.gin");
-  }
-
-  auto stored = read_json(config / "preferences.json");
-  CHECK(stored.at("last_patch_path").get<std::string>() == "patches/bass.gin");
-
-  {
-    megatoy::system::PathService paths(fs, config);
-    PreferenceManager preferences(paths);
-    CHECK(preferences.last_patch_path() == "patches/bass.gin");
-  }
+  TestEnvironment env(root);
+  const auto load = [&env](const char *key, int value) {
+    write_text(env.directories.paths().preferences_file,
+               nlohmann::json{{"ui", {{key, value}}}}.dump());
+    return PreferenceManager(env.directories).ui_preferences();
+  };
+  CHECK(load("ym2612_chip_type", -7).ym2612_chip_type == 0);
+  CHECK(load("ym2612_chip_type", 8).ym2612_chip_type == 1);
+  // An unknown core falls back to the default.
+  CHECK(load("ym2612_core", 9).ym2612_core ==
+        static_cast<int>(ym2612::CoreType::Ymfm));
 }
 
 TEST_CASE("normal workspace folder removal") {
@@ -326,6 +196,7 @@ TEST_CASE("normal workspace folder removal") {
   std::filesystem::create_directories(folder);
   megatoy::system::PathService paths(fs, config);
   PreferenceManager preferences(paths);
+  CHECK(preferences.workspace().empty());
   CHECK(preferences.add_workspace_folder(folder));
   CHECK(preferences.remove_workspace_folder(folder / "."));
   CHECK(preferences.workspace().empty());

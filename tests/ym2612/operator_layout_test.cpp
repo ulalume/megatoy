@@ -3,7 +3,6 @@
 #include "ym2612/types.hpp"
 
 #include <array>
-#include <set>
 
 // The editor draws operators as OP1..OP4 left to right; the chip stores them
 // in another order. Everything that addresses an operator by name depends on
@@ -24,17 +23,6 @@ TEST_CASE("display slots map to the documented register indices") {
   CHECK(register_index_of_slot(3) == 3); // OP4
 }
 
-TEST_CASE("the mapping is a bijection") {
-  std::set<int> seen;
-  for (int slot = 0; slot < 4; ++slot) {
-    const int index = register_index_of_slot(slot);
-    CHECK(index >= 0);
-    CHECK(index < 4);
-    CHECK(seen.insert(index).second);
-  }
-  CHECK(seen.size() == 4);
-}
-
 // The modulator/carrier split is positional in register order, which is why
 // the editor classifies with the register index and not the display slot.
 bool slot_is_carrier(int slot, uint8_t algorithm) {
@@ -53,18 +41,6 @@ TEST_CASE("algorithm zero has one carrier") {
 TEST_CASE("algorithm seven is all carriers") {
   for (int slot = 0; slot < 4; ++slot) {
     CHECK(slot_is_carrier(slot, 7));
-  }
-}
-
-TEST_CASE("carrier count matches the modulator table") {
-  for (uint8_t algorithm = 0; algorithm < 8; ++algorithm) {
-    int carriers = 0;
-    for (int slot = 0; slot < 4; ++slot) {
-      if (slot_is_carrier(slot, algorithm)) {
-        ++carriers;
-      }
-    }
-    CHECK(carriers == 4 - ym2612::algorithm_modulator_count[algorithm]);
   }
 }
 

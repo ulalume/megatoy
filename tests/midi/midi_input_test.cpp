@@ -107,6 +107,11 @@ TEST_CASE("messages become commands") {
   CHECK(commands.items[0].type == AudioCommand::Type::NoteOn);
   CHECK(commands.items[0].source == kPads);
 
+  commands = midi_commands::from_message(parsed(0xe0, 0x7f, 0x7f));
+  CHECK(commands.count == 1);
+  CHECK(commands.items[0].type == AudioCommand::Type::PitchBend);
+  CHECK(commands.items[0].pitch_bend_value == 16383);
+
   commands = midi_commands::from_message(parsed(0xb0, 1, 90));
   CHECK(commands.count == 1);
   CHECK(commands.items[0].type == AudioCommand::Type::ModWheel);

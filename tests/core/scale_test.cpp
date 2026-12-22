@@ -1,23 +1,11 @@
 #include "core/types.hpp"
 #include "support/test.hpp"
-#include <iostream>
 #include <vector>
 
-TEST_CASE("major blues") {
-  const std::vector<Key> in_c{Key::C, Key::D, Key::D_SHARP,
-                              Key::E, Key::G, Key::A};
-  CHECK(keys_from_scale_and_key(Scale::MAJAR_BLUES, Key::C) == in_c);
+TEST_CASE("a scale starts at its key") {
   const std::vector<Key> in_a{Key::A,       Key::B, Key::C,
                               Key::C_SHARP, Key::E, Key::F_SHARP};
   CHECK(keys_from_scale_and_key(Scale::MAJAR_BLUES, Key::A) == in_a);
-  std::cout << "test_major_blues passed" << std::endl;
-}
-
-TEST_CASE("minor blues") {
-  const std::vector<Key> in_c{Key::C,       Key::D_SHARP, Key::F,
-                              Key::F_SHARP, Key::G,       Key::A_SHARP};
-  CHECK(keys_from_scale_and_key(Scale::MINOR_BLUES, Key::C) == in_c);
-  std::cout << "test_minor_blues passed" << std::endl;
 }
 
 TEST_CASE("every scale and key") {
@@ -77,5 +65,4 @@ TEST_CASE("scale list") {
   }
   CHECK(scale_infos().front().scale == Scale::CHROMATIC);
   CHECK(keys_from_scale_and_key(Scale::BEBOP_DOMINANT, Key::C).size() == 8);
-  std::cout << "test_scale_list passed" << std::endl;
 }

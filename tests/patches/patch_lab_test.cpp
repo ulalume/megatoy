@@ -11,7 +11,6 @@
 
 #include "support/test.hpp"
 #include <algorithm>
-#include <iostream>
 #include <set>
 
 namespace {
@@ -54,8 +53,6 @@ TEST_CASE("plus one to minus two passes through the pitches between") {
   for (int i = 0; i < 5; ++i) {
     CHECK(result_register(1, 6, mix[i]) == expected[i]);
   }
-  std::cout << "test_plus_one_to_minus_two_passes_through_the_pitches_between "
-               "passed\n";
 }
 
 TEST_CASE("plus three to minus one steps down one at a time") {
@@ -70,8 +67,6 @@ TEST_CASE("plus three to minus one steps down one at a time") {
   for (int i = 0; i < 5; ++i) {
     CHECK(result_register(5, 3, mix[i]) == reverse[i]);
   }
-  std::cout << "test_plus_three_to_minus_one_steps_down_one_at_a_time "
-               "passed\n";
 }
 
 TEST_CASE("zero is written as register zero") {
@@ -80,7 +75,6 @@ TEST_CASE("zero is written as register zero") {
   // Register 4 is the "-0" alias of register 0.
   CHECK(result_register(4, 4, 0.5f) == 0);
   CHECK(result_register(4, 0, 1.0f) == 0);
-  std::cout << "test_zero_is_written_as_register_zero passed\n";
 }
 
 TEST_CASE("every pair moves monotonically between its endpoints") {
@@ -107,8 +101,6 @@ TEST_CASE("every pair moves monotonically between its endpoints") {
       }
     }
   }
-  std::cout << "test_every_pair_moves_monotonically_between_its_endpoints "
-               "passed\n";
 }
 
 ym2612::Patch patch_with_levels(uint8_t algorithm, const int (&levels)[4],
@@ -165,7 +157,6 @@ TEST_CASE("morph endpoints return the source patches") {
     check_same_sound(reverse_a.patch, four_op);
     check_same_sound(reverse_b.patch, sawtooth);
   }
-  std::cout << "test_morph_endpoints_return_the_source_patches passed\n";
 }
 
 TEST_CASE("morph keeps a silenced carrier silent") {
@@ -179,7 +170,6 @@ TEST_CASE("morph keeps a silenced carrier silent") {
       CHECK(patch.instrument.operators[i].total_level == 127);
     }
   }
-  std::cout << "test_morph_keeps_a_silenced_carrier_silent passed\n";
 }
 
 TEST_CASE("morph interpolates a carrier between silent and loud") {
@@ -193,8 +183,6 @@ TEST_CASE("morph interpolates a carrier between silent and loud") {
   const auto quarter =
       patch_lab::morph(a, b, morph_options(0.25f, false)).patch;
   CHECK(quarter.instrument.operators[1].total_level == 95);
-  std::cout << "test_morph_interpolates_a_carrier_between_silent_and_loud "
-               "passed\n";
 }
 
 TEST_CASE("morph caps an operator that changes from modulator to carrier") {
@@ -215,8 +203,6 @@ TEST_CASE("morph caps an operator that changes from modulator to carrier") {
   const auto later = patch_lab::morph(a, b, morph_options(0.75f, false)).patch;
   CHECK(later.instrument.algorithm == 4);
   CHECK(later.instrument.operators[2].total_level == 28);
-  std::cout << "test_morph_caps_an_operator_that_changes_from_modulator_to_"
-               "carrier passed\n";
 }
 
 // The source of a merged operator is found by its attack rate.
@@ -262,8 +248,6 @@ TEST_CASE("merge keeps silenced carriers and caps former modulators") {
   }
   CHECK(kept_silenced);
   CHECK(capped_former_modulator);
-  std::cout << "test_merge_keeps_silenced_carriers_and_caps_former_modulators "
-               "passed\n";
 }
 
 TEST_CASE("mutate does not pull a silenced carrier down to the cap") {
@@ -283,8 +267,6 @@ TEST_CASE("mutate does not pull a silenced carrier down to the cap") {
       CHECK(patch.instrument.operators[i].total_level >= 127 - 8);
     }
   }
-  std::cout << "test_mutate_does_not_pull_a_silenced_carrier_down_to_the_cap "
-               "passed\n";
 }
 
 TEST_CASE("mutate caps an operator that becomes a carrier") {
@@ -316,7 +298,6 @@ TEST_CASE("mutate caps an operator that becomes a carrier") {
     }
   }
   CHECK(changed_role);
-  std::cout << "test_mutate_caps_an_operator_that_becomes_a_carrier passed\n";
 }
 
 void check_register_ranges(const ym2612::Patch &patch) {

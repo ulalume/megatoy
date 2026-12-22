@@ -237,7 +237,7 @@ TEST_CASE("delete clears every document showing it") {
   CHECK(env.preferences.last_patch_path().empty());
 }
 
-TEST_CASE("workspace relabel follows inactive documents") {
+TEST_CASE("workspace relabel follows every document") {
   LaunchedEnvironment env;
   auto &session = env.session;
   const auto other = env.root / "other" / "patches";
@@ -251,6 +251,8 @@ TEST_CASE("workspace relabel follows inactive documents") {
   const auto inactive = session.open_entry(env.entry_at(saved));
   CHECK(inactive.has_value());
   const auto before = session.find_document(*inactive)->path();
+  session.set_current_patch_path(saved);
+  CHECK(session.current_patch_path() == before);
 
   CHECK(env.preferences.remove_workspace_folder(env.folder));
   session.sync_workspace();
@@ -258,6 +260,7 @@ TEST_CASE("workspace relabel follows inactive documents") {
   CHECK(after != before);
   CHECK(!after.empty());
   CHECK(session.repository().to_absolute_path(after) == saved);
+  CHECK(session.current_patch_path() == after);
 }
 
 TEST_CASE("snapshot per document") {
@@ -353,6 +356,8 @@ TEST_CASE("outside write is reported once") {
 
   write_outside(make_patch(5), env.warm);
   session.repository().refresh();
+  // It is in the workspace, not outside.
+  CHECK(!session.outside_file_changed());
   const auto versions = session.take_disk_versions();
   CHECK(versions.size() == 1);
   CHECK(versions.front().document == *warm);
@@ -384,9 +389,11 @@ TEST_CASE("keeping edits over an outside write") {
   session.repository().refresh();
   const auto versions = session.take_disk_versions();
   CHECK(versions.size() == 1);
+  const auto *document = session.find_document(*warm);
+  CHECK(document->patch().instrument.algorithm == 6);
+  CHECK(document->original_patch().instrument.algorithm == 1);
 
   session.accept_disk_version(*warm, versions.front().patch, false);
-  const auto *document = session.find_document(*warm);
   CHECK(document->patch().instrument.algorithm == 6);
   CHECK(document->original_patch().instrument.algorithm == 5);
   CHECK(document->is_modified());
@@ -714,6 +721,7 @@ TEST_CASE("a file outside the workspace reports outside writes") {
   const auto versions = session.take_disk_versions();
   CHECK(versions.size() == 1);
   CHECK(versions.front().document == id);
+  CHECK(versions.front().patch.name == "dropped");
   CHECK(versions.front().patch.instrument.algorithm == 6);
   // Each write is reported once.
   CHECK(!session.outside_file_changed());
@@ -835,6 +843,22 @@ TEST_CASE("new document is untitled") {
   // A second one is another document.
   CHECK(session.open_new_document() != id);
   CHECK(session.documents().size() == before + 1);
+}
+
+TEST_CASE("without presets a session starts untitled and stays so") {
+  session_tests::Environment env;
+  auto &session = env.session;
+  fs::remove(env.directories.paths().builtin_presets_root / "init.dmp");
+  session.initialize_patch_defaults();
+  CHECK(session.current_patch_path().empty());
+  CHECK(session.current_patch() == session.default_patch());
+  CHECK(!session.is_modified());
+
+  add_patch(env.folder / "pads" / "warm.dmp");
+  session.repository().refresh();
+  CHECK(session.rename_patch(env.entry_at(env.folder / "pads"), "soft"));
+  CHECK(session.remove_copies({env.folder / "soft"}));
+  CHECK(session.current_patch_path().empty());
 }
 
 TEST_CASE("open documents round trip") {

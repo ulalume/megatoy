@@ -152,8 +152,6 @@ TEST_CASE("move follows the current patch") {
   CHECK(!env.session.can_move_patch(root_entry, env.entry_at(crate)));
 }
 
-// A workspace folder is registered by path, so renaming one has to move the
-// registration with it or the folder comes back missing.
 TEST_CASE("removed copies leave their documents unsaved") {
   LaunchedEnvironment env;
   auto &repository = env.session.repository();
@@ -188,6 +186,8 @@ TEST_CASE("removed copies leave their documents unsaved") {
   CHECK(std::filesystem::exists(env.folder / "strings" / "cello.dmp"));
 }
 
+// A workspace folder is registered by path, so renaming one has to move the
+// registration with it or the folder comes back missing.
 TEST_CASE("workspace root rename follows the preference") {
   LaunchedEnvironment env;
   const auto entry = env.entry_at(env.folder);
@@ -249,37 +249,6 @@ TEST_CASE("missing last patch falls back silently") {
   CHECK(env.session.capture_snapshot() == fallback);
   CHECK(env.preferences.last_patch_path() == missing);
   CHECK(megatoy::status::entries().empty());
-}
-
-TEST_CASE("patch snapshot roundtrip") {
-  LaunchedEnvironment env;
-  auto before = env.session.capture_snapshot();
-  env.session.current_patch().name = "modified";
-  env.session.restore_snapshot(before);
-  CHECK(env.session.current_patch().name == before.patch.name);
-}
-
-TEST_CASE("session path survives workspace relabel") {
-  LaunchedEnvironment env;
-  auto &session = env.session;
-  const auto second = env.root / "second" / "patches";
-  std::filesystem::create_directories(second);
-  CHECK(env.preferences.add_workspace_folder(second));
-  session.sync_workspace();
-
-  const auto saved = session.repository().save_patch_in(
-      second, {}, "same name", /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
-  session.set_current_patch_path(saved.path);
-  const auto before = session.current_patch_path();
-  CHECK(session.repository().to_absolute_path(before) == saved.path);
-
-  CHECK(env.preferences.remove_workspace_folder(env.folder));
-  session.sync_workspace();
-  CHECK(session.current_patch_path() != before);
-  CHECK(!session.current_patch_path().empty());
-  CHECK(session.repository().to_absolute_path(session.current_patch_path()) ==
-        saved.path);
 }
 
 } // namespace

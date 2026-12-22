@@ -9,6 +9,7 @@
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
+#include "support/vgm.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <miniz.h>
@@ -102,52 +103,6 @@ std::vector<std::uint8_t> make_fur(const ym2612::Patch &patch) {
   bytes.insert(bytes.end(), {'I', 'N', 'S', '2'});
   append_u32(bytes, static_cast<std::uint32_t>(fui->size() - 4));
   bytes.insert(bytes.end(), fui->begin() + 4, fui->end());
-  return bytes;
-}
-
-std::vector<std::uint8_t> make_vgm() {
-  std::vector<std::uint8_t> commands;
-  for (int slot = 0; slot < 4; ++slot) {
-    const auto base = static_cast<std::uint8_t>(slot * 4);
-    const std::uint8_t writes[][2] = {
-        {static_cast<std::uint8_t>(0x30 + base), 0x01},
-        {static_cast<std::uint8_t>(0x40 + base), 0x10},
-        {static_cast<std::uint8_t>(0x50 + base), 0x1f},
-        {static_cast<std::uint8_t>(0x60 + base), 0x08},
-        {static_cast<std::uint8_t>(0x70 + base), 0x04},
-        {static_cast<std::uint8_t>(0x80 + base), 0x45},
-        {static_cast<std::uint8_t>(0x90 + base), 0x00},
-    };
-    for (const auto &write : writes) {
-      commands.insert(commands.end(), {0x52, write[0], write[1]});
-    }
-  }
-  commands.insert(commands.end(), {0x52, 0xb0, 0x2b, 0x52, 0x28, 0xf0, 0x66});
-  std::vector<std::uint8_t> bytes(0x40, 0);
-  bytes[0] = 'V';
-  bytes[1] = 'g';
-  bytes[2] = 'm';
-  bytes[3] = ' ';
-  put_u32(bytes, 0x08, 0x150);
-  put_u32(bytes, 0x2c, 7670453);
-  put_u32(bytes, 0x34, 0x0c);
-  bytes.insert(bytes.end(), commands.begin(), commands.end());
-  put_u32(bytes, 0x04, static_cast<std::uint32_t>(bytes.size() - 4));
-  return bytes;
-}
-
-std::vector<std::uint8_t> gzip_wrap(const std::vector<std::uint8_t> &plain) {
-  std::size_t deflated_size = 0;
-  void *deflated = tdefl_compress_mem_to_heap(plain.data(), plain.size(),
-                                              &deflated_size, 128);
-  CHECK(deflated != nullptr);
-  std::vector<std::uint8_t> bytes = {0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff};
-  const auto *deflated_bytes = static_cast<const std::uint8_t *>(deflated);
-  bytes.insert(bytes.end(), deflated_bytes, deflated_bytes + deflated_size);
-  mz_free(deflated);
-  append_u32(bytes, static_cast<std::uint32_t>(
-                        mz_crc32(MZ_CRC32_INIT, plain.data(), plain.size())));
-  append_u32(bytes, static_cast<std::uint32_t>(plain.size()));
   return bytes;
 }
 
@@ -251,8 +206,8 @@ TEST_CASE("a file of every read only format is accepted") {
                                        "C2: 31 0 0 5 2 0 0 15 3 0 0\n"));
   check_accepted("valid.rym2612",
                  bytes_of("<PARAM id=\"Algorithm\" value=\"1\"/>"));
-  check_accepted("valid.vgm", make_vgm());
-  check_accepted("valid.vgz", gzip_wrap(make_vgm()));
+  check_accepted("valid.vgm", make_vgm({3}));
+  check_accepted("valid.vgz", gzip_wrap(make_vgm({3})));
 }
 
 // Lightweight MML validation checks text shape only; it does not compile.

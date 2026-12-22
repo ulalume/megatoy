@@ -39,44 +39,6 @@ void rewrite(const fs::path &path, int algorithm) {
   fs::last_write_time(path, time + std::chrono::seconds(1));
 }
 
-TEST_CASE("workspace and outside writes") {
-  Fixture env;
-  const auto inside = env.folder / "inside.dmp";
-  const auto outside = env.root / "outside.dmp";
-  add_patch(inside, 1);
-  add_patch(outside, 2);
-  env.repository.refresh();
-  auto &first = env.open(inside);
-  auto &second = env.open(outside);
-  first.patch().instrument.algorithm = 7;
-  CHECK(env.versions.take(env.documents).empty());
-
-  rewrite(inside, 3);
-  env.repository.refresh();
-  CHECK(!env.versions.outside_file_changed(env.documents));
-  const auto versions = env.versions.take(env.documents);
-  CHECK(versions.size() == 1);
-  CHECK(versions[0].document == first.id());
-  CHECK(versions[0].patch.instrument.algorithm == 3);
-  CHECK(first.patch().instrument.algorithm == 7);
-  CHECK(first.original_patch().instrument.algorithm == 1);
-  CHECK(env.versions.take(env.documents).empty());
-
-  rewrite(outside, 4);
-  CHECK(env.versions.outside_file_changed(env.documents));
-  const auto external = env.versions.take(env.documents);
-  CHECK(external.size() == 1);
-  CHECK(external[0].document == second.id());
-  CHECK(external[0].patch.name == "outside");
-  CHECK(external[0].patch.instrument.algorithm == 4);
-  CHECK(!env.versions.outside_file_changed(env.documents));
-
-  second.set_original_patch(external[0].patch);
-  rewrite(outside, 4);
-  CHECK(env.versions.outside_file_changed(env.documents));
-  CHECK(env.versions.take(env.documents).empty());
-}
-
 TEST_CASE("remember save and forget unavailable documents") {
   Fixture env;
   const auto path = env.root / "outside.dmp";

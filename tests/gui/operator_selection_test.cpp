@@ -27,26 +27,6 @@ TEST_CASE("a plain click collapses the selection") {
   CHECK(selection.primary == 2);
 }
 
-// The sequence from the feature's own description: edit OP1, shift-click
-// OP2, then plain-click OP3.
-TEST_CASE("the documented walkthrough") {
-  OperatorSelection selection;
-
-  selection.touch(0);
-  CHECK(selection.contains(0));
-  CHECK(selection.primary == 0);
-
-  selection.extend(1);
-  CHECK(selection.contains(0));
-  CHECK(selection.contains(1));
-  CHECK(selection.primary == 1);
-
-  selection.select_only(2);
-  CHECK(selection.count() == 1);
-  CHECK(selection.contains(2));
-  CHECK(selection.primary == 2);
-}
-
 TEST_CASE("editing inside the selection keeps the group") {
   OperatorSelection selection;
   selection.select_only(0);
@@ -61,7 +41,10 @@ TEST_CASE("editing inside the selection keeps the group") {
 
 TEST_CASE("editing outside the selection resets it") {
   OperatorSelection selection;
-  selection.select_only(0);
+  selection.touch(0);
+  CHECK(selection.count() == 1);
+  CHECK(selection.contains(0));
+  CHECK(selection.primary == 0);
   selection.extend(1);
 
   selection.touch(3);

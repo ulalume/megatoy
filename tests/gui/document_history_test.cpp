@@ -183,6 +183,15 @@ TEST_CASE("merge undo redo and new edit") {
   CHECK(feedback == 0);
 }
 
+TEST_CASE("edits with different merge keys stay apart") {
+  App app;
+  history::HistoryManager manager;
+  change_feedback(manager, app.context, 1, "First", "first");
+  change_feedback(manager, app.context, 2, "Second", "second");
+  manager.undo(app.context);
+  CHECK(manager.undo_label() == "First");
+}
+
 TEST_CASE("empty and cancelled transactions preserve redo") {
   App app;
   auto &context = app.context;

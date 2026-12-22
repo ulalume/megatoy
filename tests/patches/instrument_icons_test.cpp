@@ -1,9 +1,7 @@
 #include "patches/instrument_icons.hpp"
+#include "support/files.hpp"
 #include "support/test.hpp"
 #include <cstring>
-#include <fstream>
-#include <iostream>
-#include <nlohmann/json.hpp>
 #include <set>
 #include <string>
 
@@ -14,7 +12,6 @@ TEST_CASE("glyph lookup") {
   CHECK(std::strcmp(glyph("Bright lead"), none_glyph()) == 0);
   CHECK(std::strcmp(glyph("grand-piano"), none_glyph()) != 0);
   CHECK(std::strcmp(glyph("triangle"), glyph("triangle-wave")) != 0);
-  std::cout << "test_glyph_lookup passed" << std::endl;
 }
 
 TEST_CASE("every icon has its own glyph") {
@@ -35,7 +32,6 @@ TEST_CASE("every icon has its own glyph") {
   CHECK(glyphs.size() == count + 1);
   CHECK(groups().front().name == "Piano");
   CHECK(groups().back().name == "Sound Effects");
-  std::cout << "test_every_icon_has_its_own_glyph passed" << std::endl;
 }
 
 TEST_CASE("filter") {
@@ -49,7 +45,6 @@ TEST_CASE("filter") {
   CHECK(matches("kick", "drums"));
   CHECK(matches("xylophone", "chromatic"));
   CHECK(!matches("kick", "piano"));
-  std::cout << "test_filter passed" << std::endl;
 }
 
 TEST_CASE("names") {
@@ -62,13 +57,10 @@ TEST_CASE("names") {
   CHECK(display_name("ufo") == "UFO");
   CHECK(group_name("kick") == "Drums");
   CHECK(group_name("Bright lead").empty());
-  std::cout << "test_names passed" << std::endl;
 }
 
 TEST_CASE("groups follow the library vocabulary") {
-  std::ifstream file(YM2612_PATCHES_VOCABULARY);
-  CHECK(file.good());
-  const auto vocabulary = nlohmann::json::parse(file);
+  const auto vocabulary = read_json(YM2612_PATCHES_VOCABULARY);
   const auto &library = vocabulary.at("icon");
   CHECK(library.size() == groups().size());
   std::size_t index = 0;
@@ -81,5 +73,4 @@ TEST_CASE("groups follow the library vocabulary") {
       CHECK(ids.at(i).get<std::string>() == group.icons[i].id);
     }
   }
-  std::cout << "test_groups_follow_the_library_vocabulary passed" << std::endl;
 }

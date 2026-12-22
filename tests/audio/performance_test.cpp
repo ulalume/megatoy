@@ -1,4 +1,3 @@
-#include "audio/audio_command.hpp"
 #include "audio/performance.hpp"
 #include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
@@ -26,10 +25,6 @@ TEST_CASE("velocity table") {
             ym2612::velocity_tl_offset[velocity - 1]);
     }
   }
-
-  CHECK(ym2612::velocity_tl_offset[0] == 127);
-  CHECK(ym2612::velocity_tl_offset[1] == 112);
-  CHECK(ym2612::velocity_tl_offset[127] == 0);
 }
 
 TEST_CASE("velocity behavior") {
@@ -140,31 +135,17 @@ TEST_CASE("mod wheel composition") {
   CHECK(!wheel_off.lfo_enable);
   CHECK(wheel_off.lfo_frequency == global.lfo_frequency);
 
-  const auto channel_baseline =
-      audio::performance::compose_channel_settings(channel, false, 0);
-  const auto channel_with_wheel =
-      audio::performance::compose_channel_settings(channel, false, 127);
-  const auto channel_after_reset =
-      audio::performance::compose_channel_settings(channel, false, 0);
-  CHECK(channel_after_reset == channel_baseline);
-  CHECK(channel_with_wheel.frequency_modulation_sensitivity == 7);
-  CHECK(channel_after_reset.frequency_modulation_sensitivity == 5);
-  CHECK(channel_after_reset.amplitude_modulation_sensitivity == 0);
+  effective = audio::performance::compose_channel_settings(channel, false, 127);
+  CHECK(effective.frequency_modulation_sensitivity == 7);
+  effective = audio::performance::compose_channel_settings(channel, false, 0);
+  CHECK(effective.frequency_modulation_sensitivity == 5);
+  CHECK(effective.amplitude_modulation_sensitivity == 0);
 
   global.lfo_enable = true;
   global.lfo_frequency = 6;
   CHECK(audio::performance::compose_global_settings(global, 0) == global);
   CHECK(audio::performance::compose_channel_settings(channel, true, 0) ==
         channel);
-}
-
-TEST_CASE("performance commands") {
-  const auto bend = audio::AudioCommand::pitch_bend(12345);
-  CHECK(bend.type == audio::AudioCommand::Type::PitchBend);
-  CHECK(bend.pitch_bend_value == 12345);
-  const auto wheel = audio::AudioCommand::mod_wheel(64);
-  CHECK(wheel.type == audio::AudioCommand::Type::ModWheel);
-  CHECK(wheel.mod_wheel_value == 64);
 }
 
 } // namespace

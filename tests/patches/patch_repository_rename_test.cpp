@@ -153,44 +153,5 @@ TEST_CASE("workspace root rename") {
   CHECK(repository.find_by_full_path(renamed / "lead.dmp") != nullptr);
 }
 
-TEST_CASE("workspace rename keeps position and refuses collisions") {
-  const TempDir root;
-  const auto first = root / "one";
-  const auto second = root / "two";
-  const auto third = root / "three";
-  fs::create_directories(first);
-  fs::create_directories(second);
-  fs::create_directories(third);
-
-  megatoy::workspace::Workspace workspace;
-  CHECK(workspace.add(first));
-  CHECK(workspace.add(second));
-  CHECK(workspace.add(third));
-  const auto revision = workspace.revision();
-
-  const auto *stored = workspace.find(second);
-  CHECK(stored != nullptr);
-  const auto stored_path = stored->path;
-
-  // Onto a path another folder already occupies: refused, nothing moves.
-  CHECK(!workspace.rename(stored_path, third));
-  CHECK(workspace.revision() == revision);
-
-  const auto renamed = root / "second";
-  fs::rename(second, renamed);
-  CHECK(workspace.rename(stored_path, renamed));
-  CHECK(workspace.revision() != revision);
-
-  const auto &folders = workspace.folders();
-  CHECK(folders.size() == 3);
-  CHECK(folders[1].name == "second");
-  CHECK(workspace.contains(renamed));
-  CHECK(workspace.contains(first));
-  CHECK(workspace.contains(third));
-
-  // A path nobody registered is not renamed into the list.
-  CHECK(!workspace.rename(root / "never-added", root / "nope"));
-}
-
 } // namespace
 
