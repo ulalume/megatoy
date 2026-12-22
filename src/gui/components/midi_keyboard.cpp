@@ -293,9 +293,8 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
     refresh_state(state, input, keyboards);
   }
 
-  // Each typed keyboard's octave, the lowest keyboard's first: a slider with
-  // a button either side of it that moves it a step, the three a pixel
-  // apart. They follow on the row, or take a row of their own when too
+  // Each typed keyboard's octave, the lowest's first: a slider between two
+  // step buttons, a pixel apart, on this row or on one of their own when too
   // little is left.
   const std::array<std::pair<uint8_t *, int *>, 2> octaves{
       {{&input.keyboard_typing_octave, &ui_prefs.midi_keyboard_typing_octave},
@@ -462,10 +461,9 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
       ImGui::PopID();
     }
 
-    // Each typed keyboard has a bar over its keys. Keyboards whose notes
-    // run into one another have their bars one over another, the lowest
-    // keyboard's undermost, as its row is on the computer's keyboard;
-    // keyboards apart have theirs in one line.
+    // Each typed keyboard has a bar over its keys: in one line, or one over
+    // another, the lowest keyboard's undermost, where the notes of two run
+    // into one another.
     const auto &typed_keyboards = state.typed_keyboards;
     bool bars_stacked = false;
     for (std::size_t i = 0; i < typed_keyboards.size(); ++i) {

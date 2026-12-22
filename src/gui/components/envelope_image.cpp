@@ -21,15 +21,9 @@
 #include <unordered_map>
 #include <vector>
 
-/**
- * The envelope graph: the held envelope (attack, decay, sustain, key never
- * released) as a line, the release from full volume at x = 0 as a translucent
- * filled area, and each sounding voice as a faint curve plus a thin vertical
- * cursor at where it has got to. The shapes, the milliseconds across and the
- * attenuation down all come from ym2612_eg; this file
- * only turns them into pixels. Where the drag handles go is decided there
- * too: all that happens here is that they are drawn.
- */
+/// The envelope graph: the held envelope as a line, the release from full
+/// volume at x = 0 as a filled area, and each sounding voice as a faint curve
+/// with a cursor. Shapes and handle positions are ym2612_eg's.
 
 namespace ui {
 namespace {
@@ -70,20 +64,9 @@ int &voice_build_budget() {
   return budget;
 }
 
-/**
- * The audio clock as the voices are drawn against it, in samples.
- *
- * The audio clock only moves when a whole buffer has been rendered, and the
- * buffers do not land in step with the frames: from one frame to the next it
- * advances by none, one or several buffers. Read directly, a cursor moving at
- * a steady pace would lurch. This one runs on the frame's own time instead and
- * leans a tenth of the way toward the audio clock every frame, so it keeps
- * the audio clock's pace without its steps. Never backwards, and a gap of
- * more than a tenth of a second -- a restart, or frames that were not drawn --
- * is jumped rather than eased over.
- *
- * Advanced once per ImGui frame however many editors ask.
- */
+/// The audio clock in samples, which moves a buffer at a time, smoothed: it
+/// runs on the frame's time and leans a tenth of the way toward the clock each
+/// frame. Never backwards; a gap over a tenth of a second is jumped.
 double display_clock(uint64_t audio_samples, double rate) {
   using Clock = std::chrono::steady_clock;
   static int frame = -1;
@@ -118,9 +101,7 @@ ImU32 phase_color(const PhaseColors &colors, ym2612_eg::EgPhase phase) {
 /// Time constant, in seconds, of the axis' exponential approach to a new width.
 constexpr float kAxisTimeConstantSec = 0.12f;
 
-/// Everything one operator's graph remembers between frames: the curve, and
-/// the width the axis was last drawn at. operator_editor pushes the slot onto
-/// the ID stack, so the map never holds more than four entries.
+/// What one operator's graph in one document remembers between frames.
 struct EnvelopeSlot {
   EnvelopeCurveCache curve;
   /// The curves of whatever is sounding, keyed on key-scale value rather than
@@ -204,12 +185,9 @@ ImU32 axis_label_color() {
   return styles::color_u32(styles::MegatoyCol::EnvelopeLabel);
 }
 
-/**
- * The time grid, labelled every nth line -- n being however many it takes for
- * the widest label to fit between two of them, so the labels stay evenly
- * spaced. Every line is drawn. `label_limit_x` is where the text has to stop:
- * the right edge of the plot, less whatever the note label there has claimed.
- */
+/// The time grid, labelled every nth line so that the widest label fits
+/// between two of them. Labels stop at `label_limit_x`, short of the note's
+/// own.
 void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
                     float label_baseline, float label_limit_x) {
   const ImU32 grid_color = styles::color_u32(styles::MegatoyCol::EnvelopeGrid);
@@ -284,13 +262,9 @@ void stroke_path(ImDrawList *draw_list, TracePath &path, const PlotArea &plot,
                          ImDrawFlags_None, ui::scale::px(1.0f));
 }
 
-/**
- * The release: a translucent area from x = 0 down to the floor, since what it
- * answers is a property of RR and the SSG-EG key-off rules alone. The fill is
- * one quad per polyline edge rather than a polygon, because an SSG-EG release
- * is not convex and AddConvexPolyFilled would fold it inside out;
- * anti-aliased fill is off for the run so the quads meet without seams.
- */
+/// The release, a translucent area down to the floor. An SSG-EG release is not
+/// convex, so it is filled a quad per edge, without anti-aliasing for the
+/// quads to meet without seams.
 void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
                        const PlotArea &plot, ImU32 fill) {
   const auto &points = curve.release.points;
@@ -505,14 +479,9 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   PlotArea plot;
   const double target_ms = std::max(curve.span_ms, 1.0);
 
-  // The axis follows the target rather than jumping to it. The curve is
-  // already in milliseconds, so this is purely a change of scale at draw time
-  // and nothing is recomputed. The snap threshold is target/width, which is
-  // the difference that moves the right-hand end of the content by one pixel.
-  // Kept outside the visibility test below, so a graph scrolled back into view
-  // is where it would have been rather than starting the journey again. A held
-  // handle stops it outright: the axis must not rescale under the pointer that
-  // is dragging it.
+  // The axis eases to its target, snapping within target/width, a pixel at
+  // the right end. It moves while the graph is out of view too, but never
+  // while a handle is held: it must not rescale under the pointer.
   const float plot_width = std::max(size.x - 2.0f, 1.0f);
   if (!state.handle_active) {
     slot.drawn_span_ms =
@@ -681,11 +650,9 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   }
   draw_warning(draw_list, curve.warning, plot);
 
-  // The handles are the editor's to place, so all that is settled here is
-  // where they would go. They keep out of the way until the pointer is on the
-  // graph or its operator is selected, and stay up for as long as one is held
-  // wherever the pointer wanders off to. A disabled graph, a muted
-  // operator's, shows none.
+  // The editor puts the handles there. They show while the pointer is on the
+  // graph, its operator is selected or one is held; never on a disabled
+  // graph.
   const bool disabled = (ImGui::GetCurrentContext()->CurrentItemFlags &
                          ImGuiItemFlags_Disabled) != 0;
   const bool wanted = !disabled && (selected || state.handle_active ||

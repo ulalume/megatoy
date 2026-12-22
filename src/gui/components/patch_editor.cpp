@@ -373,13 +373,9 @@ void render_header_path(const std::string &path, float width) {
   }
 }
 
-/**
- * The header beside the patch's icon. Where the window is wide: the save
- * buttons with where the patch is kept, the rating, and the LFO's
- * sensitivities, one row each, and the algorithm at the right, as tall as
- * the icon. Where it is narrow: the save buttons, the path and the rating,
- * and below, the sensitivities one above the other beside the algorithm.
- */
+/// The header beside the patch's icon: the save buttons, the path, the rating,
+/// the LFO's sensitivities and the algorithm, the last two under the icon
+/// where the window is narrow.
 void render_document_header(const DrawnDocument &drawn, bool is_active) {
   auto &ctx = drawn.ctx;
   auto &patch_session = ctx.services.patch_session;
@@ -524,13 +520,8 @@ void render_operator_section(const DrawnDocument &drawn,
   ImGui::Columns(1);
 }
 
-/**
- * Copy, paste and swap while the patch editor has the keyboard.
- *
- * Gated on this window rather than handled globally: Ctrl+C in the patch
- * browser belongs to the browser, and WantTextInput keeps it out of the
- * search box and every other text field.
- */
+/// Copy, paste and swap while the patch editor has the keyboard: Ctrl+C in
+/// the browser or a text field is theirs.
 void handle_operator_shortcuts(const DrawnDocument &drawn) {
   const ImGuiIO &io = ImGui::GetIO();
   if (io.WantTextInput ||
@@ -955,12 +946,9 @@ bool square_close_button(ImGuiID id, const ImRect &bb) {
   return pressed;
 }
 
-/**
- * One row of the list, laid out as a patch row of the browser: the icon,
- * the name, and at the right the close button its tab has, or the mark of
- * unsaved changes until the pointer comes over the row. True when the row
- * is chosen; `close` is set when its close button is pressed.
- */
+/// One row of the list, as a patch row of the browser, its close button the
+/// mark of unsaved changes until the pointer is over the row. True when the
+/// row is chosen; `close` is set when its close button is pressed.
 bool listed_row_selectable(const ListedRow &row, float width, bool &close) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ui::patch_row_height();

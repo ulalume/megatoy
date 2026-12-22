@@ -7,16 +7,9 @@
 
 namespace app {
 
-/**
- * Which operators an edit applies to, and which one leads.
- *
- * `primary` is the one touched most recently: Copy's source, and what a
- * multi-operator edit measures its delta against. It is always a member of
- * the selection, and -1 exactly when the selection is empty. Named primary
- * because ImGui already uses focus for window and item keyboard focus.
- *
- * Slots are display slots: 0..3 is OP1..OP4 as drawn.
- */
+/// Which operators an edit applies to, by display slot: 0..3 is OP1..OP4.
+/// `primary`, the one touched last, is what an edit of several is measured
+/// from; -1 exactly when none is selected.
 struct OperatorSelection {
   uint8_t selected = 0;
   int primary = -1;

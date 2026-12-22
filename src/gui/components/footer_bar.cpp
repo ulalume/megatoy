@@ -39,10 +39,8 @@ constexpr std::size_t kMaxLoadColumns = 256;
 /// scale.
 constexpr float kBarPadding = 8.0f;
 
-// The drawn window, folded to one column per pixel by taking the highest
-// value in each. Peak, average and the dropout flags are taken over the
-// samples the columns were folded from, so every reading describes the span
-// the graph draws.
+// The drawn window, one column per pixel at the highest value in each. Peak,
+// average and the dropout flags are of the same samples.
 struct LoadWindow {
   std::array<float, kMaxLoadColumns> columns{};
   /// Set where any sample folded into the column broke the output.
@@ -253,12 +251,9 @@ float button_width(float text_width) {
   return text_width + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
-/**
- * A button of the bar at `x`, the bar's frame height tall and centred in it,
- * highlighted while its popup `popup` is open. Pressing it opens the popup
- * above it, right-aligned with it, or closes it when open. Its label is
- * drawn by the caller.
- */
+/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
+/// opens the popup above it, right-aligned, or closes it. The caller draws
+/// its label.
 bool bar_button(const char *id, const char *popup, float x, float width) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();
   const float height = ImGui::GetFrameHeight();
@@ -379,10 +374,9 @@ void load_meter(UiContext &ctx, float x, float width) {
   }
 }
 
-/// A panel's switch at `x`, coloured as a tab: as the shown one while the
-/// panel shows, lit under the pointer otherwise. Its icon is faint while the
-/// panel is hidden, and its title is its tooltip. Returns whether it was
-/// pressed.
+/// A panel's switch at `x`, coloured as a tab, the shown one's while the panel
+/// shows. Its icon is faint while the panel is hidden, and its title is its
+/// tooltip. Returns whether it was pressed.
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
   ImGuiWindow *bar = ImGui::GetCurrentWindow();

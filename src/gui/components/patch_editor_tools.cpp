@@ -218,12 +218,8 @@ bool handle_moves(SketchHandle handle, patch_lab::Tweak tweak) {
   return false;
 }
 
-/**
- * A sketch of the envelope the sliders move, drawn the way an operator's
- * graph is: the held line, and the release as an area from the start. Not
- * to scale; it shows which way each slider takes the shape. Its corners are
- * handles too, dragged as the operator graph's are.
- */
+/// A sketch of the envelope the sliders move, drawn as an operator's graph is
+/// but not to scale: it shows which way each slider takes the shape.
 void draw_quick_edit_sketch(const ym2612::ChannelInstrument &instrument,
                             const SliderState (&lit)[kTweakCount],
                             const SketchPointer &pointer, const ImVec2 &min,

@@ -111,14 +111,9 @@ void draw_operator_fill(const ImVec2 &frame_min, const ImVec2 &frame_max,
                                             ImGui::GetStyle().TabRounding);
 }
 
-/**
- * The frame, rounded as the tabs are, its top border broken where the header
- * sits across it, from `gap_from_x` to `gap_to_x`, as a section's line is by
- * its title.
- *
- * The half-pixel inset is what AddRect does internally; without it the line
- * falls between two pixels and blurs.
- */
+/// The frame, rounded as the tabs are, its top border broken for the header
+/// from `gap_from_x` to `gap_to_x`. Inset half a pixel, as AddRect does, or
+/// the line blurs over two.
 void draw_operator_frame(const ImVec2 &min, const ImVec2 &max, float gap_from_x,
                          float gap_to_x, ImU32 color) {
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
@@ -186,13 +181,9 @@ std::string history_label(const app::OperatorSelection &selection, int slot,
   return who + " " + name;
 }
 
-/**
- * One operator parameter, with the selection, the relative spreading and the
- * undo history in a single place rather than repeated per slider.
- *
- * `vertical_size` picks a vertical slider, named inside by the short name
- * before "##", so those get a tooltip with the full one.
- */
+/// One operator parameter, spread across the selection as one undo step.
+/// `vertical_size` picks a vertical slider, named inside by the short name
+/// before "##" and in full by its tooltip.
 void operator_slider(
     const DrawnDocument &drawn, int slot, ym2612::OperatorField field,
     const char *id, const ImVec2 *vertical_size, const char *value_format,
@@ -473,10 +464,9 @@ HandleTouch operator_handle(const DrawnDocument &drawn, int slot,
   return touch;
 }
 
-/// The handles on one graph, each lit as the sliders for what it sets are,
-/// on this operator (`sliders`) or another selected one (`echoed`). Returns
-/// whether one of them is being dragged, which is what holds the time axis
-/// still.
+/// The handles on one graph, each lit as the sliders for what it sets are, on
+/// this operator (`sliders`) or another selected one (`echoed`). Returns
+/// whether one is being dragged, which holds the time axis still.
 bool render_envelope_handles(const DrawnDocument &drawn, int slot,
                              const ui::envelope::EnvelopeHandles &handles,
                              EnvelopeState::HandleLit &handle_states,
@@ -630,10 +620,9 @@ OperatorHeader render_operator_header(patches::DocumentId document, int slot,
   return {ImGui::GetItemRectMax().x, name_clicked};
 }
 
-/// The whole frame takes an operator dropped from another one: swapped, or
-/// copied over this one while Option/Alt is held. One from another patch is
-/// always copied, leaving that patch as it was. True while one is held over
-/// it, for the frame's own border to show instead of ImGui's rectangle.
+/// The whole frame takes an operator dropped from another one, copied rather
+/// than swapped while Option/Alt is held. True while one is held over it, for
+/// the frame's own border to show instead of ImGui's rectangle.
 bool operator_drop_target(const DrawnDocument &drawn, int slot,
                           const ImVec2 &min, const ImVec2 &max) {
   const ImGuiPayload *pending = ImGui::GetDragDropPayload();
@@ -746,11 +735,8 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   operator_checkbox(drawn, slot, "Amplitude Modulation", "Amplitude Modulation",
                     &ym2612::OperatorSettings::amplitude_modulation_enable);
   if (slot == 0) {
-    // Feedback belongs to the channel, not to an operator -- there is one of
-    // it, and OP1's panel is only where it is drawn. So it spreads nowhere,
-    // but it still leads: editing it makes OP1 the primary operator. It
-    // stands at the row's right, out to the graph's right edge, no wider
-    // than kFeedbackMaxWidth.
+    // Feedback is the channel's, so an edit of it spreads nowhere, but makes
+    // OP1 the primary operator. It ends at the graph's right edge.
     constexpr float kFeedbackMaxWidth = 150.0f;
     ImGui::SameLine();
     const float row_end = row_left + content_width - frame_padding();
@@ -771,10 +757,8 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   }
   ImGui::Spacing();
 
-  // The graph is what the panel is read for, so it spans the panel in every
-  // layout, with the sliders underneath. frame_padding() comes off the right
-  // so it clears the border by as much as the contents do on the left. Only
-  // the pixels change: the time axis is unaffected.
+  // The graph spans the panel, clear of the border at the right by as much as
+  // the contents are at the left.
   const float block_left = ImGui::GetCursorPosX();
   // Carriers reach the output; modulators only feed other operators. Which
   // is which moves with the algorithm, so the graph says it on every one.
@@ -799,10 +783,9 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   const float sliders_top = ImGui::GetCursorPosY();
   render_envelope_sliders(drawn, slot);
 
-  // SSG-EG and the controls under it stand in the room right of RR, as tall
-  // as the sliders, when that is wide enough for the narrowest of them;
-  // otherwise they go under the sliders. Either way they reach the graph's
-  // right edge.
+  // SSG-EG and the controls under it stand right of the sliders, as tall as
+  // they are, where the narrowest fits, and under them otherwise. Either way
+  // they reach the graph's right edge.
   const float side_right = block_left + content_width - frame_padding();
   const float side_left = block_left + hslider_width() + style.ItemSpacing.x;
   const bool beside_rates =

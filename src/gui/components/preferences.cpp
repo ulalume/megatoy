@@ -136,12 +136,9 @@ bool clear_requested() {
          ImGui::IsMouseReleased(ImGuiMouseButton_Right);
 }
 
-/**
- * The layout's slots as piano keys from C, each showing the keyboard key that
- * plays it: "?" while it waits for one, nothing for none, and in the warning
- * colour when another key has the same one. A click starts or stops waiting;
- * a right click (a long press on a touch screen) clears the slot.
- */
+/// The layout's slots as piano keys from C, each with the key that plays it,
+/// "?" while it waits for one, in the warning colour when another slot has the
+/// same. A click starts or stops waiting; a right click clears the slot.
 void render_layout_piano(CustomKeysEditorState &state, std::size_t keyboard,
                          std::vector<int> &slots,
                          const std::map<SDL_Scancode, int> &usage) {
