@@ -1133,6 +1133,36 @@ void test_save_as_writes_where_the_prompt_answers() {
   CHECK(asked == 3);
 }
 
+/// The copy is the entry the browser lists it as, with the rating of the
+/// patch it was opened from, in a bank or package too.
+void test_save_as_selects_what_it_wrote() {
+  for (const std::string extension : {".tfi", ".mml", ".ginpkg"}) {
+    TestEnvironment env;
+    auto &session = env.session;
+    CHECK(patches::write_patch(make_patch(4), env.patches_folder / "lead.dmp"));
+    session.repository().refresh();
+    patches::PatchMetadata metadata;
+    metadata.star_rating = 4;
+    CHECK(session.repository().update_patch_metadata(
+        env.relative(env.patches_folder / "lead.dmp"), metadata));
+    session.repository().refresh();
+    CHECK(session.open_or_activate(
+        env.entry_at(env.patches_folder / "lead.dmp"), /*pinned=*/true));
+
+    const auto saved = session.save_current_patch_as(extension, "copy");
+    CHECK(saved.is_success());
+    auto listed = env.entry_at(saved.path);
+    if (listed.is_directory) {
+      CHECK(listed.children.size() == 1);
+      listed = patches::PatchEntry(listed.children.front());
+    }
+    CHECK(session.current_patch_selection_path() == listed.relative_path);
+    CHECK(listed.metadata.has_value() && listed.metadata->star_rating == 4);
+    const auto open = session.active_document_id();
+    CHECK(session.open_or_activate(listed, /*pinned=*/true) == open);
+  }
+}
+
 void test_save_as_with_no_one_to_ask_writes_into_the_workspace() {
   BrowserFixture fixture;
   auto &session = fixture.env.session;
@@ -1303,6 +1333,7 @@ int main() {
   test_rejected_creation_preserves_the_active_document();
   test_creating_a_folder_keeps_edits_and_lists_the_folder();
   test_save_as_writes_where_the_prompt_answers();
+  test_save_as_selects_what_it_wrote();
   test_save_as_with_no_one_to_ask_writes_into_the_workspace();
   test_failed_in_place_save_preserves_edits_and_the_clean_snapshot();
   test_restore_skips_unreadable_records_and_keeps_only_one_preview();
