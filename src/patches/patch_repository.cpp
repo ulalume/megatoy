@@ -270,6 +270,7 @@ bool PatchRepository::delete_patch(const PatchEntry &entry) {
     if (!storage->can_delete_patch(entry)) {
       continue;
     }
+    const FolderWatcher::Pause pause(folder_watcher_);
     if (!storage->delete_patch(entry)) {
       return false;
     }
@@ -291,6 +292,7 @@ bool PatchRepository::rename_patch(const PatchEntry &entry,
     if (!storage->can_rename_patch(entry)) {
       continue;
     }
+    const FolderWatcher::Pause pause(folder_watcher_);
     if (!storage->rename_patch(entry, new_stem)) {
       return false;
     }
@@ -314,6 +316,7 @@ bool PatchRepository::move_patch(const PatchEntry &entry,
     if (!storage->can_move_patch(entry, destination)) {
       continue;
     }
+    const FolderWatcher::Pause pause(folder_watcher_);
     if (!storage->move_patch(entry, destination)) {
       return false;
     }
@@ -543,6 +546,7 @@ PatchRepository::copy_files_in(const std::vector<std::filesystem::path> &files,
 
 bool PatchRepository::remove_copies(
     const std::vector<std::filesystem::path> &copies) {
+  const FolderWatcher::Pause pause(folder_watcher_);
   bool removed = true;
   for (const auto &copy : copies) {
     const auto *owner = workspace_.owner_of(copy.parent_path());
@@ -617,6 +621,7 @@ PatchRepository::trash_patch(const PatchEntry &entry) {
   DeletedEntry kept;
   kept.path = entry.full_path;
   kept.is_directory = vfs_.is_directory(entry.full_path);
+  const FolderWatcher::Pause pause(folder_watcher_);
   auto trashed = platform::trash::move_to_trash(entry.full_path);
   if (!trashed) {
     return std::nullopt;
