@@ -33,9 +33,7 @@ void ask_save_to_storage(const patches::PatchSession &session,
                          AppState::PatchSaveDialogState &dialog);
 /// Save the editor's patch as that dialog was answered.
 void save_to_storage(patches::PatchSession &session,
-                     const std::filesystem::path &folder,
-                     const std::string &stem, const std::string &extension,
-                     bool overwrite);
+                     const AppState::PatchSaveDialogState &answer);
 #else
 /// Save the editor's patch where the native dialog says. It asks for the
 /// format too, starting on the patch's own.

@@ -163,6 +163,8 @@ struct AppState {
     std::string stem;
     std::string extension;
     std::filesystem::path folder;
+    /// A file of that name is there and gives way to the patch.
+    bool overwrites = false;
   };
 
   /// The tree's "Duplicate": the copy waits here for the dialog that names it,

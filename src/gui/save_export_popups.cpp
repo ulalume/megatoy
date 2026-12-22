@@ -15,7 +15,6 @@ namespace ui {
 namespace {
 
 constexpr const char *kSaveAsMenuId = "##save_as_menu";
-constexpr const char *kSaveToStorageTitle = "Save to Browser Storage";
 
 /// The two ways out of the editor, under the button that asked for them.
 void render_save_as_menu(patches::PatchSession &session,
@@ -28,19 +27,13 @@ void render_save_as_menu(patches::PatchSession &session,
     return;
   }
 
-  const auto download_extension = download_format_menu(session);
-  bool save_to_storage = false;
+  if (const auto extension = download_format_menu(session)) {
+    app::download_current_patch(session, *extension);
+  }
   if (ImGui::MenuItem("Save to Browser Storage...")) {
-    save_to_storage = true;
-  }
-  ui::end_popup();
-
-  if (download_extension) {
-    app::download_current_patch(session, *download_extension);
-  }
-  if (save_to_storage) {
     app::ask_save_to_storage(session, state.dialog);
   }
+  ui::end_popup();
 }
 
 } // namespace
@@ -74,13 +67,10 @@ void render_save_export_popups(patches::PatchSession &session,
     menu.anchor = std::exchange(menu.clicked, std::nullopt);
   }
   render_save_as_menu(session, state, menu.anchor);
-  render_patch_save_dialog(
-      kSaveToStorageTitle, "Save", state.dialog, session.save_formats(),
-      session.repository().workspace(),
-      [&session](const std::filesystem::path &folder, const std::string &stem,
-                 const std::string &extension, bool overwrite) {
-        app::save_to_storage(session, folder, stem, extension, overwrite);
-      });
+  if (render_patch_save_dialog("Save to Browser Storage", "Save", state.dialog,
+                               session)) {
+    app::save_to_storage(session, state.dialog);
+  }
 #else
   (void)menu;
   if (state.requested) {

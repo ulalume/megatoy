@@ -1,6 +1,7 @@
 #include "app/library_actions.hpp"
 #include "app/library_undo.hpp"
 #include "gui/components/confirmation_dialog.hpp"
+#include "gui/patch_save_dialog.hpp"
 #include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
@@ -328,6 +329,36 @@ TEST_CASE("a name can be typed as soon as its prompt opens") {
   request_new_patch(app.context, app.folder);
   type("bass");
   CHECK(app.state.new_patch_prompt_state.name == "bass");
+}
+
+TEST_CASE("a copy named in the app's own dialog is written and opened") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  auto &duplicate = app.state.patch_duplicate_state;
+  const auto copy = [&](int algorithm, const char *button) {
+    duplicate.patch = make_patch(algorithm);
+    duplicate.dialog = {.requested = true,
+                        .stem = "lead copy",
+                        .extension = ".dmp",
+                        .folder = app.folder};
+    press_in_dialog(button,
+                    [&] { ui::render_patch_duplicate_dialog(app.context); });
+    CHECK(!duplicate.dialog.open);
+  };
+  const auto before = app.text();
+  copy(5, "Cancel");
+  app.expect(before);
+  copy(5, "Duplicate");
+  CHECK(app.session.current_patch().instrument.algorithm == 5);
+  app::close_document(app.context, app.session.active_document_id());
+  copy(6, "Overwrite");
+  app.expect(R"(
+patches/lead copy.dmp 6
+patches/lead.dmp 4
+active "lead copy" 6 patches/lead copy.dmp
+success: Saved patches/lead copy.dmp
+success: Saved patches/lead copy.dmp
+)");
 }
 
 TEST_CASE("a read only folder is not asked about") {

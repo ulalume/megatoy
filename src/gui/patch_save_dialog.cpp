@@ -37,19 +37,16 @@ float fields_width() {
 
 } // namespace
 
-void render_patch_save_dialog(
-    const char *title, const char *primary_label,
-    AppState::PatchSaveDialogState &state,
-    const std::vector<formats::SaveFormatInfo> &formats,
-    const megatoy::workspace::Workspace &workspace,
-    const PatchSaveDialogAction &on_save) {
+bool render_patch_save_dialog(const char *title, const char *primary_label,
+                              AppState::PatchSaveDialogState &state,
+                              const patches::PatchSession &session) {
   if (state.requested) {
     state.requested = false;
     state.open = true;
     ImGui::OpenPopup(title);
   }
   if (!state.open) {
-    return;
+    return false;
   }
 
   // Escape cancels, but only once the text field has let go of it -- see
@@ -58,8 +55,8 @@ void render_patch_save_dialog(
   auto modal = begin_modal(title, ModalDismiss::Escape, kDialogWidth * 1.25f);
   bool cancelled = modal.dismissed;
   bool save = false;
-  bool overwrites = false;
   if (modal.visible) {
+    const auto formats = session.save_formats();
     const float row_width = fields_width() - ImGui::GetStyle().ItemSpacing.x;
     // The format combo is as wide as its longest name, so none is cut short;
     // the name field takes what is left.
@@ -109,6 +106,7 @@ void render_patch_save_dialog(
       ui::end_combo();
     }
 
+    const auto &workspace = session.repository().workspace();
     const auto choices = patches::save_as_folder_choices(workspace.folders());
     if (patches::save_as_shows_folder_choice(choices)) {
       std::string folder_preview = state.folder.filename().string();
@@ -138,14 +136,13 @@ void render_patch_save_dialog(
     }
 
     const std::string error = filename_error(state.stem);
-    overwrites = error.empty() && !state.folder.empty() &&
-                 std::filesystem::exists(patches::save_as_target_path(
-                     state.folder, state.stem, state.extension));
-    warning_line(
-        !error.empty() ? std::string_view(error)
-        : overwrites
-            ? "A patch with this name exists and will be overwritten."
-            : std::string_view());
+    state.overwrites = error.empty() && !state.folder.empty() &&
+                       std::filesystem::exists(patches::save_as_target_path(
+                           state.folder, state.stem, state.extension));
+    warning_line(!error.empty() ? std::string_view(error)
+                 : state.overwrites
+                     ? "A patch with this name exists and will be overwritten."
+                     : std::string_view());
     save = entered && error.empty();
 
     ImGui::Spacing();
@@ -156,7 +153,7 @@ void render_patch_save_dialog(
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!error.empty());
-    if (ImGui::Button(overwrites ? "Overwrite" : primary_label,
+    if (ImGui::Button(state.overwrites ? "Overwrite" : primary_label,
                       ImVec2(width, 0))) {
       save = true;
     }
@@ -168,31 +165,16 @@ void render_patch_save_dialog(
     end_modal();
   }
 
-  if (!save && !cancelled) {
-    return;
-  }
-  state.open = false;
-  if (cancelled) {
-    return;
-  }
-  if (on_save) {
-    on_save(state.folder, state.stem, state.extension, overwrites);
-  }
+  state.open = !save && !cancelled;
+  return save && !cancelled;
 }
 
 void render_patch_duplicate_dialog(AppContext &ctx) {
-  auto &dialog = ctx.state.patch_duplicate_state.dialog;
-  if (!dialog.requested && !dialog.open) {
-    return;
+  if (render_patch_save_dialog("Duplicate", "Duplicate",
+                               ctx.state.patch_duplicate_state.dialog,
+                               ctx.services.patch_session)) {
+    app::save_patch_duplicate(ctx);
   }
-  const auto &session = ctx.services.patch_session;
-  render_patch_save_dialog(
-      "Duplicate", "Duplicate", dialog, session.save_formats(),
-      session.repository().workspace(),
-      [&ctx](const std::filesystem::path &folder, const std::string &stem,
-             const std::string &extension, bool overwrite) {
-        app::save_patch_duplicate(ctx, folder, stem, extension, overwrite);
-      });
 }
 
 } // namespace ui

@@ -727,13 +727,13 @@ void request_patch_duplicate(AppContext &ctx,
 #endif
 }
 
-void save_patch_duplicate(AppContext &ctx, const std::filesystem::path &folder,
-                          const std::string &stem, const std::string &extension,
-                          bool overwrite) {
+void save_patch_duplicate(AppContext &ctx) {
   auto &repository = ctx.services.patch_session.repository();
   const auto &duplicate = ctx.state.patch_duplicate_state;
-  const auto result = repository.save_patch_in(folder, duplicate.patch, stem,
-                                               overwrite, extension);
+  const auto &answer = duplicate.dialog;
+  const auto result =
+      repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
+                               answer.overwrites, answer.extension);
   switch (result.status) {
   case patches::SavePatchResult::Status::Success:
     repository.copy_patch_metadata(duplicate.metadata, result.path);
@@ -742,7 +742,8 @@ void save_patch_duplicate(AppContext &ctx, const std::filesystem::path &folder,
     open_duplicate(ctx, result.path, duplicate.patch);
     break;
   case patches::SavePatchResult::Status::Duplicate:
-    megatoy::status::error("A patch named \"" + stem + "\" already exists.");
+    megatoy::status::error("A patch named \"" + answer.stem +
+                           "\" already exists.");
     break;
   default:
     megatoy::status::error(result.error_message.empty() ? "Failed to save patch"

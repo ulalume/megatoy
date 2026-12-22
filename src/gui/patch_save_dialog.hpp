@@ -4,31 +4,20 @@
 // choice of them. Asked for in a modal wherever no native file dialog exists.
 
 #include "app/state.hpp"
-#include "formats/patch_registry.hpp"
-#include "workspace/workspace.hpp"
-
-#include <filesystem>
-#include <functional>
-#include <string>
-#include <vector>
 
 struct AppContext;
+namespace patches {
+class PatchSession;
+}
 
 namespace ui {
 
-/// What was chosen, plus whether a file of that name is being replaced.
-using PatchSaveDialogAction = std::function<void(
-    const std::filesystem::path &folder, const std::string &stem,
-    const std::string &extension, bool overwrite)>;
-
 /// Draw the dialog while its state asks for it. `primary_label` names the
-/// confirm button until it turns into Overwrite.
-void render_patch_save_dialog(
-    const char *title, const char *primary_label,
-    AppState::PatchSaveDialogState &state,
-    const std::vector<formats::SaveFormatInfo> &formats,
-    const megatoy::workspace::Workspace &workspace,
-    const PatchSaveDialogAction &on_save);
+/// confirm button until it turns into Overwrite. True once it is confirmed,
+/// with the answer in `state`.
+bool render_patch_save_dialog(const char *title, const char *primary_label,
+                              AppState::PatchSaveDialogState &state,
+                              const patches::PatchSession &session);
 
 /// The name, format and folder of a copy, asked for outside the browser
 /// window the menu item was clicked in.

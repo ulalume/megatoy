@@ -99,14 +99,13 @@ void ask_save_to_storage(const patches::PatchSession &session,
 }
 
 void save_to_storage(patches::PatchSession &session,
-                     const std::filesystem::path &folder,
-                     const std::string &stem, const std::string &extension,
-                     bool overwrite) {
-  announce_save(
-      session,
-      overwrite
-          ? session.save_current_patch_as_in_forced(folder, extension, stem)
-          : session.save_current_patch_as_in(folder, extension, stem));
+                     const AppState::PatchSaveDialogState &answer) {
+  announce_save(session,
+                answer.overwrites
+                    ? session.save_current_patch_as_in_forced(
+                          answer.folder, answer.extension, answer.stem)
+                    : session.save_current_patch_as_in(
+                          answer.folder, answer.extension, answer.stem));
 }
 #else
 void save_as(patches::PatchSession &session) {
