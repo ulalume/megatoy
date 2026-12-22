@@ -1,12 +1,10 @@
 #include "history_shortcuts.hpp"
-#include "app/context.hpp"
-#include "app/services.hpp"
+#include "patch_actions.hpp"
 #include <imgui.h>
 
 namespace ui {
 
 void handle_history_shortcuts(AppContext &app_context) {
-  auto &history = app_context.services.history();
   auto &io = ImGui::GetIO();
   // A control still held is making a change that is not a step to undo yet.
   if (io.WantTextInput || ImGui::IsAnyItemActive()) {
@@ -22,16 +20,12 @@ void handle_history_shortcuts(AppContext &app_context) {
 
   if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
     if (shift) {
-      if (history.can_redo()) {
-        history.redo(app_context);
-      }
-    } else if (history.can_undo()) {
-      history.undo(app_context);
+      patch_actions::redo(app_context);
+    } else {
+      patch_actions::undo(app_context);
     }
   } else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
-    if (history.can_redo()) {
-      history.redo(app_context);
-    }
+    patch_actions::redo(app_context);
   }
 }
 

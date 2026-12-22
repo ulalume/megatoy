@@ -1,9 +1,9 @@
 #pragma once
 
+#include "app/history.hpp"
 #include "app/state.hpp"
 #include "gui/components/operator_commands.hpp"
 #include "gui/gui_manager.hpp"
-#include "history/history_manager.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
 #include <functional>
@@ -13,7 +13,7 @@ namespace ui {
 
 struct MainMenuContext {
   /// The active document's undo history.
-  std::function<history::HistoryManager &()> history;
+  std::function<app::History &()> history;
   GuiManager &gui;
   PreferenceManager &preferences;
   PreferenceManager::UIPreferences &ui_prefs;

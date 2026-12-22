@@ -19,7 +19,7 @@ void close_document_now(AppContext &ctx, patches::DocumentId id) {
   }
   const bool was_active = id == session.active_document_id();
   if (was_active) {
-    ctx.services.history().cancel_transaction();
+    ctx.services.history().cancel();
   }
   session.close_document(id);
   if (was_active) {

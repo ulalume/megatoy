@@ -39,7 +39,7 @@ DocumentUi &active_document_ui(UiContext &ctx) {
 MainMenuContext make_main_menu_context(UiContext &ctx) {
   auto &state = ctx.state;
   return {
-      [&ctx]() -> history::HistoryManager & { return ctx.services.history(); },
+      [&ctx]() -> app::History & { return ctx.services.history(); },
       ctx.gui,
       ctx.services.preference_manager,
       state.prefs,
@@ -55,8 +55,8 @@ MainMenuContext make_main_menu_context(UiContext &ctx) {
       },
       ctx.services.patch_session,
       state.save_as_state,
-      [&ctx]() { ctx.services.history().undo(ctx); },
-      [&ctx]() { ctx.services.history().redo(ctx); },
+      [&ctx]() { patch_actions::undo(ctx); },
+      [&ctx]() { patch_actions::redo(ctx); },
       [&ctx]() -> OperatorEditState & {
         return active_document_ui(ctx).operator_edit;
       },
@@ -334,16 +334,16 @@ FrameContexts::FrameContexts(UiContext &ctx)
   };
   patch_editor.new_patch = [&ctx]() { patch_actions::new_patch(ctx); };
   patch_editor.history =
-      [&ctx](patches::DocumentId document) -> history::HistoryManager & {
+      [&ctx](patches::DocumentId document) -> app::History & {
     return ctx.services.histories[document];
   };
   patch_editor.undo = [&ctx](patches::DocumentId document) {
     patch_actions::activate_document(ctx, document);
-    ctx.services.histories[document].undo(ctx);
+    patch_actions::undo(ctx);
   };
   patch_editor.redo = [&ctx](patches::DocumentId document) {
     patch_actions::activate_document(ctx, document);
-    ctx.services.histories[document].redo(ctx);
+    patch_actions::redo(ctx);
   };
 }
 

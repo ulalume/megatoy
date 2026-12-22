@@ -292,7 +292,7 @@ open "a" 6 patches/a.dmp
 active "b" 5 modified patches/b.dmp
 )");
   patch_actions::activate_document(app.context, a);
-  app.services.history().undo(app.context);
+  patch_actions::undo(app.context);
   CHECK(app.session.current_patch().instrument.algorithm == 1);
 }
 
@@ -310,13 +310,12 @@ patches/solo.dmp 5
 active "solo" 5 patches/solo.dmp
 )";
   app.expect(saved);
-  auto &history = app.services.history();
-  history.undo(app.context);
+  patch_actions::undo(app.context);
   app.expect(R"(
 patches/solo.dmp 5
 active "solo" 4 modified patches/solo.dmp
 )");
-  history.redo(app.context);
+  patch_actions::redo(app.context);
   app.expect(saved);
 
   // A step that parted the two brings them together again.
@@ -325,7 +324,7 @@ active "solo" 4 modified patches/solo.dmp
   app.session.set_current_patch_path({});
   patch_actions::commit_change(app.context);
   app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
-  history.undo(app.context);
+  patch_actions::undo(app.context);
   app.expect(saved);
 }
 

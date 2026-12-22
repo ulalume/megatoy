@@ -1,7 +1,6 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
-#include "history/snapshot_entry.hpp"
 #include "patch_actions.hpp"
 #include "support/app.hpp"
 #include "support/headless_imgui.hpp"
@@ -17,26 +16,6 @@ void edit(AppContext &context, const std::string &label,
   patch_actions::begin_change(context, label, label);
   apply(context.services.patch_session.current_patch());
   patch_actions::commit_change(context);
-}
-
-void change_feedback(history::HistoryManager &manager, AppContext &context,
-                     int value, const std::string &label,
-                     const std::string &merge_key = {}) {
-  auto &patch = context.services.patch_session.current_patch();
-  const int before = patch.instrument.feedback;
-  manager.begin_transaction(
-      label, merge_key, [before, label, merge_key](AppContext &app) {
-        const int after =
-            app.services.patch_session.current_patch().instrument.feedback;
-        return history::make_snapshot_entry<int>(
-            label, merge_key, before, after,
-            [](AppContext &target, const int &feedback) {
-              target.services.patch_session.current_patch()
-                  .instrument.feedback = static_cast<uint8_t>(feedback);
-            });
-      });
-  patch.instrument.feedback = static_cast<uint8_t>(value);
-  manager.commit_transaction(context);
 }
 
 /// Undo pressed while a control is held leaves the change it is making, which
@@ -76,130 +55,6 @@ TEST_CASE("shortcuts wait for a held control") {
   CHECK(feedback == 2);
 }
 
-TEST_CASE("merge undo redo and new edit") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  feedback = 0;
-  history::HistoryManager manager;
-  CHECK(manager.undo_label().empty());
-  CHECK(manager.redo_label().empty());
-  manager.undo(context);
-  manager.redo(context);
-  CHECK(feedback == 0);
-  change_feedback(manager, context, 1, "Feedback 1", "feedback");
-  change_feedback(manager, context, 3, "Feedback 3", "feedback");
-  CHECK(manager.undo_label() == "Feedback 3");
-  manager.undo(context);
-  CHECK(feedback == 0);
-  CHECK(!manager.can_undo());
-  CHECK(manager.redo_label() == "Feedback 3");
-  manager.redo(context);
-  CHECK(feedback == 3);
-  manager.undo(context);
-  change_feedback(manager, context, 5, "Feedback 5");
-  CHECK(!manager.can_redo());
-  manager.undo(context);
-  CHECK(feedback == 0);
-}
-
-TEST_CASE("edits with different merge keys stay apart") {
-  App app;
-  history::HistoryManager manager;
-  change_feedback(manager, app.context, 1, "First", "first");
-  change_feedback(manager, app.context, 2, "Second", "second");
-  manager.undo(app.context);
-  CHECK(manager.undo_label() == "First");
-}
-
-TEST_CASE("empty and cancelled transactions preserve redo") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  feedback = 0;
-  history::HistoryManager manager;
-  change_feedback(manager, context, 2, "Feedback");
-  manager.undo(context);
-  change_feedback(manager, context, 0, "Unchanged");
-  CHECK(!manager.can_undo());
-  CHECK(manager.redo_label() == "Feedback");
-  manager.begin_transaction("Empty", "", {});
-  manager.commit_transaction(context);
-  manager.commit_transaction(context);
-  bool called = false;
-  manager.begin_transaction(
-      "Cancelled", "",
-      [&called](AppContext &) -> std::unique_ptr<history::HistoryEntry> {
-        called = true;
-        return nullptr;
-      });
-  manager.cancel_transaction();
-  manager.commit_transaction(context);
-  CHECK(!called);
-  CHECK(manager.redo_label() == "Feedback");
-  manager.redo(context);
-  CHECK(feedback == 2);
-}
-
-TEST_CASE("history capacity keeps the most recent edits") {
-  App app;
-  auto &context = app.context;
-  auto &feedback =
-      context.services.patch_session.current_patch().instrument.feedback;
-  for (const std::size_t capacity : {0u, 2u}) {
-    feedback = 0;
-    history::HistoryManager manager(capacity);
-    change_feedback(manager, context, 1, "One");
-    change_feedback(manager, context, 2, "Two");
-    change_feedback(manager, context, 3, "Three");
-    manager.undo(context);
-    CHECK(feedback == 2);
-    if (capacity == 2) {
-      CHECK(manager.undo_label() == "Two");
-      manager.undo(context);
-      CHECK(feedback == 1);
-    }
-    CHECK(!manager.can_undo());
-    manager.undo(context);
-    CHECK(feedback == (capacity == 2 ? 1 : 2));
-    while (manager.can_redo()) {
-      manager.redo(context);
-    }
-    CHECK(feedback == 3);
-  }
-}
-
-TEST_CASE("clear and reset cancel pending work") {
-  App app;
-  auto &context = app.context;
-  history::HistoryManager manager;
-  for (const bool reset : {false, true}) {
-    change_feedback(manager, context, 1, "One");
-    change_feedback(manager, context, 2, "Two");
-    manager.undo(context);
-    bool called = false;
-    manager.begin_transaction(
-        "Pending", "",
-        [&called](AppContext &) -> std::unique_ptr<history::HistoryEntry> {
-          called = true;
-          return nullptr;
-        });
-    if (reset) {
-      manager.reset();
-    } else {
-      manager.clear();
-    }
-    manager.commit_transaction(context);
-    CHECK(!called);
-    CHECK(!manager.can_undo());
-    CHECK(!manager.can_redo());
-    CHECK(manager.undo_label().empty());
-    CHECK(manager.redo_label().empty());
-  }
-}
-
 TEST_CASE("rejected operator paste preserves undo and redo") {
   App app;
   auto &context = app.context;
@@ -234,13 +89,13 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   text = "1 2 malformed";
   ui::paste_operator_command(command);
   CHECK(session.capture_snapshot() == pasted);
-  manager.undo(context);
+  patch_actions::undo(context);
   CHECK(session.capture_snapshot() == original);
   CHECK(!session.is_modified());
   CHECK(!manager.can_undo());
   ui::paste_operator_command(command);
   CHECK(manager.redo_label() == "Paste to OP1");
-  manager.redo(context);
+  patch_actions::redo(context);
   CHECK(session.capture_snapshot() == pasted);
 }
 
@@ -268,7 +123,7 @@ TEST_CASE("each document has its own history") {
        [](ym2612::Patch &patch) { patch.instrument.algorithm = 6; });
   CHECK(services.history().undo_label() == "Algorithm");
 
-  services.history().undo(context);
+  patch_actions::undo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
   CHECK(session.find_document(first)->patch().instrument.feedback == 4);
   CHECK(services.history().can_redo());
@@ -276,13 +131,13 @@ TEST_CASE("each document has its own history") {
   CHECK(session.activate(first));
   CHECK(services.history().undo_label() == "Feedback");
   CHECK(!services.history().can_redo());
-  services.history().undo(context);
+  patch_actions::undo(context);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
   CHECK(!session.find_document(first)->is_modified());
   CHECK(session.find_document(second)->patch().instrument.algorithm == 2);
 
   CHECK(session.activate(second));
-  services.history().redo(context);
+  patch_actions::redo(context);
   CHECK(session.find_document(second)->patch().instrument.algorithm == 6);
   CHECK(session.find_document(first)->patch().instrument.feedback == 1);
 

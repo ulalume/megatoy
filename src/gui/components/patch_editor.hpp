@@ -1,8 +1,8 @@
 #pragma once
 
+#include "app/history.hpp"
 #include "app/state.hpp"
 #include "gui/view_state.hpp"
-#include "history/history_manager.hpp"
 #include "patches/patch_session.hpp"
 #include <functional>
 #include <imgui.h>
@@ -41,7 +41,7 @@ struct PatchEditorContext {
   std::function<void()> new_patch;
   /// A document's undo history, and its Undo and Redo, which make the
   /// document the active one first.
-  std::function<history::HistoryManager &(patches::DocumentId)> history;
+  std::function<app::History &(patches::DocumentId)> history;
   std::function<void(patches::DocumentId)> undo;
   std::function<void(patches::DocumentId)> redo;
 

@@ -157,7 +157,7 @@ void AppServices::initialize_app(AppState &state) {
       std::clamp(prefs.midi_keyboard_typing_upper_octave, 0, 7));
 }
 
-history::HistoryManager &AppServices::history() {
+app::History &AppServices::history() {
   return histories[patch_session.active_document_id()];
 }
 

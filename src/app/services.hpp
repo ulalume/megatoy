@@ -1,8 +1,8 @@
 #pragma once
 
+#include "app/history.hpp"
 #include "audio/audio_manager.hpp"
 #include "audio/spectrum_analyzer.hpp"
-#include "history/history_manager.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "platform/platform_services.hpp"
@@ -29,11 +29,11 @@ struct AppServices {
   std::unique_ptr<patches::PersistentParseCache> persistent_parse_cache;
   patches::PatchSession patch_session;
   /// Undo history, one per open document.
-  std::map<patches::DocumentId, history::HistoryManager> histories;
+  std::map<patches::DocumentId, app::History> histories;
   audio::SpectrumAnalyzer spectrum_analyzer;
 
   /// The active document's undo history.
-  history::HistoryManager &history();
+  app::History &history();
   /// Drop the histories of documents that are no longer open.
   void prune_histories();
 };

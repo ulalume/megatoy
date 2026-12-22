@@ -271,10 +271,9 @@ public:
   }
 
   void finish() {
-    auto &history = app.services.history();
     int steps = 0;
-    for (; history.can_undo(); ++steps) {
-      history.undo(app.context);
+    for (; app.services.history().can_undo(); ++steps) {
+      patch_actions::undo(app.context);
     }
     write_patch(scene_ + "/undone " + std::to_string(steps));
   }
