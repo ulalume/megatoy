@@ -4,10 +4,6 @@
 #include <algorithm>
 #include <iostream>
 
-RtMidiBackend::RtMidiBackend()
-    : enumerator_(), connections_(), available_ports_(),
-      waiting_for_ports_(false), ports_dirty_(false) {}
-
 RtMidiBackend::~RtMidiBackend() { shutdown(); }
 
 bool RtMidiBackend::initialize() {
@@ -15,16 +11,11 @@ bool RtMidiBackend::initialize() {
     enumerator_ = std::make_unique<RtMidiIn>();
     available_ports_ = enumerate_ports();
     if (available_ports_.empty()) {
-      waiting_for_ports_ = true;
-      ports_dirty_ = true;
       std::cout
           << "No MIDI input ports found. Waiting for device connection...\n";
-      return true;
     }
-
     sync_connections(available_ports_);
     ports_dirty_ = true;
-    waiting_for_ports_ = false;
     return true;
   } catch (RtMidiError &error) {
     std::cerr << "RtMidi error: " << error.getMessage() << "\n";
@@ -41,7 +32,6 @@ void RtMidiBackend::shutdown() {
   enumerator_.reset();
   available_ports_.clear();
   synced_ports_.clear();
-  waiting_for_ports_ = false;
   ports_dirty_ = false;
 }
 
@@ -234,10 +224,9 @@ void RtMidiBackend::handle_port_changes() {
   ports_dirty_ = true;
   sync_connections(available_ports_);
 
-  if (available_ports_.empty() && !waiting_for_ports_) {
+  if (available_ports_.empty()) {
     std::cout << "No MIDI input ports available. Waiting for device...\n";
   }
-  waiting_for_ports_ = available_ports_.empty();
 }
 
 void RtMidiBackend::handle_message(double, std::vector<unsigned char> *message,
