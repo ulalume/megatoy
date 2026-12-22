@@ -27,6 +27,19 @@ megatoy_add_test(megatoy_tests megatoy_logic ${MEGATOY_TEST_SOURCES}
 # those are not linked.
 megatoy_add_test(megatoy_gui_tests megatoy_core
   tests/support/fake_desktop.cpp ${MEGATOY_GUI_TEST_SOURCES})
+# ImGui as the app links it, but telling the tests what items it makes. An
+# executable takes these objects before the ones in imgui_lib.
+add_library(megatoy_imgui_items OBJECT
+  tests/support/imgui_items.cpp
+  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+target_include_directories(megatoy_imgui_items PUBLIC
+  tests ${imgui_SOURCE_DIR})
+target_compile_definitions(megatoy_imgui_items PUBLIC IMGUI_ENABLE_TEST_ENGINE)
+target_link_libraries(megatoy_gui_tests PRIVATE megatoy_imgui_items)
+
 megatoy_add_test(folder_watcher_test megatoy_logic
   ${MEGATOY_FOLDER_WATCHER_TEST_SOURCES})
 
