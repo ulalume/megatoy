@@ -7,10 +7,8 @@
 
 #include <SDL3/SDL.h>
 
-/**
- * The GUI system: the SDL3 window and its events, ImGui setup and rendering,
- * the theme and scale from the preferences, and the file dialog's lifetime.
- */
+/// The SDL3 window and its events, ImGui setup and rendering, the theme and
+/// scale from the preferences, and the file dialog's lifetime.
 class GuiManager {
 public:
   explicit GuiManager(PreferenceManager &preferences);
@@ -37,11 +35,8 @@ public:
 
   void end_frame();
 
-  /**
-   * Wait up to `timeout_ms` for an event, then drain the SDL queue.
-   * Returns immediately when input arrives so an idle frame cap adds no
-   * interaction latency.
-   */
+  /// Wait up to `timeout_ms` for an event, then drain the SDL queue. Returns
+  /// as soon as input arrives.
   bool poll_events(int timeout_ms = 0);
 
   bool is_minimized() const;

@@ -38,11 +38,8 @@ struct AppServices {
 
 namespace app {
 
-/**
- * Offer the change log once per version. A toast rather than a dialog: it is
- * a notice, not something the user asked for. The version is recorded before
- * the toast can be acted on, so ignoring it still counts as having been told.
- */
+/// Offer the change log on a toast, once per version whether or not it is
+/// taken up.
 void announce_version_change(AppContext &ctx);
 
 /// Hands the core, chip, note and performance settings of `prefs` to the

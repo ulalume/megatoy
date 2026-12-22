@@ -20,14 +20,9 @@ namespace app {
 /// Asks where to save a patch and in which format.
 patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request);
 
-/**
- * Bring a folder of patches into the workspace.
- *
- * On desktop this opens the native folder picker and the folder is read in
- * place. The browser cannot reference a folder on disk that way, so there it
- * imports a copy into persistent storage instead. The folder joins the
- * workspace once it has been read or copied, several frames later.
- */
+/// Asks for a folder of patches and brings it into the workspace: the folder
+/// itself, or on the web a copy in browser storage. It is there once it has
+/// been read or copied, several frames later.
 void request_add_workspace_folder(AppContext &ctx);
 
 /// Brings `folder`, on disk or in browser storage, into the workspace, first

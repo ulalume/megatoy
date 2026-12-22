@@ -18,10 +18,8 @@ template <typename App> void run_main_loop(App &app, bool (*run_frame)(App &)) {
       emscripten_cancel_main_loop();
     }
   };
-  // simulate_infinite_loop leaves main() by throwing a JS "unwind"
-  // exception. With wasm exceptions enabled that unwind runs C++
-  // destructors on its way out, destroying the app the moment the loop is
-  // registered. Register the loop and return normally instead; the runtime
+  // Not simulate_infinite_loop: it leaves main() by an exception, which with
+  // wasm exceptions runs the destructors of what main() holds. The runtime
   // stays resident (EXIT_RUNTIME=0).
   emscripten_set_main_loop_arg(trampoline, &app, 0, false);
 #else

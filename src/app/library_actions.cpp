@@ -63,10 +63,9 @@ void request_workspace_folder_removal(AppContext &ctx,
                                  "\": not a workspace folder.");
           return;
         }
-        // Removing the files is instant; getting IndexedDB to agree is not,
-        // and until it does a reload brings the whole folder back. So the
-        // workspace removal and the tree refresh wait for the flush -- the
-        // completion callback runs on the main thread, on a later frame.
+        // Until IndexedDB has the change a reload brings the folder back, so
+        // the workspace keeps it until then. The callback runs on the main
+        // thread, on a later frame.
         const bool started = platform::web::begin_folder_delete(
             path, [&ctx, path, name](bool ok, std::string error) {
               if (!ok) {
@@ -137,12 +136,9 @@ static void confirm_large_folder_change(AppContext &ctx,
   action();
 }
 
-/**
- * Runs `done` once browser storage has a change to many files, behind a
- * modal; elsewhere the change is on disk already. When storage could not
- * keep it, `failed` runs and the user is told `failure`, with `undone` on
- * what that leaves.
- */
+/// Runs `done` once browser storage has a change to many files, behind a
+/// modal, or elsewhere at once. When storage could not keep it, `failed` runs
+/// and the user is told `failure`, with `undone` on what that leaves.
 static void after_storage_has(const std::string &progress,
                               std::function<void()> done,
                               const std::string &failure,

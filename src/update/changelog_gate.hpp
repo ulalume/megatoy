@@ -13,17 +13,9 @@ enum class ChangelogAction {
   Show,
 };
 
-/**
- * Decide what to do about the change log at startup.
- *
- * Only an upgrade is announced; a downgrade or an unreadable stored version
- * is recorded silently. No stored version means a fresh install or a build
- * predating the change log, which are indistinguishable here, so both are
- * announced and the caller words the notice for both.
- *
- * The caller records the version whatever it decides, or a user who ignores
- * the notice gets it again every launch.
- */
+/// Whether to announce the change log at startup: for an upgrade, and where
+/// no version is stored, a fresh install or a build before the change log.
+/// The caller records the version whatever the answer, or it asks each time.
 ChangelogAction decide_changelog_action(std::string_view stored_version,
                                         std::string_view current_version);
 

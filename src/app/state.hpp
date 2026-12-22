@@ -126,13 +126,7 @@ struct AppState {
     }
   } text_prompt_state;
 
-  /**
-   * The "New Patch" prompt: a name and the format to write it in.
-   *
-   * Its own state rather than TextPromptState's, whose single control is the
-   * text field. The formats are captured when the prompt is requested, from
-   * the one list of writable formats the registry keeps.
-   */
+  /// The "New Patch" prompt: a name and the format to write it in.
   struct NewPatchPromptState {
     bool requested = false;
     std::filesystem::path folder;
@@ -175,13 +169,8 @@ struct AppState {
     std::filesystem::path folder;
   };
 
-  /**
-   * The tree's "Duplicate": the copy waits here for the dialog that names it.
-   *
-   * The patch is held rather than reloaded, so the copy is the one that was
-   * clicked however the tree changes meanwhile. Unused where a native save
-   * dialog does the asking.
-   */
+  /// The tree's "Duplicate": the copy waits here for the dialog that names it,
+  /// where the system has none. It is the patch as it was when clicked.
   struct PatchDuplicateState {
     PatchSaveDialogState dialog;
     ym2612::Patch patch;

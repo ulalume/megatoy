@@ -43,11 +43,9 @@ void draw_frame(ui::UiContext &ctx);
 /// Set as the page shows again; the next frame looks at the sound.
 bool page_shown_again = false;
 
-/**
- * A phone stops a page's sound while it is hidden and may not let the same
- * player start again; a new one starts at the next touch. Fingers down as
- * the page hid are never heard lifting.
- */
+/// A phone stops a hidden page's sound and may not let the same player start
+/// again; a new one starts at the next touch. Fingers down as the page hid
+/// are never heard lifting.
 bool on_visibility_change(int, const EmscriptenVisibilityChangeEvent *event,
                           void *) {
   if (event->hidden) {
@@ -119,11 +117,9 @@ bool run_frame(MainLoop &loop) {
 }
 
 #if !defined(MEGATOY_PLATFORM_WEB)
-/**
- * Draws a frame while the window is being resized. macOS keeps the main loop
- * waiting in its own until the resize ends, and SDL calls this from there,
- * on the main thread, for each step of it.
- */
+/// Draws a frame while the window is being resized. macOS keeps the main loop
+/// waiting in its own until the resize ends, and SDL calls this from there,
+/// on the main thread, for each step of it.
 bool draw_while_resizing(void *ctx, SDL_Event *event) {
   if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1) {
     draw_frame(*static_cast<ui::UiContext *>(ctx));
@@ -154,10 +150,8 @@ void draw_frame(ui::UiContext &ctx) {
 
   ctx.gui.begin_frame(prefs.show_waveform);
   ui::handle_history_shortcuts(ctx);
-  // The envelope graphs are drawn at this note. Pushed in before the frame
-  // rather than compared against the saved preferences after it, because the
-  // frame that changes the setting is the last one an idle app draws: read
-  // afterwards, the graph would keep the old note until something else moved.
+  // Before the frame, as the one that changes the note may be the last an
+  // idle app draws.
   ui::envelope::set_reference_midi_note(prefs.envelope_reference_midi_note);
   ui::render_all(ctx);
   ctx.gui.end_frame();

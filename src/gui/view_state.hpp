@@ -41,9 +41,7 @@ struct EnvelopeState {
     SliderState release_rate = SliderState::None;
   } handles;
   /// The six as the other selected operators light them, by slider or by
-  /// handle, so a change that spreads across the selection shows on every
-  /// operator it reaches. Gathered from the last frame before the
-  /// operators are drawn.
+  /// handle, gathered from the last frame before the operators are drawn.
   HandleLit echoed;
   /// The six as a Quick Edit slider that moves them lights them, for the next
   /// frame's echo.
