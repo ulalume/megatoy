@@ -1,4 +1,3 @@
-#include "platform/file_system.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
@@ -14,11 +13,10 @@ namespace {
 
 struct TestEnvironment {
   fs::path root;
-  platform::StdFileSystem file_system;
   megatoy::system::PathService directories;
 
   explicit TestEnvironment(const fs::path &path)
-      : root(path), directories(file_system, root / "config") {
+      : root(path), directories(root / "config") {
     write_text(directories.paths().preferences_file, "{}");
   }
 };
@@ -159,12 +157,11 @@ TEST_CASE("windows are shown by default") {
 
 TEST_CASE("failed preferences load can be repaired") {
   const TempDir root;
-  platform::StdFileSystem fs;
   const auto config = root / "corrupt-preferences-config";
   write_text(config / "preferences.json", R"({"workspace_folders":[)");
 
   {
-    megatoy::system::PathService paths(fs, config);
+    megatoy::system::PathService paths(config);
     PreferenceManager preferences(paths);
     CHECK(preferences.workspace().empty());
     CHECK(preferences.save_preferences());
@@ -190,11 +187,10 @@ TEST_CASE("a chip out of range is brought into it") {
 
 TEST_CASE("normal workspace folder removal") {
   const TempDir root;
-  platform::StdFileSystem fs;
   const auto config = root / "normal-removal-config";
   const auto folder = root / "normal-removal-folder";
   std::filesystem::create_directories(folder);
-  megatoy::system::PathService paths(fs, config);
+  megatoy::system::PathService paths(config);
   PreferenceManager preferences(paths);
   CHECK(preferences.workspace().empty());
   CHECK(preferences.add_workspace_folder(folder));

@@ -3,7 +3,6 @@
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_repository.hpp"
 #include "platform/import_pipeline.hpp"
-#include "platform/file_system.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"
@@ -228,8 +227,7 @@ TEST_CASE("a validated package is not parsed again by the first scan") {
   CHECK(validation.warmed_container != nullptr);
 
   pipeline::store_warmed_container(*package, validation.warmed_container);
-  platform::StdFileSystem file_system;
-  patches::FilesystemPatchStorage storage(file_system, root, "warm", true);
+  patches::FilesystemPatchStorage storage(root, "warm", true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
   CHECK(storage.container_parse_count_for_testing() == 0);

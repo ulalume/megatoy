@@ -1,7 +1,6 @@
 #include "formats/ginpkg.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/file_system.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"
@@ -161,11 +160,10 @@ TEST_CASE("filesystem storage integration") {
       formats::ginpkg::save_patch(library, integration_patch(), "cached");
   CHECK(package.has_value());
 
-  platform::StdFileSystem file_system;
   patches::PersistentParseCache first_cache;
   first_cache.load(cache_path);
   patches::FilesystemPatchStorage first_storage(
-      file_system, library, "library", /*writable=*/true, &first_cache);
+      library, "library", /*writable=*/true, &first_cache);
   std::vector<patches::PatchEntry> first_tree;
   first_storage.append_entries(first_tree);
   CHECK(first_storage.container_parse_count_for_testing() == 1);
@@ -176,7 +174,7 @@ TEST_CASE("filesystem storage integration") {
   patches::PersistentParseCache second_cache;
   second_cache.load(cache_path);
   patches::FilesystemPatchStorage second_storage(
-      file_system, library, "library", /*writable=*/true, &second_cache);
+      library, "library", /*writable=*/true, &second_cache);
   std::vector<patches::PatchEntry> second_tree;
   second_storage.append_entries(second_tree);
   CHECK(second_storage.container_parse_count_for_testing() == 0);

@@ -84,9 +84,7 @@ fs::path PathService::preferences_file_path() {
 
 fs::path PathService::imgui_ini_file_path() { return config_path("imgui.ini"); }
 
-PathService::PathService(::platform::StdFileSystem &vfs, fs::path config_root,
-                         fs::path builtin_presets)
-    : vfs_(vfs) {
+PathService::PathService(fs::path config_root, fs::path builtin_presets) {
   paths_.builtin_presets_root = std::move(builtin_presets);
   if (config_root.empty()) {
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -106,7 +104,9 @@ PathService::PathService(::platform::StdFileSystem &vfs, fs::path config_root,
 }
 
 bool PathService::ensure_directories() const {
-  if (!vfs_.create_directories(paths_.preferences_file.parent_path())) {
+  std::error_code ec;
+  fs::create_directories(paths_.preferences_file.parent_path(), ec);
+  if (ec) {
     std::cerr << "Failed to create the configuration directory at "
               << paths_.preferences_file.parent_path() << "\n";
     return false;

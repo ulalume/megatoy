@@ -174,7 +174,7 @@ TEST_CASE("unreadable legacy file is left") {
 
 TEST_CASE("builtin base layer") {
   Library library;
-  auto &[root, folder, file_system, workspace] = library;
+  auto &[root, folder, workspace] = library;
   const auto builtin = root / "builtin";
   const auto preset = builtin / "keys" / "piano.dmp";
   add_patch(preset);
@@ -199,8 +199,7 @@ TEST_CASE("builtin base layer") {
   };
 
   {
-    patches::PatchRepository repository(file_system, workspace, builtin,
-                                        stored);
+    patches::PatchRepository repository(workspace, builtin, stored);
     auto entry = entry_in(repository);
     CHECK(entry.metadata->icon == "grand-piano");
     CHECK(entry.metadata->star_rating == 2);
@@ -229,11 +228,10 @@ TEST_CASE("builtin base layer") {
   }
 
   // Presets that are missing for once lose nothing.
-  patches::PatchRepository(file_system, workspace, root / "no_presets", stored);
+  patches::PatchRepository(workspace, root / "no_presets", stored);
 
   {
-    patches::PatchRepository repository(file_system, workspace, builtin,
-                                        stored);
+    patches::PatchRepository repository(workspace, builtin, stored);
     const auto entry = entry_in(repository);
     CHECK(entry.metadata->star_rating == 5);
     CHECK(entry.metadata->icon.empty());

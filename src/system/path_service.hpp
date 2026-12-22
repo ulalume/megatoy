@@ -1,6 +1,5 @@
 #pragma once
 
-#include "platform/file_system.hpp"
 #include <filesystem>
 
 namespace megatoy::system {
@@ -30,12 +29,10 @@ public:
    *                    overwrite the real user configuration.
    */
   explicit PathService(
-      ::platform::StdFileSystem &vfs, std::filesystem::path config_root = {},
+      std::filesystem::path config_root = {},
       std::filesystem::path builtin_presets = builtin_presets_directory());
 
   const DirectoryPaths &paths() const { return paths_; }
-  ::platform::StdFileSystem &file_system() { return vfs_; }
-  const ::platform::StdFileSystem &file_system() const { return vfs_; }
 
   /// Create the configuration directory. Patch folders belong to the user.
   bool ensure_directories() const;
@@ -57,7 +54,6 @@ public:
 
 private:
   DirectoryPaths paths_;
-  ::platform::StdFileSystem &vfs_;
 };
 
 } // namespace megatoy::system

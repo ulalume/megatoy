@@ -9,6 +9,7 @@
 #include "platform/platform_config.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace patches {
@@ -18,8 +19,7 @@ PatchSession::PatchSession(megatoy::system::PathService &directories,
                            PersistentParseCache *persistent_cache)
     : directories_(directories), preferences_(preferences), audio_(audio),
       repository_(std::make_unique<PatchRepository>(
-          directories_.file_system(), preferences_.workspace(),
-          directories_.paths().builtin_presets_root,
+          preferences_.workspace(), directories_.paths().builtin_presets_root,
           directories_.paths().builtin_presets_metadata, persistent_cache)),
       disk_versions_(*repository_) {
   repository_->set_show_builtin_presets(preferences_.show_builtin_presets());
@@ -172,9 +172,10 @@ void PatchSession::mark_as_clean() { active_document().mark_as_clean(); }
 PatchSession::DefaultPatch PatchSession::default_patch_source() const {
   const auto &paths = directories_.paths();
   const auto init_patch_path = paths.builtin_presets_root / "init.dmp";
-  auto &vfs = directories_.file_system();
+  std::error_code ec;
 
-  if (!paths.builtin_presets_root.empty() && vfs.exists(init_patch_path)) {
+  if (!paths.builtin_presets_root.empty() &&
+      std::filesystem::exists(init_patch_path, ec)) {
     auto load_result = formats::load_patch_from_file(init_patch_path);
     if (load_result.status == formats::PatchLoadStatus::Success) {
       return {std::move(load_result.patches[0]), init_patch_path};

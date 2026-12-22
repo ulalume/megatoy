@@ -2,7 +2,6 @@
 
 #include "patch_repository.hpp"
 #include "patches/patch_metadata.hpp"
-#include "platform/file_system.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -31,8 +30,7 @@ class PersistentParseCache;
  */
 class FilesystemPatchStorage {
 public:
-  FilesystemPatchStorage(platform::StdFileSystem &vfs,
-                         std::filesystem::path root,
+  FilesystemPatchStorage(std::filesystem::path root,
                          std::string relative_root_label, bool writable,
                          PersistentParseCache *persistent_cache = nullptr,
                          std::filesystem::path metadata_overlay_file = {});
@@ -91,7 +89,6 @@ private:
     PatchEntry subtree;
   };
 
-  platform::StdFileSystem &vfs_;
   std::filesystem::path root_;
   std::string root_label_;
   bool writable_;

@@ -4,7 +4,6 @@
 
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_repository.hpp"
-#include "platform/file_system.hpp"
 
 #include <memory>
 #include <thread>
@@ -43,8 +42,7 @@ std::string folder_display_name(const std::filesystem::path &folder) {
 void scan_and_warm(const std::filesystem::path &folder,
                    std::string_view root_label, PersistentParseCache *cache,
                    ScanProgress &progress) {
-  platform::StdFileSystem file_system;
-  FilesystemPatchStorage storage(file_system, folder, std::string(root_label),
+  FilesystemPatchStorage storage(folder, std::string(root_label),
                                  /*writable=*/true, cache);
   FilesystemPatchStorage::ScanObserver observer;
   observer.on_file = [&progress, &storage](const std::filesystem::path &) {

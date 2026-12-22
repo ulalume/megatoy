@@ -147,9 +147,8 @@ PatchSelectorContext make_patch_selector_context(UiContext &ctx) {
           ? megatoy::system::reveal_in_file_manager
           : std::function<void(const std::filesystem::path &)>{},
 #if defined(MEGATOY_PLATFORM_WEB)
-      [&ctx](const patches::PatchEntry &entry) {
-        if (platform::web::download_workspace_path(
-                ctx.services.path_service.file_system(), entry.full_path)) {
+      [](const patches::PatchEntry &entry) {
+        if (platform::web::download_workspace_path(entry.full_path)) {
           megatoy::status::success("Download started.");
         } else {
           megatoy::status::error("Failed to prepare download.");

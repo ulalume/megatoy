@@ -1,7 +1,6 @@
 #pragma once
 
 #include "patches/patch_repository.hpp"
-#include "platform/file_system.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include "workspace/workspace.hpp"
@@ -33,13 +32,12 @@ inline void set_read_only(const megatoy::workspace::Workspace &workspace,
 struct Library {
   TempDir root;
   std::filesystem::path folder = root / "library";
-  platform::StdFileSystem file_system;
   megatoy::workspace::Workspace workspace;
 
   Library() { std::filesystem::create_directories(folder); }
 
   patches::PatchRepository open() {
     CHECK(workspace.add(folder));
-    return patches::PatchRepository(file_system, workspace);
+    return patches::PatchRepository(workspace);
   }
 };

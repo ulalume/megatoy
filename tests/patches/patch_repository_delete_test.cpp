@@ -38,8 +38,7 @@ TEST_CASE("read only storage refuses delete") {
   const auto path = builtin / "preset.dmp";
   add_patch(path);
 
-  patches::PatchRepository repository(library.file_system, library.workspace,
-                                      builtin);
+  patches::PatchRepository repository(library.workspace, builtin);
   const auto entry = entry_at(repository, path);
   CHECK(!repository.can_edit_metadata(entry));
   CHECK(!repository.can_delete_patch(entry));

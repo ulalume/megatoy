@@ -81,7 +81,7 @@ TEST_CASE("across folders") {
   CHECK(workspace.add(first));
   CHECK(workspace.add(second));
   set_read_only(workspace, second);
-  patches::PatchRepository repository(library.file_system, workspace, builtin);
+  patches::PatchRepository repository(workspace, builtin);
 
   const auto preset = entry_at(repository, builtin / "preset.dmp");
   const auto a = entry_at(repository, first / "a.dmp");

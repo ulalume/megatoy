@@ -33,8 +33,7 @@ std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
 } // namespace
 
 AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
-    : path_service(file_system), preference_manager(path_service),
-      audio_manager(std::move(transport)),
+    : preference_manager(path_service), audio_manager(std::move(transport)),
       persistent_parse_cache(load_persistent_parse_cache()),
       patch_session(path_service, preference_manager, audio_manager,
                     persistent_parse_cache.get()),

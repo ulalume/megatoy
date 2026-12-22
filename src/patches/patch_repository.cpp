@@ -6,27 +6,28 @@
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
-#include "platform/import_pipeline.hpp"
 #include "platform/host.hpp"
+#include "platform/import_pipeline.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "ym2612/patch.hpp"
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace patches {
 
 PatchRepository::PatchRepository(
-    platform::StdFileSystem &vfs,
     const megatoy::workspace::Workspace &workspace,
     const std::filesystem::path &builtin_presets_dir,
     const std::filesystem::path &builtin_presets_metadata,
     PersistentParseCache *persistent_cache)
     : workspace_(workspace), builtin_presets_directory_(builtin_presets_dir),
-      builtin_presets_metadata_(builtin_presets_metadata), vfs_(vfs),
+      builtin_presets_metadata_(builtin_presets_metadata),
       persistent_cache_(persistent_cache) {
   rebuild_storages();
   refresh();
@@ -82,7 +83,7 @@ void PatchRepository::rebuild_storages() {
       sidecar::migrate_folder(folder.path);
     }
     auto storage = std::make_unique<FilesystemPatchStorage>(
-        vfs_, folder.path, unique_label(folder.name), folder.writable,
+        folder.path, unique_label(folder.name), folder.writable,
         persistent_cache_);
     storage->set_listed_as(folder.name, workspace_.telling_parents(folder));
     storages_.push_back(std::move(storage));
@@ -94,7 +95,7 @@ void PatchRepository::rebuild_storages() {
   if (show_builtin_presets_ && !builtin_presets_directory_.empty()) {
     // The sidecars the presets ship with are the base under the user's own.
     storages_.push_back(std::make_unique<FilesystemPatchStorage>(
-        vfs_, builtin_presets_directory_, kBuiltinRootName,
+        builtin_presets_directory_, kBuiltinRootName,
         /*writable=*/false, persistent_cache_, builtin_presets_metadata_));
     watched_directories_.push_back(builtin_presets_directory_);
   }
@@ -117,8 +118,10 @@ void PatchRepository::refresh() {
 
   watched_times_.assign(watched_directories_.size(),
                         std::filesystem::file_time_type{});
+  std::error_code ec;
   for (std::size_t i = 0; i < watched_directories_.size(); ++i) {
-    vfs_.last_write_time(watched_directories_[i], watched_times_[i]);
+    watched_times_[i] =
+        std::filesystem::last_write_time(watched_directories_[i], ec);
   }
 
   for (const auto &storage : storages_) {
@@ -199,8 +202,10 @@ bool PatchRepository::has_directory_changed() const {
   }
 
   for (std::size_t i = 0; i < watched_directories_.size(); ++i) {
-    std::filesystem::file_time_type current{};
-    if (!vfs_.last_write_time(watched_directories_[i], current)) {
+    std::error_code ec;
+    const auto current =
+        std::filesystem::last_write_time(watched_directories_[i], ec);
+    if (ec) {
       // The folder went away, or came back after being unreadable.
       if (watched_times_[i] != std::filesystem::file_time_type{}) {
         return true;
@@ -459,8 +464,9 @@ bool PatchRepository::takes_copies(const PatchEntry &destination) const {
     return false;
   }
   const auto *owner = workspace_.owner_of(destination.full_path);
+  std::error_code ec;
   return owner != nullptr && owner->writable &&
-         vfs_.is_directory(destination.full_path);
+         std::filesystem::is_directory(destination.full_path, ec);
 }
 
 bool PatchRepository::can_copy_patch(const PatchEntry &entry,
@@ -597,17 +603,17 @@ PatchRepository::keep_for_restore(const PatchEntry &entry,
   // Sized up first, so a folder too large to keep is not read at all.
   std::uintmax_t total = 0;
   for (const auto &file : files) {
-    std::uintmax_t size = 0;
-    if (!vfs_.file_size(file, size) || (total += size) > limit) {
+    const auto size = std::filesystem::file_size(file, ec);
+    if (ec || (total += size) > limit) {
       return std::nullopt;
     }
   }
   for (const auto &file : files) {
-    const auto in = vfs_.open_read(file);
+    std::ifstream in(file, std::ios::binary);
     if (!in) {
       return std::nullopt;
     }
-    kept.files.push_back({file, std::string(std::istreambuf_iterator<char>(*in),
+    kept.files.push_back({file, std::string(std::istreambuf_iterator<char>(in),
                                             std::istreambuf_iterator<char>())});
   }
   return kept;
@@ -620,7 +626,8 @@ PatchRepository::trash_patch(const PatchEntry &entry) {
   }
   DeletedEntry kept;
   kept.path = entry.full_path;
-  kept.is_directory = vfs_.is_directory(entry.full_path);
+  std::error_code ec;
+  kept.is_directory = std::filesystem::is_directory(entry.full_path, ec);
   const FolderWatcher::Pause pause(folder_watcher_);
   auto trashed = platform::trash::move_to_trash(entry.full_path);
   if (!trashed) {
@@ -645,33 +652,40 @@ PatchRepository::trash_patch(const PatchEntry &entry) {
 
 bool PatchRepository::restore(const DeletedEntry &deleted) {
   const auto *owner = workspace_.owner_of(deleted.path.parent_path());
+  std::error_code ec;
   if (owner == nullptr || !owner->writable ||
-      !vfs_.is_directory(deleted.path.parent_path())) {
+      !std::filesystem::is_directory(deleted.path.parent_path(), ec)) {
     return false;
   }
   if (!deleted.trashed.empty()) {
     return restore_from_trash(deleted);
   }
-  if (vfs_.exists(deleted.path)) {
+  if (std::filesystem::exists(deleted.path, ec)) {
     return false;
   }
-  bool written = !deleted.is_directory || vfs_.create_directories(deleted.path);
-  for (const auto &folder : deleted.folders) {
-    written = written && vfs_.create_directories(folder);
+  ec.clear();
+  if (deleted.is_directory) {
+    std::filesystem::create_directories(deleted.path, ec);
   }
+  for (const auto &folder : deleted.folders) {
+    if (!ec) {
+      std::filesystem::create_directories(folder, ec);
+    }
+  }
+  bool written = !ec;
   for (const auto &file : deleted.files) {
     if (!written) {
       break;
     }
-    const auto out = vfs_.open_write(file.path);
+    // The folder of a file's sidecar may have gone with it.
+    std::filesystem::create_directories(file.path.parent_path(), ec);
+    std::ofstream out(file.path, std::ios::binary);
     // Flushed here, where a write the disk has no room for can be seen.
-    written = out &&
-              out->write(file.bytes.data(),
-                         static_cast<std::streamsize>(file.bytes.size())) &&
-              out->flush();
+    written = out.write(file.bytes.data(),
+                        static_cast<std::streamsize>(file.bytes.size())) &&
+              out.flush();
   }
   if (!written) {
-    std::error_code ec;
     std::filesystem::remove_all(deleted.path, ec);
     return false;
   }
@@ -683,9 +697,9 @@ bool PatchRepository::restore_from_trash(const DeletedEntry &deleted) {
   std::error_code ec;
   // Put back already, as the Finder does, it needs only its sidecars.
   const bool put_back = !std::filesystem::exists(deleted.trashed, ec) &&
-                        vfs_.exists(deleted.path);
+                        std::filesystem::exists(deleted.path, ec);
   if (!put_back) {
-    if (vfs_.exists(deleted.path)) {
+    if (std::filesystem::exists(deleted.path, ec)) {
       return false;
     }
     if (!platform::trash::put_back(deleted.trashed, deleted.path)) {

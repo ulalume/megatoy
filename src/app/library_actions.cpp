@@ -10,6 +10,7 @@
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/save_as_dialog.hpp"
+#include "platform/file_system.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "system/file_manager.hpp"
@@ -596,8 +597,7 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
     return;
   }
   std::vector<std::string> existing;
-  for (const auto &item :
-       ctx.services.path_service.file_system().read_directory(parent)) {
+  for (const auto &item : platform::read_directory(parent)) {
     existing.push_back(item.path.filename().string());
   }
   ctx.state.text_prompt_state.request(

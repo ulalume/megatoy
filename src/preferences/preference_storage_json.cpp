@@ -2,7 +2,7 @@
 #include "platform/host.hpp"
 #include "preference_storage.hpp"
 #include <algorithm>
-#include <ios>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -196,7 +196,6 @@ void set_aside(const std::filesystem::path &file) {
 } // namespace
 
 bool load_stored_preferences(const std::filesystem::path &file,
-                             platform::StdFileSystem &vfs,
                              PreferenceData &data) {
   try {
     json j;
@@ -210,11 +209,11 @@ bool load_stored_preferences(const std::filesystem::path &file,
       if (!std::filesystem::exists(file)) {
         return true;
       }
-      const auto stream = vfs.open_read(file);
+      std::ifstream stream(file, std::ios::binary);
       if (!stream) {
         throw std::runtime_error("the file cannot be opened");
       }
-      *stream >> j;
+      stream >> j;
       if (!j.is_object()) {
         throw std::runtime_error("not a JSON object");
       }
@@ -231,7 +230,6 @@ bool load_stored_preferences(const std::filesystem::path &file,
 }
 
 bool store_preferences(const std::filesystem::path &file,
-                       platform::StdFileSystem &vfs,
                        const PreferenceData &data) {
   try {
     const auto text = preferences_json(data).dump(2);
@@ -244,8 +242,11 @@ bool store_preferences(const std::filesystem::path &file,
     const auto target = std::filesystem::weakly_canonical(file, ec);
     const bool written = megatoy::files::write_through_temporary(
         ec ? file : target, [&](const std::filesystem::path &temporary) {
-          const auto stream = vfs.open_write(temporary, std::ios::trunc);
-          return stream && (*stream << text << std::flush);
+          std::error_code folder_error;
+          std::filesystem::create_directories(temporary.parent_path(),
+                                              folder_error);
+          std::ofstream stream(temporary, std::ios::binary);
+          return static_cast<bool>(stream << text << std::flush);
         });
     if (!written) {
       std::cerr << "Failed to write the preferences file" << std::endl;

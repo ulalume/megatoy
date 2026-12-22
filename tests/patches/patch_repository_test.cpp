@@ -79,7 +79,7 @@ TEST_CASE("container parse cache invalidates on change") {
   CHECK(container.children.front().metadata.has_value());
   CHECK(container.children.front().metadata->star_rating == 4);
 
-  patches::FilesystemPatchStorage storage(library.file_system, folder, "cache",
+  patches::FilesystemPatchStorage storage(folder, "cache",
                                           /*writable=*/true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);

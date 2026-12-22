@@ -1,4 +1,3 @@
-#include "platform/file_system.hpp"
 #include "preferences/preference_storage.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
@@ -27,12 +26,11 @@ nlohmann::json current_keys(nlohmann::json value) {
 void check_fixture(const fs::path &fixtures, const fs::path &output,
                    const char *name, const char *normalized,
                    const PreferenceData &expected) {
-  platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(load_stored_preferences(fixtures / name, vfs, loaded));
+  CHECK(load_stored_preferences(fixtures / name, loaded));
   CHECK(loaded.theme == expected.theme);
   CHECK(loaded.ui_preferences == expected.ui_preferences);
-  CHECK(store_preferences(output, vfs, loaded));
+  CHECK(store_preferences(output, loaded));
   CHECK(read_json(output) == current_keys(read_json(fixtures / normalized)));
 }
 
@@ -54,10 +52,9 @@ TEST_CASE("every field survives") {
     CHECK(value != defaults.at("ui").at(key));
   }
 
-  platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(load_stored_preferences(fixtures / "every_field.json", vfs, loaded));
-  CHECK(store_preferences(output, vfs, loaded));
+  CHECK(load_stored_preferences(fixtures / "every_field.json", loaded));
+  CHECK(store_preferences(output, loaded));
   CHECK(read_json(output) == current_keys(all));
 }
 
@@ -71,10 +68,9 @@ TEST_CASE("unknown keys are ignored") {
   input["legacy_metadata_migration"] = 1;
   write_text(output, input.dump());
 
-  platform::StdFileSystem vfs;
   PreferenceData loaded;
-  CHECK(load_stored_preferences(output, vfs, loaded));
-  CHECK(store_preferences(output, vfs, loaded));
+  CHECK(load_stored_preferences(output, loaded));
+  CHECK(store_preferences(output, loaded));
   CHECK(read_json(output) == current_keys(defaults));
 }
 
@@ -84,14 +80,13 @@ TEST_CASE("a wrong value costs only itself") {
   const auto output = folder / "preferences.json";
   const auto all = read_json(fixtures / "every_field.json");
   const auto defaults = read_json(fixtures / "default.json");
-  platform::StdFileSystem vfs;
   const auto check = [&](const nlohmann::json::json_pointer &at) {
     auto input = all;
     input[at] = nlohmann::json::object({{"unexpected", true}});
     write_text(output, input.dump());
     PreferenceData loaded;
-    CHECK(load_stored_preferences(output, vfs, loaded));
-    CHECK(store_preferences(output, vfs, loaded));
+    CHECK(load_stored_preferences(output, loaded));
+    CHECK(store_preferences(output, loaded));
     auto expected = all;
     expected[at] = defaults.at(at);
     // The two share one place: with both set, the keyboard shows.
@@ -116,15 +111,14 @@ TEST_CASE("an unreadable file is kept") {
   auto kept = output;
   kept += ".broken";
   const auto whole = read_text(fixtures / "every_field.json");
-  platform::StdFileSystem vfs;
   for (const auto &text :
        {whole.substr(0, whole.size() / 2), std::string{}, std::string{"[]"}}) {
     write_text(output, text);
     PreferenceData loaded;
-    CHECK(!load_stored_preferences(output, vfs, loaded));
-    CHECK(store_preferences(output, vfs, loaded));
+    CHECK(!load_stored_preferences(output, loaded));
+    CHECK(store_preferences(output, loaded));
     CHECK(read_text(kept) == text);
-    CHECK(load_stored_preferences(output, vfs, loaded));
+    CHECK(load_stored_preferences(output, loaded));
   }
 }
 
@@ -137,8 +131,7 @@ TEST_CASE("a failed save leaves the file") {
   const auto blocked =
       output.parent_path() / ("." + output.filename().string() + ".tmp");
   fs::create_directories(blocked / "in the way");
-  platform::StdFileSystem vfs;
-  CHECK(!store_preferences(output, vfs, PreferenceData{}));
+  CHECK(!store_preferences(output, PreferenceData{}));
   CHECK(read_text(output) == before);
 }
 

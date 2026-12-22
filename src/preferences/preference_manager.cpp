@@ -149,15 +149,13 @@ void PreferenceManager::set_open_patches(std::vector<OpenPatchRecord> patches,
 
 bool PreferenceManager::save_preferences() {
   data_.workspace_folders = workspace_.paths();
-  return store_preferences(paths_.paths().preferences_file,
-                           paths_.file_system(), data_);
+  return store_preferences(paths_.paths().preferences_file, data_);
 }
 
 bool PreferenceManager::load_preferences() {
   PreferenceData data = data_;
   data.workspace_folders = workspace_.paths();
-  if (!load_stored_preferences(paths_.paths().preferences_file,
-                               paths_.file_system(), data)) {
+  if (!load_stored_preferences(paths_.paths().preferences_file, data)) {
     return false;
   }
   data_ = std::move(data);
