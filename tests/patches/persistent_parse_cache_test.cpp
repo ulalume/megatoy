@@ -144,6 +144,28 @@ TEST_CASE("cap eviction") {
   }
 }
 
+TEST_CASE("only a store leaves something to write") {
+  const TempDir root;
+  const auto cache_path = root / "used.json";
+  const auto path = root / "bank.ginpkg";
+  const auto modified = file_time(std::chrono::milliseconds(500));
+
+  patches::PersistentParseCache cache;
+  cache.load(cache_path);
+  // One file in two workspace folders, one inside the other.
+  cache.store(path, 1, modified, "outer", sample_subtree(path, "outer/bank"));
+  cache.store(path, 1, modified, "inner", sample_subtree(path, "inner/bank"));
+  CHECK(cache.save());
+
+  cache.load(cache_path);
+  for (const std::string label : {"outer", "inner"}) {
+    const auto hit = cache.lookup(path, 1, modified, label);
+    CHECK(hit.has_value());
+    CHECK(hit->relative_path == label + "/bank");
+  }
+  CHECK(!cache.dirty());
+}
+
 ym2612::Patch integration_patch() {
   ym2612::Patch patch;
   patch.name = "Persistent integration";
@@ -165,7 +187,7 @@ TEST_CASE("filesystem storage integration") {
       library, "library", /*writable=*/true, &first_cache);
   std::vector<patches::PatchEntry> first_tree;
   first_storage.append_entries(first_tree);
-  CHECK(first_storage.container_parse_count_for_testing() == 1);
+  CHECK(first_storage.containers_parsed() == 1);
   CHECK(first_tree.size() == 1);
   CHECK(first_tree[0].children.size() == 1);
   CHECK(first_cache.save());
@@ -176,7 +198,7 @@ TEST_CASE("filesystem storage integration") {
       library, "library", /*writable=*/true, &second_cache);
   std::vector<patches::PatchEntry> second_tree;
   second_storage.append_entries(second_tree);
-  CHECK(second_storage.container_parse_count_for_testing() == 0);
+  CHECK(second_storage.containers_parsed() == 0);
   CHECK(second_tree.size() == first_tree.size());
   check_subtree(second_tree[0], first_tree[0]);
 }

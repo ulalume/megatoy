@@ -109,7 +109,7 @@ TEST_CASE("warm then scan is parse free") {
 
   // The whole point: the sync that follows an Add Folder re-walks the
   // directory without parsing a single container.
-  CHECK(storage.container_parse_count_for_testing() == 0);
+  CHECK(storage.containers_parsed() == 0);
   CHECK(tree.size() == 1);
   CHECK(tree[0].children.size() == library.file_count);
 }
