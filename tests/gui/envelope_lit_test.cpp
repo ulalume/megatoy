@@ -109,6 +109,7 @@ TEST_CASE("an operator folded to its graph is no longer lit") {
   ImGui::NewFrame();
   ImGui::Begin("Operators");
   ui::render_operator_editor(drawn, 1, {}, true);
+  ImGui::Spacing();
   ImGui::End();
   ImGui::Render();
   CHECK(dark(state.own));
