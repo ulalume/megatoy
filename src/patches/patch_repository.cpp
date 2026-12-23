@@ -30,6 +30,10 @@ directory_times(const std::vector<std::filesystem::path> &directories) {
   return times;
 }
 
+std::string key_of(const std::filesystem::path &file, const std::string &item) {
+  return file.generic_string() + (item.empty() ? "" : "/" + item);
+}
+
 } // namespace
 
 PatchRepository::PatchRepository(
@@ -136,14 +140,13 @@ void PatchRepository::refresh() {
 }
 
 void PatchRepository::index_tree() {
-  by_path_.clear();
-  by_source_path_.clear();
+  by_source_.clear();
   const auto add = [this](const auto &self,
                           const std::vector<PatchEntry> &entries) -> void {
     for (const auto &entry : entries) {
       if (!entry.is_directory) {
-        by_path_.emplace(entry.relative_path, &entry);
-        by_source_path_.emplace(entry.source_relative_path, &entry);
+        by_source_.emplace(key_of(entry.full_path, item_of(entry)), &entry);
+        by_source_.emplace(key_of(entry.full_path, {}), &entry);
       }
       self(self, entry.children);
     }
@@ -462,6 +465,10 @@ PatchRepository::to_absolute_path(const std::filesystem::path &path) const {
   return mapped.value_or(path);
 }
 
+std::string PatchRepository::path_of(const PatchSource &source) const {
+  return key_of(to_relative_path(source.file), source.item);
+}
+
 bool PatchRepository::update_patch_metadata(const std::string &relative_path,
                                             const PatchMetadata &metadata) {
   auto *storage = storage_of(relative_path);
@@ -507,16 +514,14 @@ PatchRepository::find_by_full_path(const std::filesystem::path &path) const {
   return find_listed(tree(), path.lexically_normal());
 }
 
+const PatchEntry *PatchRepository::find_entry(const PatchSource &source) const {
+  const auto it = by_source_.find(key_of(source.file, source.item));
+  return it == by_source_.end() ? nullptr : it->second;
+}
+
 const PatchEntry *
 PatchRepository::find_entry(const std::string &relative_path) const {
-  if (relative_path.empty()) {
-    return nullptr;
-  }
-  if (const auto it = by_path_.find(relative_path); it != by_path_.end()) {
-    return it->second;
-  }
-  const auto it = by_source_path_.find(relative_path);
-  return it == by_source_path_.end() ? nullptr : it->second;
+  return find_entry(PatchSource{to_absolute_path(relative_path), {}});
 }
 
 } // namespace patches

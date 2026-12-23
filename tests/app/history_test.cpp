@@ -129,14 +129,14 @@ TEST_CASE("clear drops every step and the open one") {
 TEST_CASE("only the first of merged changes says whether the file changed") {
   EditedPatch patch;
   auto &history = patch.history;
-  patch.now.path = "a.dmp";
+  patch.now.source.file = "a.dmp";
   patch.change(1, "First", "key");
-  patch.now.path = "b.dmp";
+  patch.now.source.file = "b.dmp";
   patch.change(2, "Second", "key");
   CHECK(!history.undo()->changed_file);
 
   history.begin("Detached", "", patch.now);
-  patch.now.path.clear();
+  patch.now.source.file.clear();
   CHECK(history.commit(patch.now));
   CHECK(history.undo()->changed_file);
 }

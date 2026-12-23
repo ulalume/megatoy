@@ -6,61 +6,13 @@
 
 namespace patches {
 
-namespace {
-
-/// Where `relative` is on disk, when the repository can tell.
-std::optional<std::filesystem::path>
-absolute_of(const PatchRepository &repository, const std::string &relative) {
-  if (relative.empty()) {
-    return std::nullopt;
-  }
-  auto absolute = repository.to_absolute_path(relative);
-  if (!absolute.is_absolute()) {
-    return std::nullopt;
-  }
-  return absolute;
-}
-
-/// A document with where its file and its selection are on disk.
-struct DocumentPaths {
-  PatchDocument *document;
-  std::optional<std::filesystem::path> path;
-  std::optional<std::filesystem::path> selection;
-};
-
-} // namespace
-
 void PatchSession::sync_workspace() {
-  // Resolved before the repository changes: a relabelled folder changes the
-  // relative path a file is known by.
-  const auto resolve = [this](const std::string &relative) {
-    return absolute_of(*repository_, relative);
-  };
-  std::vector<DocumentPaths> resolved_documents;
-  for (auto &document : documents_) {
-    if (!document->path().empty()) {
-      resolved_documents.push_back({document.get(), resolve(document->path()),
-                                    resolve(document->selection_path())});
-    }
-  }
-
   repository_->set_show_builtin_presets(preferences_.show_builtin_presets());
   repository_->sync_workspace();
-
-  for (const auto &[document, path, selection] : resolved_documents) {
-    if (!path) {
-      set_document_path(*document, {});
-      continue;
-    }
-    // A file outside the workspace stays known by its absolute path.
-    set_document_path(*document, repository_->to_relative_path(*path));
-    // Setting the path selects a package's latest version; keep the one open.
-    if (selection) {
-      set_document_selection_path(*document,
-                                  repository_->to_relative_path(*selection));
-    }
+  // A relabelled folder changes the relative path a file is known by.
+  if (!active_document().source().file.empty()) {
+    remember_last_patch();
   }
-
   absorb_nested_folders();
 }
 
@@ -82,22 +34,14 @@ void PatchSession::absorb_nested_folders() {
     return;
   }
 
-  // These name files by the inner folders, so they are resolved while those
-  // are still in the list.
-  const auto resolve = [this](const std::string &relative) {
-    return absolute_of(*repository_, relative);
-  };
-  std::vector<DocumentPaths> document_paths;
-  for (auto &document : documents_) {
-    document_paths.push_back({document.get(), resolve(document->path()),
-                              resolve(document->selection_path())});
+  // The preferences name files by the inner folders, so they are resolved
+  // while those are still in the list. What no folder has stays relative.
+  auto records = preferences_.open_patches();
+  for (auto &record : records) {
+    record.path = repository_->to_absolute_path(record.path).generic_string();
   }
-  const auto records = preferences_.open_patches();
-  std::vector<std::optional<std::filesystem::path>> record_paths;
-  for (const auto &record : records) {
-    record_paths.push_back(resolve(record.path));
-  }
-  const auto last_patch = resolve(preferences_.last_patch_path());
+  const auto last_patch =
+      repository_->to_absolute_path(preferences_.last_patch_path());
 
   for (const auto &nesting : nestings) {
     // The outer folder takes the inner one's place in the list.
@@ -123,36 +67,23 @@ void PatchSession::absorb_nested_folders() {
 
   repository_->sync_workspace();
 
-  const auto relative_of =
-      [this](const std::optional<std::filesystem::path> &absolute) {
-        if (!absolute) {
-          return std::string{};
-        }
-        return repository_->to_relative_path(*absolute).generic_string();
-      };
-  for (const auto &[document, path, selection] : document_paths) {
-    if (path) {
-      document->set_path(relative_of(path));
-    }
-    if (selection) {
-      document->set_selection_path(relative_of(selection));
-    }
-  }
   std::vector<OpenPatchRecord> remapped;
   int active = -1;
   for (std::size_t i = 0; i < records.size(); ++i) {
-    auto path = relative_of(record_paths[i]);
-    if (path.empty()) {
+    const std::filesystem::path path = records[i].path;
+    if (!path.is_absolute()) {
       continue;
     }
     if (static_cast<int>(i) == preferences_.active_open_patch()) {
       active = static_cast<int>(remapped.size());
     }
-    remapped.push_back({std::move(path), records[i].pinned});
+    remapped.push_back({repository_->to_relative_path(path).generic_string(),
+                        records[i].pinned});
   }
   preferences_.set_open_patches(std::move(remapped), active);
-  if (last_patch) {
-    preferences_.set_last_patch_path(relative_of(last_patch));
+  if (last_patch.is_absolute()) {
+    preferences_.set_last_patch_path(
+        repository_->to_relative_path(last_patch).generic_string());
   }
 }
 

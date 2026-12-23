@@ -91,7 +91,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/patch_filter.cpp
   src/patches/instrument_icons.cpp
   src/patches/import_pipeline.cpp
-  src/patches/patch_document.cpp
   src/patches/patch_session.cpp
   src/patches/patch_session_documents.cpp
   src/patches/patch_session_entries.cpp

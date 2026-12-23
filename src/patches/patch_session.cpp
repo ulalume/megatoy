@@ -17,8 +17,7 @@ PatchSession::PatchSession(megatoy::system::PathService &directories,
     : directories_(directories), preferences_(preferences), audio_(audio),
       repository_(std::make_unique<PatchRepository>(
           preferences_.workspace(), directories_.paths().builtin_presets_root,
-          directories_.paths().builtin_presets_metadata, persistent_cache)),
-      disk_versions_(*repository_) {
+          directories_.paths().builtin_presets_metadata, persistent_cache)) {
   repository_->set_show_builtin_presets(preferences_.show_builtin_presets());
   active_id_ = create_document(/*pinned=*/false).id();
   // A saved list can still hold a folder inside another.
@@ -47,7 +46,7 @@ bool PatchSession::activate(DocumentId id) {
     return true;
   }
   active_id_ = id;
-  preferences_.set_last_patch_path(document->path());
+  remember_last_patch();
   platform::host::current_patch_changed(document->patch());
   return true;
 }
@@ -64,51 +63,35 @@ void PatchSession::mark_all_clean() {
   }
 }
 
-void PatchSession::set_current_patch_path(const std::filesystem::path &path) {
-  set_document_path(active_document(), path);
-}
-
 PatchDocument &PatchSession::create_document(bool pinned) {
   documents_.push_back(std::make_unique<PatchDocument>(next_id_++));
   documents_.back()->set_pinned(pinned);
   return *documents_.back();
 }
 
-void PatchSession::set_document_path(PatchDocument &document,
-                                     const std::filesystem::path &path,
-                                     bool remember) {
-  if (path.empty()) {
-    document.set_path({});
-    document.set_selection_path({});
-  } else {
-    const auto stored =
-        (path.is_absolute() ? repository_->to_relative_path(path) : path)
-            .generic_string();
-    auto selection = stored;
-    if (formats::lowercase_extension(path) == ".ginpkg") {
-      selection += "/latest";
-    }
-    document.set_path(stored);
-    document.set_selection_path(std::move(selection));
+void PatchSession::set_source(PatchDocument &document, PatchSource source,
+                              bool remember) {
+  source.file = source.file.lexically_normal();
+  if (source.item.empty() &&
+      formats::lowercase_extension(source.file) == ".ginpkg") {
+    source.item = "latest";
   }
-
+  document.set_source(std::move(source));
   if (remember && is_active(document)) {
-    preferences_.set_last_patch_path(document.path());
+    remember_last_patch();
   }
 }
 
-std::string
-PatchSession::selection_key(const std::filesystem::path &path) const {
-  if (path.empty()) {
-    return {};
-  }
-  return (path.is_absolute() ? repository_->to_relative_path(path) : path)
-      .generic_string();
+void PatchSession::remember_last_patch() {
+  preferences_.set_last_patch_path(
+      repository_->to_relative_path(active_document().source().file)
+          .generic_string());
 }
 
-void PatchSession::set_document_selection_path(
-    PatchDocument &document, const std::filesystem::path &path) {
-  document.set_selection_path(selection_key(path));
+void PatchSession::show_untitled(ym2612::Patch patch) {
+  patch.name.clear();
+  current_patch() = std::move(patch);
+  set_source(active_document(), {});
 }
 
 PatchSession::DefaultPatch PatchSession::default_patch_source() const {
@@ -162,14 +145,8 @@ void PatchSession::initialize_patch_defaults() {
 }
 
 void PatchSession::assign_default_patch(PatchDocument &document) {
-  auto [patch, source] = default_patch_source();
-  document.patch() = std::move(patch);
-  set_document_path(document, source, /*remember=*/false);
-  if (!source.empty()) {
-    document.set_file_identity(source);
-  }
-  document.mark_as_clean();
-  remember_disk_time(document);
+  auto [patch, file] = default_patch_source();
+  assign_patch(document, patch, {std::move(file), {}}, /*remember=*/false);
 }
 
 bool PatchSession::restore_patch(const std::filesystem::path &relative_path) {
@@ -182,8 +159,7 @@ bool PatchSession::restore_patch(const std::filesystem::path &relative_path) {
       !repository_->load_patch(*entry, patch)) {
     return false;
   }
-  set_current_patch(patch, source_path_of(*entry));
-  set_document_selection_path(active_document(), entry->relative_path);
+  set_current_patch(patch, source_of(*entry));
   return true;
 }
 
@@ -194,43 +170,36 @@ PatchSession::find_entry(const std::string &relative_path) const {
 
 const PatchEntry *
 PatchSession::document_entry(const PatchDocument &document) const {
-  const auto &key = document.selection_path().empty()
-                        ? document.path()
-                        : document.selection_path();
-  return find_entry(key);
+  return repository_->find_entry(document.source());
 }
 
 void PatchSession::set_current_patch(const ym2612::Patch &patch,
-                                     const std::filesystem::path &source_path) {
-  assign_patch(active_document(), patch, source_path);
+                                     PatchSource source) {
+  assign_patch(active_document(), patch, std::move(source));
   apply_patch_to_audio();
   platform::host::current_patch_changed(current_patch());
 }
 
 void PatchSession::assign_patch(PatchDocument &document,
-                                const ym2612::Patch &patch,
-                                const std::filesystem::path &source_path) {
+                                const ym2612::Patch &patch, PatchSource source,
+                                bool remember) {
   document.patch() = patch;
-  set_document_path(document, source_path);
-  if (!source_path.empty()) {
-    if (!formats::holds_several_patches(source_path)) {
-      document.set_file_identity(source_path);
-    }
+  set_source(document, std::move(source), remember);
+  const auto &file = document.source().file;
+  if (!file.empty() && !formats::holds_several_patches(file)) {
+    document.set_file_identity(file);
   }
   document.mark_as_clean();
   remember_disk_time(document);
 }
 
-std::vector<PatchSession::DiskVersion> PatchSession::take_disk_versions() {
+std::vector<DiskVersion> PatchSession::take_disk_versions() {
   checked_revision_ = repository_->revision();
-  for (auto &document : documents_) {
-    document->set_file_missing(disk_versions_.file_missing(*document));
-  }
-  return disk_versions_.take(documents_);
+  return patches::take_disk_versions(*repository_, documents_);
 }
 
 bool PatchSession::outside_file_changed() const {
-  return disk_versions_.outside_file_changed(documents_);
+  return patches::outside_file_changed(*repository_, documents_);
 }
 
 void PatchSession::accept_disk_version(DocumentId id, ym2612::Patch patch,
@@ -302,8 +271,7 @@ void PatchSession::restore_snapshot(DocumentId id,
     return;
   }
   document->restore_contents(snapshot);
-  set_document_path(*document, snapshot.path);
-  set_document_selection_path(*document, snapshot.selection_path);
+  set_source(*document, snapshot.source);
   if (is_active(*document)) {
     apply_patch_to_audio();
   }

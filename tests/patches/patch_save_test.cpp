@@ -116,17 +116,16 @@ TEST_CASE("ginpkg versions appear as container items") {
   // A package version is selected by its unique tree entry, while Save still
   // targets the shared parent package. Undo/redo must preserve both identities.
   const auto &version = container->children[1];
-  env.session.set_current_patch_path(version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() ==
-        version.source_relative_path + "/latest");
+  set_file(env.session, package_path);
+  CHECK(patch_label(env.session) == version.source_relative_path + "/latest");
   CHECK(env.session.open_or_activate(version, /*pinned=*/true));
-  CHECK(env.session.current_patch_path() == version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() == version.relative_path);
+  CHECK(file_label(env.session) == version.source_relative_path);
+  CHECK(patch_label(env.session) == version.relative_path);
   const auto snapshot = env.session.capture_snapshot();
-  env.session.set_current_patch_path({});
+  set_file(env.session, {});
   env.session.restore_snapshot(snapshot);
-  CHECK(env.session.current_patch_path() == version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() == version.relative_path);
+  CHECK(file_label(env.session) == version.source_relative_path);
+  CHECK(patch_label(env.session) == version.relative_path);
 }
 
 // Save must not overwrite a file it cannot safely rewrite.
@@ -140,11 +139,11 @@ TEST_CASE("save in place rules") {
   repository.refresh();
 
   // A .dmp in a writable workspace folder is a single patch we can rewrite.
-  env.session.set_current_patch_path(saved.path);
+  set_file(env.session, saved.path);
   CHECK(env.session.can_save_in_place(env.session.active_document()));
 
   // A patch with no file behind it has to go through Save As.
-  env.session.set_current_patch_path({});
+  set_file(env.session, {});
   CHECK(!env.session.can_save_in_place(env.session.active_document()));
 
   // So does one instrument taken out of a bank: rewriting the file would
@@ -152,7 +151,7 @@ TEST_CASE("save in place rules") {
   const auto bank = env.folder / "bank.mml";
   CHECK(formats::write_patch(env.session.current_patch(), bank));
   repository.refresh();
-  env.session.set_current_patch_path(bank);
+  set_file(env.session, bank);
   CHECK(!env.session.can_save_in_place(env.session.active_document()));
 }
 
@@ -188,8 +187,8 @@ TEST_CASE("create patch in folder") {
 
   // And it is open and selected exactly as a click in the browser leaves it.
   const auto relative = env.relative(created.path);
-  CHECK(session.current_patch_path() == relative);
-  CHECK(session.current_patch_selection_path() == relative);
+  CHECK(file_label(session) == relative);
+  CHECK(patch_label(session) == relative);
   CHECK(!session.is_modified());
   CHECK(session.repository().find_by_full_path(created.path) != nullptr);
 
@@ -211,7 +210,7 @@ TEST_CASE("create patch in folder") {
   const auto in_nested = session.create_patch_in(nested, "deep", ".dmp");
   CHECK(in_nested.is_success());
   CHECK(in_nested.path == nested / "deep.dmp");
-  CHECK(session.current_patch_selection_path() == env.relative(in_nested.path));
+  CHECK(patch_label(session) == env.relative(in_nested.path));
 }
 
 } // namespace

@@ -1,5 +1,6 @@
 #include "patch_session.hpp"
 
+#include "core/files.hpp"
 #include "formats/patch_io.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
@@ -9,15 +10,10 @@ namespace patches {
 
 std::optional<std::filesystem::path>
 PatchSession::writable_source_folder(const PatchDocument &document) const {
-  const auto &path = document.path();
-  if (path.empty()) {
+  if (document.source().file.empty()) {
     return std::nullopt;
   }
-  const auto absolute = repository_->to_absolute_path(path);
-  if (absolute.empty() || !absolute.is_absolute()) {
-    return std::nullopt;
-  }
-  const auto folder = absolute.parent_path();
+  const auto folder = document.source().file.parent_path();
   if (const auto *owner = preferences_.workspace().owner_of(folder)) {
     return owner->writable ? std::optional(folder) : std::nullopt;
   }
@@ -26,12 +22,10 @@ PatchSession::writable_source_folder(const PatchDocument &document) const {
     return std::nullopt;
   }
   // A file opened from elsewhere is the user's own; the presets are the app's.
-  const auto inside_presets =
-      folder.lexically_relative(directories_.paths().builtin_presets_root);
-  if (!inside_presets.empty() && *inside_presets.begin() != "..") {
-    return std::nullopt;
-  }
-  return folder;
+  return megatoy::files::within(folder,
+                                directories_.paths().builtin_presets_root)
+             ? std::nullopt
+             : std::optional(folder);
 }
 
 SaveResult PatchSession::save_current_patch() {
@@ -39,7 +33,7 @@ SaveResult PatchSession::save_current_patch() {
   if (!can_save_in_place(document)) {
     return save_as();
   }
-  const auto file = repository_->to_absolute_path(document.path());
+  const auto file = document.source().file;
   auto patch = written_patch();
   patch.name = file.stem().string();
   if (!formats::write_patch(patch, file)) {
@@ -49,6 +43,8 @@ SaveResult PatchSession::save_current_patch() {
   document.mark_as_clean();
   remember_disk_time(document);
   repository_->changed();
+  // A package has a new latest version.
+  set_source(document, {file, {}});
   return SaveResult::success(file);
 }
 
@@ -63,7 +59,8 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
   // The copy takes the metadata of the patch it was opened from.
   std::optional<PatchMetadata> source_metadata;
   std::filesystem::path source_file;
-  if (const auto *source = repository_->find_entry(current_patch_path())) {
+  if (const auto *source = repository_->find_entry(
+          PatchSource{active_document().source().file, {}})) {
     source_metadata = source->metadata;
     source_file = source->full_path;
   }
@@ -121,16 +118,16 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
   auto &document = active_document();
   if (loaded.status == formats::PatchLoadStatus::Success &&
       loaded.patches.size() == 1) {
-    set_current_patch(loaded.patches.front(), written);
+    set_current_patch(loaded.patches.front(), {written, {}});
   } else {
     document.patch().name = written.stem().string();
-    set_document_path(document, written);
+    set_source(document, {written, {}});
     document.mark_as_clean();
     remember_disk_time(document);
   }
   // In a bank or package the browser lists the patch below the file.
-  if (const auto *entry = find_entry(document.path())) {
-    set_document_selection_path(document, entry->relative_path);
+  if (const auto *entry = repository_->find_entry(document.source())) {
+    set_source(document, source_of(*entry));
   }
   return SaveResult::success(written);
 }
@@ -168,9 +165,8 @@ SaveResult PatchSession::create_patch_in(const std::filesystem::path &folder,
   // the instrument inside it just as a click would. If the refreshed tree
   // does not have it, the file still exists -- open it directly rather than
   // leave the editor on the previous patch.
-  const auto relative = repository_->to_relative_path(target);
-  if (relative.is_absolute() || !open_path(relative, /*pinned=*/true)) {
-    place_document(patch, target, {}, /*pinned=*/true);
+  if (!open_path(target, /*pinned=*/true)) {
+    place_document(patch, {target, {}}, /*pinned=*/true);
   }
   return SaveResult::success(target);
 }
@@ -202,8 +198,7 @@ std::vector<formats::SaveFormatInfo> PatchSession::save_formats() const {
 
 bool PatchSession::can_save_in_place(const PatchDocument &document) const {
   return writable_source_folder(document) &&
-         patches::can_overwrite_in_place(
-             repository_->to_absolute_path(document.path()));
+         patches::can_overwrite_in_place(document.source().file);
 }
 
 } // namespace patches

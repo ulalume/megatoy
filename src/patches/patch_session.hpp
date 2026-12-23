@@ -47,9 +47,7 @@ public:
   using PatchSnapshot = PatchDocument::Snapshot;
 
   /// In the order they were opened.
-  const std::vector<std::unique_ptr<PatchDocument>> &documents() const {
-    return documents_;
-  }
+  const Documents &documents() const { return documents_; }
   PatchDocument &active_document() { return *find_document(active_id_); }
   const PatchDocument &active_document() const {
     return *find_document(active_id_);
@@ -63,11 +61,8 @@ public:
   /// The browser's entry for the patch a document holds, if it lists it.
   const PatchEntry *document_entry(const PatchDocument &document) const;
   bool activate(DocumentId id);
-  /// Open `patch` without activating it. `selection_path` names the entry
-  /// where the source path does not, as for a version inside a package.
-  DocumentId open_document(const ym2612::Patch &patch,
-                           const std::filesystem::path &source_path,
-                           const std::filesystem::path &selection_path = {},
+  /// Open `patch` without activating it.
+  DocumentId open_document(const ym2612::Patch &patch, PatchSource source,
                            bool pinned = true);
   /// An untitled document holding default_patch(), activated and pinned. Like
   /// create_patch_in(), it takes over an unedited preview.
@@ -90,7 +85,6 @@ public:
   /// An open document that plays like `patch`, the active one first.
   std::optional<DocumentId>
   find_document_with_sound(const ym2612::Patch &patch) const;
-  using DiskVersion = DocumentDiskVersions::DiskVersion;
   /// The files written outside megatoy that no longer hold their document's
   /// saved contents, each write reported once. A document whose file is gone
   /// counts as modified until it is back.
@@ -124,15 +118,8 @@ public:
   }
   bool is_modified() const { return active_document().is_modified(); }
 
-  /// The file Save targets. The selection path names one browser entry, which
-  /// can be a version inside that file.
-  const std::string &current_patch_path() const {
-    return active_document().path();
-  }
-  void set_current_patch_path(const std::filesystem::path &path);
-  const std::string &current_patch_selection_path() const {
-    return active_document().selection_path();
-  }
+  /// Puts `patch` in the active document without its name or a file.
+  void show_untitled(ym2612::Patch patch);
 
   PatchRepository &repository() { return *repository_; }
   const PatchRepository &repository() const { return *repository_; }
@@ -173,11 +160,10 @@ public:
   SaveResult create_folder_in(const std::filesystem::path &parent,
                               const std::string &name);
   bool rename_patch(const PatchEntry &entry, const std::string &new_stem);
-  /// A document a deletion left without its file, and where it showed it.
+  /// A document a deletion left without its file, and what that was.
   struct DetachedDocument {
     DocumentId id;
-    std::string path;
-    std::string selection_path;
+    PatchSource source;
   };
   /// Every document showing `entry`, or something inside it, becomes an
   /// unsaved patch; those go in `detached` when it is given.
@@ -223,6 +209,12 @@ public:
   writable_source_folder(const PatchDocument &document) const;
 
 private:
+  /// Runs `change`, which takes `entry` to `to`, and has the documents that
+  /// show it follow, and the workspace when it is a folder of it. False when
+  /// it is one that may not be relocated or the change failed.
+  template <typename Change>
+  bool relocating(const PatchEntry &entry, const std::filesystem::path &to,
+                  bool renamed, Change &&change);
   /// Runs `remove`, which takes `entry` off the disk, and detaches the
   /// documents that showed it once it has.
   template <typename Remove>
@@ -242,17 +234,11 @@ private:
   PatchDocument &create_document(bool pinned);
   /// Make the document active and keep it open when `pinned`.
   DocumentId show(PatchDocument &document, bool pinned);
-  void set_current_patch(const ym2612::Patch &patch,
-                         const std::filesystem::path &source_path);
+  void set_current_patch(const ym2612::Patch &patch, PatchSource source);
   /// What set_current_patch() does to the document, short of audio.
   void assign_patch(PatchDocument &document, const ym2612::Patch &patch,
-                    const std::filesystem::path &source_path);
+                    PatchSource source, bool remember = true);
   void assign_default_patch(PatchDocument &document);
-  /// Note when the document's file was last written, as megatoy read or
-  /// saved it.
-  void remember_disk_time(const PatchDocument &document) {
-    disk_versions_.remember(document);
-  }
   /// The current patch as the playback settings play it, which is also what
   /// it is saved as: the settings reach only formats that keep them, such
   /// as MML's comments.
@@ -266,49 +252,23 @@ private:
   /// rebuilt to show it.
   template <typename Change>
   bool update_entry_metadata(const PatchEntry &entry, Change &&change);
-  /// The last patch in the preferences follows the active document only, and
-  /// only when `remember`.
-  void set_document_path(PatchDocument &document,
-                         const std::filesystem::path &path,
-                         bool remember = true);
-  void set_document_selection_path(PatchDocument &document,
-                                   const std::filesystem::path &path);
-  std::string selection_key(const std::filesystem::path &path) const;
-  /// Where a repository-relative path points on disk, spelled so that two
-  /// paths naming one file compare equal whatever folder they reach it
-  /// through. One no folder resolves stays as it is.
-  std::string file_identity(const std::string &relative_path) const;
+  /// Every change of a document's source. A package without an item gets its
+  /// latest version. The last patch in the preferences follows the active
+  /// document only, and only when `remember`.
+  void set_source(PatchDocument &document, PatchSource source,
+                  bool remember = true);
+  /// Makes the active document's file the last patch in the preferences.
+  void remember_last_patch();
   /// Put `patch` in the preview document, or in a new one when there is none,
   /// it has unsaved changes or not `reuse_preview`, and activate it.
-  DocumentId place_document(const ym2612::Patch &patch,
-                            const std::filesystem::path &source_path,
-                            const std::filesystem::path &selection_path,
+  DocumentId place_document(const ym2612::Patch &patch, PatchSource source,
                             bool pinned, bool reuse_preview = true);
-
-  /// What has to follow an entry when it changes path, captured before it
-  /// does: every relative path under it is about to change.
-  struct Relocation {
-    std::filesystem::path from;
-    std::filesystem::path to;
-    std::optional<std::filesystem::path> workspace_folder;
-    struct Follower {
-      DocumentId id;
-      std::filesystem::path absolute;
-      std::string selection_suffix;
-    };
-    std::vector<Follower> documents;
-  };
-  /// Empty when the entry is a workspace folder that may not be relocated.
-  std::optional<Relocation> prepare_relocation(const PatchEntry &entry,
-                                               std::filesystem::path to) const;
-  void follow_relocation(const Relocation &relocation, bool renamed);
 
   megatoy::system::PathService &directories_;
   PreferenceManager &preferences_;
   AudioManager &audio_;
   std::unique_ptr<PatchRepository> repository_;
-  std::vector<std::unique_ptr<PatchDocument>> documents_;
-  DocumentDiskVersions disk_versions_;
+  Documents documents_;
   /// The repository's revision when take_disk_versions() last looked.
   std::uint64_t checked_revision_ = 0;
   DocumentId active_id_ = 0;

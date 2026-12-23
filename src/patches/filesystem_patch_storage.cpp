@@ -93,15 +93,6 @@ bool FilesystemPatchStorage::update_patch_metadata(
 
 namespace {
 
-/// The path of an instrument below the bank or package it is in; "" for a
-/// file that is the patch itself.
-std::string item_of(const PatchEntry &entry) {
-  return entry.source_relative_path.empty()
-             ? std::string{}
-             : entry.relative_path.substr(entry.source_relative_path.size() +
-                                          1);
-}
-
 /// What the browser lists in `file`, a bank or package; nothing when it
 /// cannot be read. `warmed` holds what an import has read of it already.
 std::vector<PatchEntry>

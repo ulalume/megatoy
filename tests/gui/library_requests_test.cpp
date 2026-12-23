@@ -86,10 +86,12 @@ success: Renamed to "kick". [Undo]
   request_patch_rename(app.context, app.entry("patches/pads/bank.opm"));
   CHECK(app.question() == "Rename Patch\nFilename: bank\n[Rename]");
   app.answer("crate");
-  CHECK(app.session.current_patch_selection_path() ==
+  CHECK(app.session.repository().path_of(
+            app.session.active_document().source()) ==
         "patches/pads/crate.opm/1_v2");
   app.press("Undo");
-  CHECK(app.session.current_patch_selection_path() ==
+  CHECK(app.session.repository().path_of(
+            app.session.active_document().source()) ==
         "patches/pads/bank.opm/1_v2");
 }
 

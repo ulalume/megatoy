@@ -23,9 +23,8 @@ EntryMenuActions entry_menu_actions(const PatchSession &session,
                                     bool allow_remove_folder) {
   const auto &repository = session.repository();
   EntryMenuActions actions;
-  actions.is_current =
-      !entry.is_directory &&
-      entry.relative_path == session.current_patch_selection_path();
+  actions.is_current = !entry.is_directory &&
+                       source_of(entry) == session.active_document().source();
   const bool is_patch = !entry.is_directory;
   // A bank lists instruments like a folder, but cannot take new files.
   const bool writable_folder = entry.is_directory && entry.format.empty() &&

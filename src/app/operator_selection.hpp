@@ -1,5 +1,6 @@
 #pragma once
 
+#include "patches/patch_document.hpp"
 #include "ym2612/operator_edit.hpp"
 #include <cstdint>
 #include <string>
@@ -44,7 +45,7 @@ struct OperatorEdit {
   /// What the edit being made is measured from.
   ym2612::OperatorEditBaseline baseline;
   /// The patch the selection was made in.
-  std::string patch_path;
+  patches::PatchSource source;
 };
 
 /// "OP1".."OP4".

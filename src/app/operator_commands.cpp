@@ -34,9 +34,9 @@ std::string joined(const std::vector<ym2612::OperatorPasteTarget> &targets) {
 OperatorEdit &operator_edit(AppContext &ctx,
                             const patches::PatchDocument &document) {
   auto &edit = ctx.state.operator_edits[document.id()];
-  if (edit.patch_path != document.selection_path()) {
+  if (edit.source != document.source()) {
     edit = OperatorEdit{};
-    edit.patch_path = document.selection_path();
+    edit.source = document.source();
   }
   return edit;
 }

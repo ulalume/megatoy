@@ -64,12 +64,8 @@ documents_at(const patches::PatchSession &session,
              const std::vector<Snapshot> &touched) {
   std::vector<std::pair<patches::DocumentId, ym2612::Patch>> found;
   for (const auto &document : session.documents()) {
-    if (document->path().empty()) {
-      continue;
-    }
-    const auto path = session.repository().to_absolute_path(document->path());
     if (std::any_of(touched.begin(), touched.end(), [&](const auto &taken) {
-          return megatoy::files::within(path, taken.path);
+          return megatoy::files::within(document->source().file, taken.path);
         })) {
       found.emplace_back(document->id(), document->patch());
     }

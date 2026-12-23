@@ -639,8 +639,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
                            const ym2612::Patch &patch) {
   auto &session = ctx.services.patch_session;
   ctx.services.history().cancel();
-  auto document = session.open_path(session.repository().to_relative_path(path),
-                                    /*pinned=*/true);
+  auto document = session.open_path(path, /*pinned=*/true);
   if (!document) {
     document = session.open_or_activate_patch(patch, path, /*pinned=*/true);
   }

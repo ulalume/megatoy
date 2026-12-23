@@ -26,61 +26,62 @@ read_document_file(const PatchRepository &repository, const PatchEntry *entry,
   return std::move(loaded.patches[0]);
 }
 
-void DocumentDiskVersions::remember(const PatchDocument &document) {
-  if (document.path().empty()) {
-    disk_times_.erase(document.id());
-    return;
-  }
+namespace {
+
+/// When the document's file was last written; none when it cannot be told.
+std::optional<std::filesystem::file_time_type>
+file_time(const PatchDocument &document) {
   std::error_code error;
-  const auto time = std::filesystem::last_write_time(
-      repository_.to_absolute_path(document.path()), error);
-  if (error) {
-    disk_times_.erase(document.id());
-    return;
-  }
-  disk_times_[document.id()] = time;
+  const auto time =
+      std::filesystem::last_write_time(document.source().file, error);
+  return error ? std::nullopt : std::optional(time);
 }
 
-std::vector<DocumentDiskVersions::DiskVersion>
-DocumentDiskVersions::take(const Documents &documents) {
-  std::erase_if(disk_times_, [&documents](const auto &entry) {
-    return std::none_of(documents.begin(), documents.end(),
-                        [&entry](const auto &document) {
-                          return document->id() == entry.first;
-                        });
-  });
+/// Whether the file is no longer where megatoy last read or saved it.
+bool is_file_missing(const PatchDocument &document) {
+  // In the browser only megatoy removes files.
+  if (megatoy::platform::is_web() || !document.disk_time() ||
+      document.source().file.empty()) {
+    return false;
+  }
+  std::error_code error;
+  return !std::filesystem::exists(document.source().file, error) && !error;
+}
+
+} // namespace
+
+void remember_disk_time(PatchDocument &document) {
+  document.set_disk_time(file_time(document));
+}
+
+std::vector<DiskVersion> take_disk_versions(const PatchRepository &repository,
+                                            const Documents &documents) {
   std::vector<DiskVersion> versions;
   for (const auto &document : documents) {
-    const auto recorded = disk_times_.find(document->id());
-    if (recorded == disk_times_.end()) {
+    document->set_file_missing(is_file_missing(*document));
+    const auto time = file_time(*document);
+    if (!document->disk_time() || !time || time == document->disk_time()) {
       continue;
     }
-    const auto absolute = repository_.to_absolute_path(document->path());
-    std::error_code error;
-    const auto time = std::filesystem::last_write_time(absolute, error);
-    if (error || time == recorded->second) {
-      continue;
-    }
-    recorded->second = time;
+    document->set_disk_time(time);
 
-    const auto &selection = document->selection_path().empty()
-                                ? document->path()
-                                : document->selection_path();
-    const auto *entry = repository_.find_entry(selection);
-    const bool multi_patch = formats::holds_several_patches(document->path());
+    const auto &file = document->source().file;
+    const auto *entry = repository.find_entry(document->source());
+    const bool multi_patch = formats::holds_several_patches(file);
     // An instrument picked from a bank outside the workspace cannot be found
     // again by its path.
     if (entry == nullptr && multi_patch) {
       continue;
     }
-    auto patch = read_document_file(repository_, entry, document->path());
+    auto patch = read_document_file(repository, entry,
+                                    repository.to_relative_path(file));
     if (!patch) {
       continue;
     }
     // Named as opening the file names it, so only a change in the file
     // itself tells it apart.
     if (!multi_patch) {
-      patch->name = absolute.stem().string();
+      patch->name = file.stem().string();
     }
     if (*patch != document->original_patch()) {
       versions.push_back({document->id(), std::move(*patch)});
@@ -91,32 +92,19 @@ DocumentDiskVersions::take(const Documents &documents) {
   return versions;
 }
 
-bool DocumentDiskVersions::outside_file_changed(
-    const Documents &documents) const {
-  for (const auto &document : documents) {
-    const auto recorded = disk_times_.find(document->id());
-    if (recorded == disk_times_.end() ||
-        !std::filesystem::path(document->path()).is_absolute()) {
-      continue;
-    }
-    std::error_code error;
-    const auto time = std::filesystem::last_write_time(document->path(), error);
-    if ((!error && time != recorded->second) ||
-        file_missing(*document) != document->file_missing()) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool DocumentDiskVersions::file_missing(const PatchDocument &document) const {
-  // In the browser only megatoy removes files.
-  if (megatoy::platform::is_web() || !disk_times_.contains(document.id())) {
-    return false;
-  }
-  const auto path = repository_.to_absolute_path(document.path());
-  std::error_code error;
-  return path.is_absolute() && !std::filesystem::exists(path, error) && !error;
+bool outside_file_changed(const PatchRepository &repository,
+                          const Documents &documents) {
+  return std::any_of(
+      documents.begin(), documents.end(), [&](const auto &document) {
+        if (!document->disk_time() ||
+            !repository.to_relative_path(document->source().file)
+                 .is_absolute()) {
+          return false;
+        }
+        const auto time = file_time(*document);
+        return (time && time != document->disk_time()) ||
+               is_file_missing(*document) != document->file_missing();
+      });
 }
 
 } // namespace patches

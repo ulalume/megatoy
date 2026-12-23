@@ -27,24 +27,16 @@ void announce_save(const patches::PatchSession &session,
 /// The current patch's own format where it is one to save in.
 std::string suggested_extension(const patches::PatchSession &session) {
   return patches::default_save_as_extension(
-      std::filesystem::path(session.current_patch_path()).extension().string(),
+      session.active_document().source().file.extension().string(),
       session.save_formats());
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
 std::string suggested_stem(const patches::PatchSession &session) {
-  if (!session.current_patch_path().empty()) {
-    const auto extension = std::filesystem::path(session.current_patch_path())
-                               .extension()
-                               .string();
-    const bool imported_container_child =
-        extension != ".ginpkg" &&
-        session.current_patch_selection_path() != session.current_patch_path();
-    if (!imported_container_child) {
-      return std::filesystem::path(session.current_patch_path())
-          .stem()
-          .string();
-    }
+  // An instrument of a bank has a name of its own; a package is one patch.
+  const auto &[file, item] = session.active_document().source();
+  if (!file.empty() && (item.empty() || file.extension() == ".ginpkg")) {
+    return file.stem().string();
   }
   const auto &imported_name = session.current_patch().name;
   const auto sanitized = patches::sanitize_filename(imported_name);
@@ -62,12 +54,7 @@ std::string saved_path_label(const patches::PatchSession &session,
 }
 
 void save_in_place(patches::PatchSession &session) {
-  const auto result = session.save_current_patch();
-  if (result.is_success()) {
-    session.set_current_patch_path(
-        session.repository().to_relative_path(result.path));
-  }
-  announce_save(session, result);
+  announce_save(session, session.save_current_patch());
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)

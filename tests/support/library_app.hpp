@@ -214,7 +214,8 @@ struct LibraryApp : App {
     }
     for (const auto &document : session.documents()) {
       const bool active = document->id() == session.active_document_id();
-      const std::filesystem::path path = document->selection_path();
+      const std::filesystem::path path =
+          session.repository().path_of(document->source());
       text += (active ? "active \"" : "open \"") +
               patches::document_label(*document) + "\"" +
               algorithm_of(document->patch()) +

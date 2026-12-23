@@ -142,7 +142,7 @@ TEST_CASE("the selection goes with the patch it was made in") {
   auto &edit = app::operator_edit(env.context, env.document);
   edit.baseline.active = true;
   CHECK(app::operator_edit(env.context, env.document).selection.primary == 2);
-  env.document.set_selection_path("another.dmp");
+  env.document.set_source({"another.dmp", {}});
   app::operator_edit(env.context, env.document);
   CHECK(env.selection.empty());
   CHECK(!edit.baseline.active);

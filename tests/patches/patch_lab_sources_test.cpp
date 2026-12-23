@@ -94,7 +94,7 @@ TEST_CASE("source labels") {
   CHECK(sources[1].label == "Instrument name");
   CHECK(sources[1].document == &document);
   document.patch().name.clear();
-  document.set_path("folder/fallback.dmp");
+  document.set_source({"folder/fallback.dmp", {}});
   sources = ui::patch_lab_sources(env.session, {}, "fallback");
   CHECK(sources.size() == 3);
   CHECK(sources[1].label == "fallback");

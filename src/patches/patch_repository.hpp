@@ -1,6 +1,7 @@
 #pragma once
 
 #include "folder_watcher.hpp"
+#include "patch_document.hpp"
 #include "patches/patch_files.hpp"
 #include "patches/patch_metadata.hpp"
 #include "save_result.hpp"
@@ -48,11 +49,17 @@ struct PatchEntry {
 
 inline constexpr const char *kCurrentItem = "__current__";
 
-/// The file an entry's patch is in: the entry itself, or the bank or package
-/// it is listed out of.
-inline const std::string &source_path_of(const PatchEntry &entry) {
-  return entry.source_relative_path.empty() ? entry.relative_path
-                                            : entry.source_relative_path;
+/// The part of an entry's path below the bank or package it is listed out of;
+/// "" for a file or folder.
+inline std::string item_of(const PatchEntry &entry) {
+  return entry.source_relative_path.empty()
+             ? std::string{}
+             : entry.relative_path.substr(entry.source_relative_path.size() +
+                                          1);
+}
+
+inline PatchSource source_of(const PatchEntry &entry) {
+  return {entry.full_path, item_of(entry)};
 }
 
 /// Whether an entry is a folder, and not a bank or package, which opens like
@@ -105,7 +112,9 @@ public:
   const std::vector<PatchEntry> &tree() const;
   std::uint64_t revision() const { return revision_; }
 
-  /// Exact selection path first, then the first entry from that source.
+  /// The entry of just that item, or for a file alone the first one out of it.
+  const PatchEntry *find_entry(const PatchSource &source) const;
+  /// The same by relative path.
   const PatchEntry *find_entry(const std::string &relative_path) const;
   /// The entry listed at `path` itself, a workspace folder among them; not an
   /// instrument inside a bank, which shares its bank's path.
@@ -121,6 +130,9 @@ public:
   to_relative_path(const std::filesystem::path &path) const;
   std::filesystem::path
   to_absolute_path(const std::filesystem::path &path) const;
+  /// The relative path of the entry `source` names, listed or not; absolute
+  /// for a file no folder has.
+  std::string path_of(const PatchSource &source) const;
 
   bool update_patch_metadata(const std::string &relative_path,
                              const PatchMetadata &metadata);
@@ -204,10 +216,9 @@ private:
   PersistentParseCache *persistent_cache_;
 
   std::vector<PatchEntry> tree_cache_;
-  /// tree_cache_'s patches by relative_path and by source_relative_path,
+  /// tree_cache_'s patches by their file and item and by their file alone,
   /// the first in tree order kept for each.
-  std::unordered_map<std::string, const PatchEntry *> by_path_;
-  std::unordered_map<std::string, const PatchEntry *> by_source_path_;
+  std::unordered_map<std::string, const PatchEntry *> by_source_;
   std::vector<std::filesystem::path> watched_directories_;
   FolderWatcher folder_watcher_;
   /// When each of watched_directories_ last changed; none for a missing one.

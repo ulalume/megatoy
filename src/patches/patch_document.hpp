@@ -5,31 +5,34 @@
 #include <filesystem>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 
 namespace patches {
 
 using DocumentId = std::uint32_t;
 
-/**
- * One patch open in the editor: its contents, the contents it was loaded or
- * last saved with, and where it came from.
- *
- * Paths are stored as PatchSession normalises them (relative to the
- * repository where possible); setting them goes through the session, which
- * owns the repository.
- */
+/// The place on disk a patch is read from.
+struct PatchSource {
+  /// Absolute and lexically normal; empty for an untitled patch.
+  std::filesystem::path file;
+  /// Which patch of the file: the part of its Library path below the file's,
+  /// as "3_name" in a bank and "latest" or "version_<uuid>" in a package. Empty
+  /// for the file itself.
+  std::string item;
+
+  bool operator==(const PatchSource &) const = default;
+};
+
+/// One patch open in the editor: its contents, the contents it was loaded or
+/// last saved with, and where it came from.
 class PatchDocument {
 public:
   struct Snapshot {
     ym2612::Patch original_patch;
     ym2612::Patch patch;
-    std::string path;
-    std::string selection_path;
+    PatchSource source;
     bool operator==(const Snapshot &other) const {
-      return patch == other.patch && path == other.path &&
-             selection_path == other.selection_path;
+      return patch == other.patch && source == other.source;
     }
   };
 
@@ -65,14 +68,16 @@ public:
     disk_version_ = std::move(patch);
   }
 
-  /// The file Save targets.
-  const std::string &path() const { return path_; }
-  /// The repository entry shown as selected; a version inside a package has
-  /// one of its own.
-  const std::string &selection_path() const { return selection_path_; }
-  void set_path(std::string path) { path_ = std::move(path); }
-  void set_selection_path(std::string path) {
-    selection_path_ = std::move(path);
+  const PatchSource &source() const { return source_; }
+  /// PatchSession's to call, which keeps the preferences in step.
+  void set_source(PatchSource source) { source_ = std::move(source); }
+  /// When the file was last written, as megatoy last read or saved it; none
+  /// without a file.
+  const std::optional<std::filesystem::file_time_type> &disk_time() const {
+    return disk_time_;
+  }
+  void set_disk_time(std::optional<std::filesystem::file_time_type> time) {
+    disk_time_ = time;
   }
 
   /// False while the document is a preview that the next one opened in its
@@ -82,29 +87,29 @@ public:
 
   /// Name the patch after its file, in both the contents and the clean copy,
   /// so taking the name from the file does not count as an edit.
-  void set_file_identity(const std::filesystem::path &path);
+  void set_file_identity(const std::filesystem::path &path) {
+    patch_.name = original_patch_.name = path.stem().string();
+  }
 
-  Snapshot capture_snapshot() const;
-  /// Contents only; the paths are restored through the session.
-  void restore_contents(const Snapshot &snapshot);
+  Snapshot capture_snapshot() const {
+    return {original_patch_, patch_, source_};
+  }
+  /// Contents only; the source is restored through the session.
+  void restore_contents(const Snapshot &snapshot) {
+    patch_ = snapshot.patch;
+    original_patch_ = snapshot.original_patch;
+  }
 
 private:
   DocumentId id_;
   ym2612::Patch patch_;
   ym2612::Patch original_patch_;
   std::optional<ym2612::Patch> disk_version_;
-  std::string path_;
-  std::string selection_path_;
+  PatchSource source_;
+  std::optional<std::filesystem::file_time_type> disk_time_;
   bool pinned_ = true;
   bool file_missing_ = false;
 };
-
-inline std::string patch_identity(std::string_view current_patch_path) {
-  if (current_patch_path.empty()) {
-    return "Untitled";
-  }
-  return std::filesystem::path(current_patch_path).stem().string();
-}
 
 /// What a document is called on its tab: the patch's name, which is its
 /// file's own for a single-patch file and the instrument's inside a bank.
@@ -112,7 +117,8 @@ inline std::string document_label(const patches::PatchDocument &document) {
   if (!document.patch().name.empty()) {
     return document.patch().name;
   }
-  return patch_identity(document.path());
+  const auto &file = document.source().file;
+  return file.empty() ? "Untitled" : file.stem().string();
 }
 
 } // namespace patches

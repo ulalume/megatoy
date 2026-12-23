@@ -64,7 +64,7 @@ TEST_CASE("document flows") {
   auto &session = env.session;
   CHECK(!session.can_close_document(0));
   CHECK(!app::exit_confirmation(session).show_unsaved_changes_dialog);
-  CHECK(session.current_patch_path().empty());
+  CHECK(file_label(session).empty());
   CHECK(!session.can_save_in_place(session.active_document()));
   CHECK(std::string(patches::save_controls(session, session.active_document())
                         .save_label) == "Save As...");
@@ -86,8 +86,8 @@ TEST_CASE("document flows") {
   check_document(env, package, true, "Save Version");
   auto &upper_package = env.open(env.folder / "VERSIONS.GINPKG");
   check_document(env, upper_package, true, "Save Version");
-  CHECK(package.selection_path().ends_with("/latest"));
-  CHECK(upper_package.selection_path().ends_with("/latest"));
+  CHECK(patch_label(session, package).ends_with("/latest"));
+  CHECK(patch_label(session, upper_package).ends_with("/latest"));
   auto &preset =
       env.open(env.directories.paths().builtin_presets_root / "init.dmp");
   check_document(env, preset, false, "Save As...");
@@ -97,7 +97,7 @@ TEST_CASE("document flows") {
     check_document(env, document, false, "Save As...");
   }
   auto &bank = env.open(env.folder / "bank.opm");
-  bank.set_selection_path("bank.opm/instrument");
+  bank.set_source({bank.source().file, "instrument"});
   bank.patch().name = "Bank instrument";
   bank.mark_as_clean();
   CHECK(patches::document_label(bank) == "Bank instrument");
@@ -128,7 +128,7 @@ TEST_CASE("document flows") {
 TEST_CASE("labels") {
   patches::PatchDocument document(42);
   CHECK(patches::document_label(document) == "Untitled");
-  document.set_path("folder/fallback.dmp");
+  document.set_source({"folder/fallback.dmp", {}});
   CHECK(patches::document_label(document) == "fallback");
   document.patch().name = "Name \"with quotes\"";
   CHECK(app::close_confirmation(document).dialog_message ==
