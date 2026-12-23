@@ -32,10 +32,6 @@ void register_slider(const DrawnDocument &drawn, const char *slider,
 /// One editor window per open document, docked together as tabs.
 void render_patch_editors(UiContext &ctx);
 
-/// The buttons among the editors' tabs: the open patches at their left, a
-/// new one at their right. After the views folded there, which go first.
-void render_patch_editor_tab_buttons(UiContext &ctx);
-
 /// True while one of the editor windows has the keyboard.
 bool patch_editor_has_focus();
 

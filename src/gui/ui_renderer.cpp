@@ -12,6 +12,7 @@
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_drop.hpp"
 #include "gui/components/patch_editor.hpp"
+#include "gui/components/patch_editor_tabs.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/preferences.hpp"

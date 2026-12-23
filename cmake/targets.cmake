@@ -139,6 +139,8 @@ add_library(megatoy_core
   src/gui/components/operator_editor.cpp
   src/gui/components/patch_drop.cpp
   src/gui/components/patch_editor.cpp
+  src/gui/components/patch_editor_header.cpp
+  src/gui/components/patch_editor_tabs.cpp
   src/gui/components/patch_editor_tools.cpp
   src/gui/components/patch_lab_window.cpp
   src/gui/components/patch_selector.cpp
