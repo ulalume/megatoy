@@ -54,5 +54,23 @@ TEST_CASE("lowest notes produce block zero frequency") {
   CHECK(freq_b.fnum == ym2612::fnote_from_key(Key::B));
 }
 
+// There is no block 8: the notes above B7 raise the F-number of block 7 up to
+// the hardware's limit, between G#8 and A8.
+TEST_CASE("notes above block seven") {
+  const auto pitch = [](int midi_note, float bend = 0.0f) {
+    const auto frequency = ym2612::frequency_with_bend(
+        ym2612::Note::from_midi_note(static_cast<uint8_t>(midi_note)), bend);
+    return static_cast<int>(frequency.fnum) << frequency.block;
+  };
+  CHECK(pitch(108) == pitch(96) * 2);
+  CHECK(pitch(108, -12.0f) == pitch(96));
+  for (int midi_note = 12; midi_note < 116; ++midi_note) {
+    CHECK(pitch(midi_note) < pitch(midi_note + 1));
+  }
+  for (int midi_note = 117; midi_note < 128; ++midi_note) {
+    CHECK(pitch(midi_note) == ym2612::kHardwareFnumMax << 7);
+  }
+}
+
 } // namespace
 

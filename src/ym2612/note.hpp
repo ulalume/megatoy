@@ -47,12 +47,13 @@ struct Note {
 };
 
 // Keeps the F-number in the canonical octave, for the note table's precision;
-// at blocks 0 and 7 a bend out of it takes the rest of the hardware's range.
+// below block 0 and above block 7 it takes the rest of the hardware's range.
 inline NoteFrequency frequency_with_bend(const Note &note,
                                          float bend_semitones) {
-  int block = std::clamp<int>(note.octave, 0, 7);
+  int block = std::min<int>(note.octave, 7);
   double fnum = static_cast<double>(fnote_from_key(note.key)) *
-                std::exp2(static_cast<double>(bend_semitones) / 12.0);
+                std::exp2(note.octave - block +
+                          static_cast<double>(bend_semitones) / 12.0);
 
   while (fnum >= kCanonicalFnumEnd && block < 7) {
     fnum *= 0.5;
