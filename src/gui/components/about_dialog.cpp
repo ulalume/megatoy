@@ -49,6 +49,7 @@ constexpr License kLicenses[] = {
     {"nlohmann/json", "MIT", "nlohmann-json-MIT.txt"},
     {"kissfft", "BSD-3-Clause", "kissfft-BSD-3-Clause.txt"},
     {"efsw", "MIT", "efsw-MIT.txt"},
+    {"curl", "curl", "curl-license.txt"},
     {"miniz", "MIT", "miniz-MIT.txt"},
     {"Font Awesome Free", "CC BY / OFL / MIT", "font-awesome-license.txt"},
     {"IconOven", "MIT", "iconoven-MIT.txt"},
