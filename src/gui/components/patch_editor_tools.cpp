@@ -76,20 +76,16 @@ SliderState render_quick_edit_slider(const DrawnDocument &drawn,
     light_tweak_fields(drawn.ui, instrument, tweak, lit);
   }
 
+  // Empty merge key: each drag is its own undo step.
+  track_patch_history(drawn, std::string("Quick Edit ") + label, {});
   if (ImGui::IsItemActivated()) {
     base = instrument;
-    // Empty merge key: each drag is its own undo step.
-    app::begin_change(drawn.ctx, drawn.document.id(),
-                      std::string("Quick Edit ") + label, {});
   }
   if (changed && base) {
     instrument = patch_lab::with_tweak(*base, tweak, shown);
   }
   if (ImGui::IsItemDeactivated()) {
     base.reset();
-  }
-  if (ImGui::IsItemDeactivatedAfterEdit()) {
-    app::commit_change(drawn.ctx);
   }
   return lit;
 }

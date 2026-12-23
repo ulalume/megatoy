@@ -51,6 +51,19 @@ void track_patch_history(const DrawnDocument &drawn, const std::string &label,
   }
 }
 
+void register_slider(const DrawnDocument &drawn, const char *slider,
+                     uint8_t &value, int maximum, const char *label,
+                     const char *merge_key, const char *value_format) {
+  int shown = std::min<int>(value, maximum);
+  const bool changed =
+      named_slider_int(slider, &shown, 0, maximum, value_format);
+  // Before the write, as the step begins with what the patch was.
+  track_patch_history(drawn, label, merge_key);
+  if (changed) {
+    value = static_cast<uint8_t>(shown);
+  }
+}
+
 namespace {
 
 /// Bottom-left of the item just drawn, where a menu it opens belongs.
@@ -280,24 +293,19 @@ float algorithm_width(const LfoNames &names) {
 /// no wider than the room left.
 void render_algorithm(const DrawnDocument &drawn, const LfoNames &names,
                       float height) {
-  auto &patch = drawn.document.patch();
+  auto &instrument = drawn.document.patch().instrument;
   const float width =
       std::min(algorithm_width(names), ImGui::GetContentRegionAvail().x);
   const float slider_height =
       ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
   ImGui::BeginGroup();
-  algorithm_diagram(patch.instrument.algorithm,
+  algorithm_diagram(instrument.algorithm,
                     ImVec2(width, std::max(height - slider_height, 0.0f)));
-  int algorithm = patch.instrument.algorithm;
   ImGui::SetNextItemWidth(width);
-  const bool algorithm_changed =
-      named_slider_int(names.algorithm, &algorithm, 0, 7);
+  register_slider(drawn, names.algorithm, instrument.algorithm, 7,
+                  kLfoFullNames.algorithm, "instrument.algorithm");
   if (names.short_names) {
     ImGui::SetItemTooltip("%s", kLfoFullNames.algorithm);
-  }
-  track_patch_history(drawn, "Algorithm", "instrument.algorithm");
-  if (algorithm_changed) {
-    patch.instrument.algorithm = static_cast<uint8_t>(algorithm);
   }
   ImGui::EndGroup();
 }
@@ -308,51 +316,34 @@ void render_algorithm(const DrawnDocument &drawn, const LfoNames &names,
  */
 void render_lfo_sliders(const DrawnDocument &drawn, const LfoNames &names,
                         float width, bool beside) {
-  auto &patch = drawn.document.patch();
   // The sensitivities do nothing while the LFO is off, which is said by the
   // one being touched. A short name is told in full there too. The LFO's
   // switch and rate are how the patch is played, set from the menu bar.
   const bool lfo_on = drawn.ctx.services.patch_session.playback().lfo_enable;
-  const bool short_names = names.short_names;
-  const auto tell = [&](const char *full_name) {
-    const bool touched = ImGui::IsItemHovered() || ImGui::IsItemActive();
-    if (!touched) {
-      return;
-    }
-    constexpr const char *kOff =
-        "The LFO is off. Turn it on from the LFO menu.";
-    if (!lfo_on && short_names) {
-      ImGui::SetTooltip("%s\n%s", full_name, kOff);
-    } else if (!lfo_on) {
-      ImGui::SetTooltip("%s", kOff);
-    } else if (short_names && ImGui::IsItemHovered()) {
+  const auto slider = [&](const char *name, const char *full_name,
+                          uint8_t &value, auto &depths, const char *merge_key) {
+    const int maximum = static_cast<int>(std::size(depths)) - 1;
+    register_slider(drawn, name, value, maximum, full_name, merge_key,
+                    depths[std::min<int>(value, maximum)]);
+    const bool hovered = ImGui::IsItemHovered();
+    if (!lfo_on && (hovered || ImGui::IsItemActive())) {
+      ImGui::SetTooltip("%s%sThe LFO is off. Turn it on from the LFO menu.",
+                        names.short_names ? full_name : "",
+                        names.short_names ? "\n" : "");
+    } else if (names.short_names && hovered) {
       ImGui::SetTooltip("%s", full_name);
     }
   };
 
+  auto &channel = drawn.document.patch().channel;
   ImGui::PushItemWidth(width);
-  int ams =
-      std::clamp<int>(patch.channel.amplitude_modulation_sensitivity, 0, 3);
-  bool ams_changed = named_slider_int(names.ams, &ams, 0, 3, kAmsDepths[ams]);
-  tell(kLfoFullNames.ams);
-  track_patch_history(drawn, "Amplitude Modulation Sensitivity",
-                      "channel.am_sensitivity");
-  if (ams_changed) {
-    patch.channel.amplitude_modulation_sensitivity = static_cast<uint8_t>(ams);
-  }
-
+  slider(names.ams, kLfoFullNames.ams, channel.amplitude_modulation_sensitivity,
+         kAmsDepths, "channel.am_sensitivity");
   if (beside) {
     ImGui::SameLine();
   }
-  int fms =
-      std::clamp<int>(patch.channel.frequency_modulation_sensitivity, 0, 7);
-  bool fms_changed = named_slider_int(names.fms, &fms, 0, 7, kFmsDepths[fms]);
-  tell(kLfoFullNames.fms);
-  track_patch_history(drawn, "Frequency Modulation Sensitivity",
-                      "channel.fm_sensitivity");
-  if (fms_changed) {
-    patch.channel.frequency_modulation_sensitivity = static_cast<uint8_t>(fms);
-  }
+  slider(names.fms, kLfoFullNames.fms, channel.frequency_modulation_sensitivity,
+         kFmsDepths, "channel.fm_sensitivity");
   ImGui::PopItemWidth();
 }
 

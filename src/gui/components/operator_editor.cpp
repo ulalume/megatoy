@@ -583,14 +583,10 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
                                  ImGui::GetFrameHeight());
     ImGui::SetCursorPosX(std::max(row_end - width, ImGui::GetCursorPosX()));
     ImGui::SetNextItemWidth(width);
-    int feedback = instrument.feedback;
-    const bool feedback_changed = named_slider_int("Feedback", &feedback, 0, 7);
+    register_slider(drawn, "Feedback", instrument.feedback, 7, "OP1 Feedback",
+                    "instrument.feedback");
     if (ImGui::IsItemActivated()) {
       note_operator_edit(selection, 0);
-    }
-    track_patch_history(drawn, "OP1 Feedback", "instrument.feedback");
-    if (feedback_changed) {
-      instrument.feedback = static_cast<uint8_t>(feedback);
     }
   }
   ImGui::Spacing();
