@@ -90,6 +90,10 @@ if(NOT EMSCRIPTEN)
   set(RTMIDI_BUILD_TESTING OFF CACHE BOOL "" FORCE)
   set(RTMIDI_TARGETNAME_UNINSTALL rtmidi_uninstall CACHE STRING "" FORCE)
   FetchContent_MakeAvailable(rtmidi)
+  if(WIN32)
+    # The narrow API cuts a device's name to 31 bytes.
+    target_compile_definitions(rtmidi PRIVATE UNICODE)
+  endif()
 
   # efsw reports changes made to the workspace's folders outside megatoy.
   # The browser's storage has no outside to change it.
