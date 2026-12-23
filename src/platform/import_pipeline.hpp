@@ -21,7 +21,7 @@ inline constexpr double kQuotaSafetyFraction = 0.10;
 inline constexpr std::uint64_t kQuotaSafetyMinimum = 16 * 1024 * 1024;
 
 struct WarmedContainer {
-  std::optional<formats::ginpkg::GinPackage> package;
+  std::optional<formats::ginpkg::Package> package;
   std::vector<ym2612::Patch> instruments;
 };
 

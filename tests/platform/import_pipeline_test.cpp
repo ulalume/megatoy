@@ -229,14 +229,13 @@ TEST_CASE("mml need not compile to be accepted") {
 // a bank container a second time.
 TEST_CASE("a validated package is not parsed again by the first scan") {
   const TempDir root;
-  const auto package =
-      formats::ginpkg::save_patch(root, sample_patch(), "valid_pkg");
-  CHECK(package.has_value());
-  const auto validation = pipeline::validate_file(*package);
+  const auto package = root / "valid_pkg.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, sample_patch()));
+  const auto validation = pipeline::validate_file(package);
   CHECK(validation.valid);
   CHECK(validation.warmed_container != nullptr);
 
-  pipeline::store_warmed_container(*package, validation.warmed_container);
+  pipeline::store_warmed_container(package, validation.warmed_container);
   patches::FilesystemPatchStorage storage(root, "warm", true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);

@@ -260,9 +260,9 @@ private:
     std::string text;
     if (file.extension() == ".ginpkg") {
       const auto package = formats::ginpkg::load_package(file).value();
-      for (const auto &version : package.history()) {
-        text += algorithm_of(
-            formats::ginpkg::read_version(package, version.uuid).value());
+      for (const auto &version : package.versions) {
+        text +=
+            algorithm_of(formats::ginpkg::read_patch(version.snapshot).value());
       }
     }
     for (const auto &patch : formats::load_patch_from_file(file).patches) {

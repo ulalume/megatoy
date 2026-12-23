@@ -53,8 +53,12 @@ PatchLoadResult load_patch_from_file(const std::filesystem::path &path) {
   }
 
   const bool package = info->format == Format::Ginpkg;
-  auto patches = package ? ginpkg::read_file(path)
-                         : adapter::read_file(info->format, path);
+  std::vector<ym2612::Patch> patches;
+  if (!package) {
+    patches = adapter::read_file(info->format, path);
+  } else if (auto current = ginpkg::load_patch(path)) {
+    patches.push_back(std::move(*current));
+  }
   if (patches.empty()) {
     return {.message = info->format == Format::Mml
                            ? "No instruments found in MML file."
@@ -75,7 +79,7 @@ bool write_patch(const ym2612::Patch &patch,
                  const std::filesystem::path &path) {
   const auto *info = format_info(path);
   if (info != nullptr && info->format == Format::Ginpkg) {
-    return ginpkg::save_patch_at(path, patch).has_value();
+    return ginpkg::save_patch(path, patch);
   }
   if (info == nullptr || !is_saved_in(*info)) {
     return false;

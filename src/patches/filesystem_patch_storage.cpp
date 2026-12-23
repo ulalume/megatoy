@@ -92,16 +92,10 @@ bool FilesystemPatchStorage::load_patch(const PatchEntry &entry,
   }
   if (!entry.container_item_id.empty() &&
       formats::lowercase_extension(entry.full_path) == ".ginpkg") {
-    if (entry.container_item_id == "__current__") {
-      auto patches = formats::ginpkg::read_file(entry.full_path);
-      if (patches.size() == 1) {
-        out_patch = std::move(patches.front());
-        return true;
-      }
-      return false;
-    }
-    auto patch =
-        formats::ginpkg::read_version(entry.full_path, entry.container_item_id);
+    auto patch = formats::ginpkg::load_patch(
+        entry.full_path, entry.container_item_id == "__current__"
+                             ? std::string{}
+                             : entry.container_item_id);
     if (!patch) {
       return false;
     }
@@ -569,8 +563,8 @@ bool FilesystemPatchStorage::scan_directory(
           auto package = warmed && warmed->package
                              ? warmed->package
                              : formats::ginpkg::load_package(path);
-          auto current =
-              package ? formats::ginpkg::read_current(*package) : std::nullopt;
+          auto current = package ? formats::ginpkg::read_patch(package->current)
+                                 : std::nullopt;
           if (package && current) {
             PatchEntry container;
             container.name = path.stem().string();
@@ -590,13 +584,11 @@ bool FilesystemPatchStorage::scan_directory(
             latest.is_directory = false;
             container.children.push_back(std::move(latest));
 
-            for (auto it = package->history().rbegin();
-                 it != package->history().rend(); ++it) {
+            for (auto it = package->versions.rbegin();
+                 it != package->versions.rend(); ++it) {
               PatchEntry version;
-              auto snapshot = formats::ginpkg::read_version(*package, it->uuid);
-              version.name = it->comment && !it->comment->empty()
-                                 ? *it->comment
-                                 : it->timestamp;
+              auto snapshot = formats::ginpkg::read_patch(it->snapshot);
+              version.name = !it->comment.empty() ? it->comment : it->timestamp;
               if (snapshot && !snapshot->name.empty()) {
                 version.name += " — " + snapshot->name;
               }

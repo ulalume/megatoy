@@ -68,7 +68,8 @@ bool is_lossless(const std::string &extension) {
 /// The one patch in a package that `patch` was saved as.
 ym2612::Patch through_package(const ym2612::Patch &patch) {
   const TempDir dir;
-  const auto path = formats::ginpkg::save_patch(dir, patch, "package").value();
+  const auto path = dir / "package.ginpkg";
+  CHECK(formats::ginpkg::save_patch(path, patch));
   const auto loaded = formats::load_patch_from_file(path);
   CHECK(loaded.status == formats::PatchLoadStatus::Success);
   CHECK(loaded.patches.size() == 1);

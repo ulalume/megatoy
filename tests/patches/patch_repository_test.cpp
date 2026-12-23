@@ -59,7 +59,7 @@ TEST_CASE("container parse cache invalidates on change") {
   const auto save_version = [&](const std::string &name) {
     ym2612::Patch patch;
     patch.name = name;
-    CHECK(formats::ginpkg::save_patch(folder, patch, "versions") == package);
+    CHECK(formats::ginpkg::save_patch(package, patch));
   };
   save_version("first");
   save_version("second");

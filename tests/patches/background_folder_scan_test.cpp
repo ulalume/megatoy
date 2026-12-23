@@ -41,10 +41,9 @@ Library make_library(const fs::path &root, const std::string &name) {
   fs::create_directories(library.folder, error);
   CHECK(!error);
 
-  const auto package = formats::ginpkg::save_patch(
-      library.folder, sample_patch("Warmed"), "bank");
-  CHECK(package.has_value());
-  library.container = package->lexically_normal();
+  const auto package = library.folder / "bank.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, sample_patch("Warmed")));
+  library.container = package.lexically_normal();
   library.file_count = 1;
 
   // Single-patch files: the walk lists them without opening them, which is
