@@ -1,14 +1,10 @@
-#include "patches/background_folder_scan.hpp"
-#include "patches/chosen_workspace_folder.hpp"
 #include "support/files.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <chrono>
 #include <filesystem>
-#include <functional>
 #include <memory>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -472,61 +468,6 @@ TEST_CASE("nesting saved earlier is folded when a session starts") {
   CHECK(entry != nullptr);
   CHECK(entry->metadata.has_value());
   CHECK(entry->metadata->star_rating == 2);
-}
-
-TEST_CASE("adding a chosen folder asks before merging") {
-  LaunchedEnvironment env;
-  const auto bass = env.folder / "bass";
-  fs::create_directories(bass);
-  env.preferences.workspace().set_paths({bass});
-
-  int asked = 0;
-  std::string message;
-  const auto confirm = [&](const std::string &text, std::function<void()>) {
-    ++asked;
-    message = text;
-  };
-  patches::add_chosen_workspace_folder(env.preferences, env.folder, {},
-                                       confirm);
-  CHECK(asked == 1);
-  CHECK(message.find("\"bass\"") != std::string::npos);
-  // Nothing changes until the answer.
-  CHECK(env.preferences.workspace().paths() == std::vector<fs::path>{bass});
-
-  // A folder inside one already there is turned away without asking.
-  env.preferences.workspace().set_paths({env.folder});
-  patches::add_chosen_workspace_folder(env.preferences, bass, {}, confirm);
-  CHECK(asked == 1);
-  CHECK(env.preferences.workspace().paths() ==
-        std::vector<fs::path>{env.folder});
-}
-
-TEST_CASE("a chosen folder joins once its scan is done") {
-  LaunchedEnvironment env;
-  const auto bass = env.folder / "bass";
-  fs::create_directories(bass);
-  env.preferences.workspace().set_paths({bass});
-
-  std::function<void()> proceed;
-  int changed = 0;
-  patches::add_chosen_workspace_folder(
-      env.preferences, env.folder, [&changed]() { ++changed; },
-      [&proceed](const std::string &, std::function<void()> agreed) {
-        proceed = std::move(agreed);
-      });
-  CHECK(static_cast<bool>(proceed));
-  proceed();
-  CHECK(changed == 0);
-  CHECK(env.preferences.workspace().paths() == std::vector<fs::path>{bass});
-
-  namespace scan = patches::background_folder_scan;
-  while (scan::status().active) {
-    scan::poll_completion();
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-  CHECK(changed == 1);
-  CHECK(env.preferences.workspace().paths() ==
-        (std::vector<fs::path>{bass, env.folder}));
 }
 
 TEST_CASE("display path tells same named folders apart") {

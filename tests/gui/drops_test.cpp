@@ -141,6 +141,43 @@ warning: "deep" is already in the workspace, inside "disk".
 )");
 }
 
+TEST_CASE("adding a chosen folder asks before merging") {
+  LibraryApp app;
+  auto &workspace = app.services.preference_manager.workspace();
+  const auto bass = app.folder / "bass";
+  fs::create_directories(bass);
+  workspace.set_paths({bass});
+
+  app::add_workspace_folder(app.context, app.folder, [] {});
+  CHECK(app.question().find("\"bass\"") != std::string::npos);
+  // Nothing changes until the answer.
+  CHECK(workspace.paths() == std::vector<fs::path>{bass});
+  app.state.danger_confirmation_state.clear();
+
+  // A folder inside one already there is turned away without asking.
+  workspace.set_paths({app.folder});
+  app::add_workspace_folder(app.context, bass, [] {});
+  CHECK(app.question().empty());
+  CHECK(workspace.paths() == std::vector<fs::path>{app.folder});
+}
+
+TEST_CASE("a chosen folder joins once its scan is done") {
+  LibraryApp app;
+  auto &workspace = app.services.preference_manager.workspace();
+  const auto bass = app.folder / "bass";
+  fs::create_directories(bass);
+  workspace.set_paths({bass});
+
+  int added = 0;
+  app::add_workspace_folder(app.context, app.folder, [&added] { ++added; });
+  app.confirm();
+  CHECK(added == 0);
+  CHECK(workspace.paths() == std::vector<fs::path>{bass});
+  finish_scan();
+  CHECK(added == 1);
+  CHECK(workspace.paths() == (std::vector<fs::path>{bass, app.folder}));
+}
+
 TEST_CASE("dropped files are handed over once and after they are let go of") {
   namespace files = ui::os_file_drop;
   using Paths = std::vector<fs::path>;

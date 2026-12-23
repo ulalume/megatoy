@@ -9,10 +9,12 @@
 #include "platform/web/web_folder_import.hpp"
 #include "system/path_service.hpp"
 #else
-#include "patches/chosen_workspace_folder.hpp"
+#include "patches/background_folder_scan.hpp"
+#include "workspace/path_policy.hpp"
 #endif
 
 #include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -57,23 +59,67 @@ void request_add_workspace_folder(AppContext &ctx) {
 #endif
 }
 
-void add_workspace_folder(AppContext &ctx, const std::filesystem::path &folder,
+void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
                           std::function<void()> added) {
   auto &preferences = ctx.services.preference_manager;
 #if defined(MEGATOY_PLATFORM_WEB)
-  if (preferences.add_workspace_folder(folder)) {
+  if (preferences.add_workspace_folder(chosen)) {
     added();
   } else {
-    megatoy::status::warning("\"" + folder.filename().string() +
+    megatoy::status::warning("\"" + chosen.filename().string() +
                              "\" is already in the workspace.");
   }
 #else
-  patches::add_chosen_workspace_folder(
-      preferences, folder, std::move(added),
-      [&ctx](const std::string &message, std::function<void()> proceed) {
-        ctx.state.danger_confirmation_state.request_merge_folders(
-            message, std::move(proceed));
-      });
+  using megatoy::status::lasts::kMedium;
+  const auto &workspace = preferences.workspace();
+  // As the workspace will store it, which is what the parse cache is keyed by.
+  const auto folder = megatoy::workspace::normalize_path(chosen);
+  const std::string name = "\"" + folder.filename().string() + "\"";
+  if (const auto *outer = workspace.enclosing(folder)) {
+    megatoy::status::warning(name + " is already in the workspace, inside \"" +
+                                 outer->name + "\".",
+                             kMedium);
+    return;
+  }
+  const auto inside = workspace.enclosed_by(folder);
+  std::string merged;
+  for (const auto *inner : inside) {
+    if (preferences.workspace_folder_is_protected(inner->path)) {
+      megatoy::status::warning(name + " holds \"" + inner->name +
+                                   "\", which cannot leave the workspace.",
+                               kMedium);
+      return;
+    }
+    merged += (merged.empty() ? "\"" : ", \"") + inner->name + "\"";
+  }
+
+  // Scanned on a worker first: the first parse of a folder with thousands of
+  // banks would hold up the UI thread for seconds.
+  auto scan = [&preferences, folder, name, added = std::move(added)]() {
+    const bool started = patches::background_folder_scan::begin(
+        folder, [&preferences, folder, name, added](bool cancelled) {
+          if (cancelled) {
+            megatoy::status::info("Folder scan cancelled.");
+          } else if (preferences.add_workspace_folder(folder)) {
+            added();
+          } else {
+            megatoy::status::warning(name + " is already in the workspace.");
+          }
+        });
+    if (!started) {
+      megatoy::status::warning("Another folder scan is in progress.");
+    }
+  };
+  if (inside.empty()) {
+    scan();
+    return;
+  }
+  ctx.state.danger_confirmation_state.request(
+      "Merge Folders?",
+      name + " holds " + merged + ", already in the workspace. Merge " +
+          (inside.size() == 1 ? "it" : "them") + " into " + name +
+          "?\n\nRatings and icons are kept.",
+      "OK", std::move(scan));
 #endif
 }
 

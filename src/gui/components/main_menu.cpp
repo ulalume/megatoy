@@ -97,7 +97,7 @@ void file_menu_items(MenuBuilder &menu, UiContext &ctx) {
     menu.separator();
     // In the browser a folder is copied in rather than referenced, so it
     // is labelled for what it does.
-    const char *label = PreferenceManager::folder_add_is_import()
+    const char *label = megatoy::platform::is_web()
                             ? "Import Folder..."
                             : "Add Folder to Workspace...";
     if (menu.item(label)) {
