@@ -70,14 +70,14 @@ public:
 
   void request_access() override {
     if (status_.show_enable_button) {
-      status_ = {.message = "Requesting WebMIDI access…",
+      status_ = {.message = "Requesting WebMIDI access...",
                  .enable_button_disabled = true};
       megatoy_web_midi_request(kLastSource);
     }
   }
 
   void set_ports(std::vector<std::string> names) {
-    status_ = {.message = "WebMIDI enabled. Awaiting input…"};
+    status_ = {.message = "WebMIDI enabled. Awaiting input..."};
     ports_ = std::move(names);
   }
 
