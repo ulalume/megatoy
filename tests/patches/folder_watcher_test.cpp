@@ -31,7 +31,8 @@ bool reports_within(patches::FolderWatcher &watcher,
 }
 
 TEST_CASE("a change below a watched folder is reported") {
-  const TempDir root;
+  const TempDir temp;
+  const auto root = temp / u"\u97f3\u8272";
   fs::create_directories(root / "deep" / "er");
 
   patches::FolderWatcher watcher;
