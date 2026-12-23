@@ -12,8 +12,8 @@ namespace formats::ginpkg {
 
 struct Version {
   std::string uuid;
+  /// Both empty when the history has none.
   std::string timestamp;
-  /// Empty when there is none.
   std::string comment;
   /// Nothing when the package lacks it.
   std::optional<std::string> snapshot;

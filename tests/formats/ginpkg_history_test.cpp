@@ -4,11 +4,14 @@
 
 #include "formats/ginpkg.hpp"
 
+#include "support/package.hpp"
 #include "support/patches.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -57,6 +60,47 @@ TEST_CASE("saving again archives the patch before") {
 
   package.save("third", 3);
   CHECK(package.history().size() == 2);
+}
+
+TEST_CASE("versions missing from the history are kept") {
+  Package package;
+  package.save("first", 1);
+  package.save("second", 2);
+  package.save("third", 3);
+  const auto before = package.history();
+  CHECK(before.size() == 2);
+
+  std::optional<std::string> history;
+  DOCTEST_SUBCASE("no history") {}
+  DOCTEST_SUBCASE("not JSON") { history = "{\"versions\": [{\"uu"; }
+  DOCTEST_SUBCASE("no versions") { history = "{}"; }
+  DOCTEST_SUBCASE("one version") {
+    history = "{\"versions\": [{\"uuid\": \"" + before[1].uuid +
+              "\", \"timestamp\": \"2026-12-23T00:00:00Z\"}]}";
+  }
+  DOCTEST_SUBCASE("a version without its time") {
+    history = "{\"versions\": [{\"uuid\": \"" + before[0].uuid +
+              "\"}, {\"uuid\": \"" + before[1].uuid + "\"}]}";
+  }
+  auto files = read_package_files(package.path);
+  std::erase_if(files,
+                [](const auto &file) { return file.first == "history.json"; });
+  if (history) {
+    files.emplace_back("history.json", *history);
+  }
+  files.emplace_back("__MACOSX/._current.gin", "not a version");
+  write_package_files(package.path, files);
+
+  package.save("fourth", 4);
+  const auto after = package.history();
+  CHECK(after.size() == 3);
+  const std::vector<std::string> names{"first", "second", "third"};
+  for (std::size_t index = 0; index < after.size(); ++index) {
+    const auto patch =
+        formats::ginpkg::load_patch(package.path, after[index].uuid);
+    CHECK(patch.has_value());
+    CHECK(patch->name == names[index]);
+  }
 }
 
 } // namespace
