@@ -6,202 +6,176 @@
 #include "core/status.hpp"
 #include "gui/components/common.hpp"
 #include "platform/web/web_folder_import.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
 #include <imgui.h>
-#include <sstream>
+#include <string>
 
 namespace ui {
 namespace {
 
 constexpr const char *kSelectionPopupId = "Import Folder###ImportSelection";
+constexpr const char *kConfirmTitle = "Import Folder";
+constexpr const char *kProgressTitle = "Importing Folder";
+constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoMove |
+                                    ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_AlwaysAutoResize;
+constexpr ImVec2 kButtonSize(120, 0);
+
+/// A dialog that fits its contents, opened unless it is: re-opening it every
+/// frame resets popup state and can swallow clicks. Ended by ImGui::EndPopup()
+/// when it returns true.
+bool begin_dialog(const char *title) {
+  if (!ImGui::IsPopupOpen(title)) {
+    ImGui::OpenPopup(title);
+  }
+  ui::center_next_window();
+  if (!ImGui::BeginPopupModal(title, nullptr, kFlags)) {
+    return false;
+  }
+  ui::force_center_window();
+  return true;
+}
+
+void close_dialog(const char *title) {
+  if (ImGui::IsPopupOpen(title) &&
+      ImGui::BeginPopupModal(title, nullptr, kFlags)) {
+    ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  }
+}
+
+/// `part` of `total`; moves without end while the total is not known.
+void progress_bar(std::uint64_t part, std::uint64_t total, bool known = true) {
+  const float fraction =
+      !known ? static_cast<float>(-1.0 * ImGui::GetTime())
+      : total == 0
+          ? 0.0f
+          : std::clamp(static_cast<float>(part) / static_cast<float>(total),
+                       0.0f, 1.0f);
+  ImGui::ProgressBar(fraction, ImVec2(360, 0));
+}
 
 std::string format_megabytes(std::uint64_t bytes) {
-  std::ostringstream stream;
-  stream.setf(std::ios::fixed);
-  stream.precision(bytes >= 10 * 1024 * 1024 ? 1 : 2);
-  stream << static_cast<double>(bytes) / (1024.0 * 1024.0);
-  return stream.str();
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.*f", bytes >= 10 * 1024 * 1024 ? 1 : 2,
+                static_cast<double>(bytes) / (1024.0 * 1024.0));
+  return text;
+}
+
+using namespace platform::web;
+
+void render_selection(const FolderSelectionProgress &selection) {
+  if (!begin_dialog(kSelectionPopupId)) {
+    return;
+  }
+  const bool waiting = selection.phase == SelectionPhase::WaitingForPicker;
+  const auto scanned = static_cast<unsigned long long>(selection.scanned);
+  const auto total = static_cast<unsigned long long>(selection.total);
+  if (waiting) {
+    ImGui::TextUnformatted("Choose a folder to import.");
+    ImGui::TextDisabled("Large folders can take the browser a while to "
+                        "read after you choose.");
+    ImGui::TextDisabled("You can close this dialog; the import will continue.");
+  } else if (total > 0) {
+    ImGui::Text("Scanning selection: %llu / %llu files...", scanned, total);
+  } else if (selection.is_drop) {
+    ImGui::Text("Scanning dropped folder: %llu files...", scanned);
+  } else {
+    ImGui::Text("Scanning selection: %llu files...", scanned);
+  }
+  progress_bar(scanned, total, !waiting && total > 0);
+  ImGui::Spacing();
+  if (ImGui::Button(waiting ? "Close" : "Cancel", kButtonSize)) {
+    ImGui::CloseCurrentPopup();
+    if (waiting) {
+      // The browser's chooser cannot be stopped from here: the selection
+      // stays, hidden, which keeps a second chooser from being queued behind
+      // it, and the dialog returns when the files arrive.
+      dismiss_folder_selection();
+    } else {
+      cancel_folder_selection();
+    }
+  }
+  ImGui::EndPopup();
+}
+
+void render_confirmation(const FolderImportProgress &request) {
+  if (!begin_dialog(kConfirmTitle)) {
+    return;
+  }
+  ImGui::TextWrapped("Import %zu files (%s MB) from \"%s\"?",
+                     request.kept_count,
+                     format_megabytes(request.kept_bytes).c_str(),
+                     request.folder_name.c_str());
+  if (request.filtered_count > 0) {
+    ImGui::TextDisabled("%zu unrelated files skipped", request.filtered_count);
+  }
+  if (request.quota_remaining >= 0) {
+    ImGui::TextDisabled(
+        "Browser storage remaining: %s MB",
+        format_megabytes(static_cast<std::uint64_t>(request.quota_remaining))
+            .c_str());
+  }
+  ImGui::Spacing();
+  const bool cancelled = ImGui::Button("Cancel", kButtonSize);
+  ImGui::SameLine();
+  if (ImGui::Button("Import", kButtonSize) || cancelled) {
+    ImGui::CloseCurrentPopup();
+    decide_folder_import(!cancelled);
+  }
+  ImGui::EndPopup();
+}
+
+void render_progress(const FolderImportProgress &request) {
+  if (!begin_dialog(kProgressTitle)) {
+    return;
+  }
+  const bool copying = request.phase == ImportPhase::Copying;
+  if (request.cancel_requested) {
+    ImGui::TextUnformatted("Cancelling...");
+  } else {
+    ImGui::Text("%s %zu/%zu...",
+                copying                                    ? "Copying"
+                : request.phase == ImportPhase::Validating ? "Validating"
+                                                           : "Saving",
+                request.current_files, request.total_files);
+  }
+  if (copying && request.total_bytes > 0) {
+    progress_bar(request.current_bytes, request.total_bytes);
+  } else {
+    progress_bar(request.current_files, request.total_files);
+  }
+  ImGui::Spacing();
+  ImGui::BeginDisabled(request.cancel_requested);
+  if (ImGui::Button("Cancel", kButtonSize)) {
+    cancel_folder_import();
+  }
+  ImGui::EndDisabled();
+  ImGui::EndPopup();
 }
 
 } // namespace
 
-using namespace platform::web;
-
 void render_folder_import_ui() {
   advance_folder_import();
-
   if (take_folder_import_finished()) {
-    const char *title = ImGui::IsPopupOpen("Importing Folder")
-                            ? "Importing Folder"
-                            : "Import Folder";
-    if (ImGui::IsPopupOpen(title) &&
-        ImGui::BeginPopupModal(title, nullptr,
-                               ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoResize |
-                                   ImGuiWindowFlags_AlwaysAutoResize)) {
-      ImGui::CloseCurrentPopup();
-      ImGui::EndPopup();
-    }
+    close_dialog(kProgressTitle);
+    close_dialog(kConfirmTitle);
   }
-
   if (take_folder_selection_finished()) {
-    if (ImGui::IsPopupOpen(kSelectionPopupId) &&
-        ImGui::BeginPopupModal(kSelectionPopupId, nullptr,
-                               ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoResize |
-                                   ImGuiWindowFlags_AlwaysAutoResize)) {
-      ImGui::CloseCurrentPopup();
-      ImGui::EndPopup();
-    }
+    close_dialog(kSelectionPopupId);
   }
-
-  // The active-import modals take over the moment the selection resolves; by
-  // construction the two never coexist, but the guard keeps it that way. A
-  // hidden slot (cancelled while the browser owned the flow) renders nothing.
-  if (const auto progress = folder_selection_progress()) {
-    const auto &selection = *progress;
-    // Open on the edge only, as with the import modals below.
-    if (!ImGui::IsPopupOpen(kSelectionPopupId)) {
-      ImGui::OpenPopup(kSelectionPopupId);
-    }
-    ui::center_next_window();
-    if (ImGui::BeginPopupModal(kSelectionPopupId, nullptr,
-                               ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoResize |
-                                   ImGuiWindowFlags_AlwaysAutoResize)) {
-      ui::force_center_window();
-      const auto phase = selection.phase;
-      if (phase == SelectionPhase::WaitingForPicker) {
-        ImGui::TextUnformatted("Choose a folder to import.");
-        ImGui::TextDisabled("Large folders can take the browser a while to "
-                            "read after you choose.");
-        ImGui::TextDisabled(
-            "You can close this dialog; the import will continue.");
-        ImGui::ProgressBar(static_cast<float>(-1.0 * ImGui::GetTime()),
-                           ImVec2(360, 0));
-      } else {
-        const auto scanned = static_cast<unsigned long long>(selection.scanned);
-        const auto total = static_cast<unsigned long long>(selection.total);
-        if (total == 0) {
-          if (selection.is_drop) {
-            ImGui::Text("Scanning dropped folder: %llu files...", scanned);
-          } else {
-            ImGui::Text("Scanning selection: %llu files...", scanned);
-          }
-          ImGui::ProgressBar(static_cast<float>(-1.0 * ImGui::GetTime()),
-                             ImVec2(360, 0));
-        } else {
-          ImGui::Text("Scanning selection: %llu / %llu files...", scanned,
-                      total);
-          ImGui::ProgressBar(std::clamp(static_cast<float>(scanned) /
-                                            static_cast<float>(total),
-                                        0.0f, 1.0f),
-                             ImVec2(360, 0));
-        }
-      }
-      ImGui::Spacing();
-      if (phase == SelectionPhase::WaitingForPicker) {
-        // The browser owns the chooser flow and cannot be stopped from here,
-        // so this button only dismisses the dialog. The slot stays held --
-        // hidden -- which keeps a second picker from being queued behind the
-        // pending one, and the dialog returns when the files arrive. To
-        // abort, the user cancels the browser's own dialog, whose cancel
-        // event frees the slot.
-        if (ImGui::Button("Close", ImVec2(120, 0))) {
-          ImGui::CloseCurrentPopup();
-          dismiss_folder_selection();
-        }
-      } else if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-        // The files are already ours; destroying the slot is enough. Any
-        // JavaScript still holding the token sees an unknown token, reads
-        // it as abandoned and unwinds silently.
-        ImGui::CloseCurrentPopup();
-        cancel_folder_selection();
-      }
-      ImGui::EndPopup();
-    }
+  // A selection put out of sight while the browser has the flow is none.
+  if (const auto selection = folder_selection_progress()) {
+    render_selection(*selection);
   }
-
-  if (const auto progress = folder_import_progress()) {
-    const auto &request = *progress;
-    const auto phase = request.phase;
-    if (phase == ImportPhase::AwaitingConfirmation) {
-      // Open on the edge only: re-opening an already-open popup every frame
-      // resets popup state and can swallow clicks (see confirmation_dialog).
-      if (!ImGui::IsPopupOpen("Import Folder")) {
-        ImGui::OpenPopup("Import Folder");
-      }
-      ui::center_next_window();
-      if (ImGui::BeginPopupModal("Import Folder", nullptr,
-                                 ImGuiWindowFlags_NoMove |
-                                     ImGuiWindowFlags_NoResize |
-                                     ImGuiWindowFlags_AlwaysAutoResize)) {
-        ui::force_center_window();
-        ImGui::TextWrapped("Import %zu files (%s MB) from \"%s\"?",
-                           request.kept_count,
-                           format_megabytes(request.kept_bytes).c_str(),
-                           request.folder_name.c_str());
-        if (request.filtered_count > 0) {
-          ImGui::TextDisabled("%zu unrelated files skipped",
-                              request.filtered_count);
-        }
-        if (request.quota_remaining >= 0) {
-          ImGui::TextDisabled("Browser storage remaining: %s MB",
-                              format_megabytes(static_cast<std::uint64_t>(
-                                                   request.quota_remaining))
-                                  .c_str());
-        }
-        ImGui::Spacing();
-        if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-          ImGui::CloseCurrentPopup();
-          decide_folder_import(false);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Import", ImVec2(120, 0))) {
-          decide_folder_import(true);
-          ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-      }
+  if (const auto request = folder_import_progress()) {
+    if (request->phase == ImportPhase::AwaitingConfirmation) {
+      render_confirmation(*request);
     } else {
-      if (!ImGui::IsPopupOpen("Importing Folder")) {
-        ImGui::OpenPopup("Importing Folder");
-      }
-      ui::center_next_window();
-      if (ImGui::BeginPopupModal("Importing Folder", nullptr,
-                                 ImGuiWindowFlags_NoMove |
-                                     ImGuiWindowFlags_NoResize |
-                                     ImGuiWindowFlags_AlwaysAutoResize)) {
-        ui::force_center_window();
-        const auto current = request.current_files;
-        const auto total = request.total_files;
-        const char *label = phase == ImportPhase::Copying      ? "Copying"
-                            : phase == ImportPhase::Validating ? "Validating"
-                                                               : "Saving";
-        if (request.cancel_requested) {
-          ImGui::TextUnformatted("Cancelling...");
-        } else {
-          ImGui::Text("%s %zu/%zu...", label, current, total);
-        }
-        float fraction = total == 0 ? 0.0f
-                                    : static_cast<float>(current) /
-                                          static_cast<float>(total);
-        if (phase == ImportPhase::Copying) {
-          const auto current_bytes = request.current_bytes;
-          const auto total_bytes = request.total_bytes;
-          if (total_bytes > 0) {
-            fraction = static_cast<float>(current_bytes) /
-                       static_cast<float>(total_bytes);
-          }
-        }
-        ImGui::ProgressBar(std::clamp(fraction, 0.0f, 1.0f), ImVec2(360, 0));
-        ImGui::Spacing();
-        ImGui::BeginDisabled(request.cancel_requested);
-        if (ImGui::Button("Cancel", ImVec2(120, 0))) {
-          cancel_folder_import();
-        }
-        ImGui::EndDisabled();
-        ImGui::EndPopup();
-      }
+      render_progress(*request);
     }
   }
 }
