@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <utility>
 
 namespace patch_lab {
 namespace {
@@ -22,63 +24,42 @@ bool is_carrier(const ChannelInstrument &instrument, std::size_t index) {
   return index >= ym2612::algorithm_modulator_count[instrument.algorithm];
 }
 
-/// The enabled carrier `better` prefers over all others.
-template <typename Better>
-const OperatorSettings *pick_carrier(const ChannelInstrument &instrument,
-                                     Better better) {
+/// The first enabled carrier, or modulator, with the lowest `key`.
+template <typename Key>
+const OperatorSettings *lowest(const ChannelInstrument &instrument,
+                               bool carrier, Key key) {
   const OperatorSettings *picked = nullptr;
   for (std::size_t i = 0; i < 4; ++i) {
     const auto &op = instrument.operators[i];
-    if (op.enable && is_carrier(instrument, i) &&
-        (picked == nullptr || better(op, *picked))) {
+    if (op.enable && is_carrier(instrument, i) == carrier &&
+        (picked == nullptr ||
+         std::invoke(key, op) < std::invoke(key, *picked))) {
       picked = &op;
     }
   }
   return picked;
 }
 
-const OperatorSettings *loudest_carrier(const ChannelInstrument &instrument) {
-  return pick_carrier(instrument,
-                      [](const OperatorSettings &a, const OperatorSettings &b) {
-                        return a.total_level < b.total_level;
-                      });
-}
-
-const OperatorSettings *fastest_carrier(const ChannelInstrument &instrument) {
-  return pick_carrier(instrument,
-                      [](const OperatorSettings &a, const OperatorSettings &b) {
-                        return a.attack_rate > b.attack_rate;
-                      });
-}
-
-/// The carrier that holds its level longest once its attack is over.
-const OperatorSettings *held_carrier(const ChannelInstrument &instrument) {
-  return pick_carrier(instrument,
-                      [](const OperatorSettings &a, const OperatorSettings &b) {
-                        return a.sustain_level != b.sustain_level
-                                   ? a.sustain_level < b.sustain_level
-                                   : a.decay_rate < b.decay_rate;
-                      });
-}
-
-const OperatorSettings *longest_release(const ChannelInstrument &instrument) {
-  return pick_carrier(instrument,
-                      [](const OperatorSettings &a, const OperatorSettings &b) {
-                        return a.release_rate < b.release_rate;
-                      });
-}
-
-const OperatorSettings *
-strongest_modulator(const ChannelInstrument &instrument) {
-  const OperatorSettings *picked = nullptr;
-  for (std::size_t i = 0; i < 4; ++i) {
-    const auto &op = instrument.operators[i];
-    if (op.enable && !is_carrier(instrument, i) &&
-        (picked == nullptr || op.total_level < picked->total_level)) {
-      picked = &op;
-    }
+/// The operator `tweak` is read from; null when no enabled one counts.
+const OperatorSettings *heard_operator(const ChannelInstrument &instrument,
+                                       Tweak tweak) {
+  switch (tweak) {
+  case Tweak::Volume:
+    return lowest(instrument, true, &OperatorSettings::total_level);
+  case Tweak::Brightness:
+    return lowest(instrument, false, &OperatorSettings::total_level);
+  case Tweak::Attack:
+    return lowest(instrument, true,
+                  [](const OperatorSettings &op) { return -op.attack_rate; });
+  case Tweak::Decay:
+    // The one that holds its level longest once its attack is over.
+    return lowest(instrument, true, [](const OperatorSettings &op) {
+      return std::pair(op.sustain_level, op.decay_rate);
+    });
+  case Tweak::Release:
+    return lowest(instrument, true, &OperatorSettings::release_rate);
   }
-  return picked;
+  return nullptr;
 }
 
 uint8_t moved(int value, int shift, int low, int high) {
@@ -86,14 +67,8 @@ uint8_t moved(int value, int shift, int low, int high) {
 }
 
 bool any_carrier_audible(const ChannelInstrument &instrument) {
-  for (std::size_t i = 0; i < 4; ++i) {
-    const auto &op = instrument.operators[i];
-    if (op.enable && is_carrier(instrument, i) &&
-        op.total_level < kSilentTotalLevel) {
-      return true;
-    }
-  }
-  return false;
+  const auto *loudest = heard_operator(instrument, Tweak::Volume);
+  return loudest != nullptr && loudest->total_level < kSilentTotalLevel;
 }
 
 /// Whether Volume moves operator `i`. A silent carrier adds nothing to the
@@ -188,31 +163,22 @@ ChannelInstrument shifted(const ChannelInstrument &base, Tweak tweak,
 
 std::optional<int> tweak_value(const ChannelInstrument &instrument,
                                Tweak tweak) {
-  if (tweak == Tweak::Brightness) {
-    const auto *modulator = strongest_modulator(instrument);
-    if (modulator == nullptr) {
-      return std::nullopt;
-    }
-    return 127 - modulator->total_level;
-  }
-
-  if (loudest_carrier(instrument) == nullptr) {
+  const auto *op = heard_operator(instrument, tweak);
+  if (op == nullptr) {
     return std::nullopt;
   }
   switch (tweak) {
   case Tweak::Volume:
-    return 127 - loudest_carrier(instrument)->total_level;
+  case Tweak::Brightness:
+    return 127 - op->total_level;
   case Tweak::Attack:
-    return fastest_carrier(instrument)->attack_rate;
-  case Tweak::Decay: {
-    const auto *op = held_carrier(instrument);
+    return op->attack_rate;
+  case Tweak::Decay:
     return op->decay_rate + op->sustain_level * 2;
-  }
   case Tweak::Release:
-    return longest_release(instrument)->release_rate;
-  default:
-    return std::nullopt;
+    return op->release_rate;
   }
+  return std::nullopt;
 }
 
 TweakRange tweak_range(const ChannelInstrument &instrument, Tweak tweak) {
@@ -288,13 +254,13 @@ std::array<TweakFields, 4> tweak_fields(const ChannelInstrument &instrument,
 }
 
 std::optional<TweakShape> tweak_shape(const ChannelInstrument &instrument) {
-  const auto *loudest = loudest_carrier(instrument);
+  const auto *loudest = heard_operator(instrument, Tweak::Volume);
   if (loudest == nullptr) {
     return std::nullopt;
   }
-  const auto *fastest = fastest_carrier(instrument);
-  const auto *held = held_carrier(instrument);
-  const auto *released = longest_release(instrument);
+  const auto *fastest = heard_operator(instrument, Tweak::Attack);
+  const auto *held = heard_operator(instrument, Tweak::Decay);
+  const auto *released = heard_operator(instrument, Tweak::Release);
   const auto fraction = [](int value, int top) {
     return static_cast<float>(value) / static_cast<float>(top);
   };
@@ -312,35 +278,23 @@ std::optional<TweakShape> tweak_shape(const ChannelInstrument &instrument) {
 }
 
 std::string tweak_text(const ChannelInstrument &instrument, Tweak tweak) {
-  const auto value = tweak_value(instrument, tweak);
-  if (!value) {
+  const auto *op = heard_operator(instrument, tweak);
+  if (op == nullptr) {
     return "-";
   }
-  char text[32];
   switch (tweak) {
   case Tweak::Volume:
-    std::snprintf(text, sizeof(text), "Carrier TL %d",
-                  loudest_carrier(instrument)->total_level);
-    return text;
+    return "Carrier TL " + std::to_string(op->total_level);
   case Tweak::Brightness:
-    std::snprintf(text, sizeof(text), "Modulator TL %d",
-                  strongest_modulator(instrument)->total_level);
-    return text;
+    return "Modulator TL " + std::to_string(op->total_level);
   case Tweak::Attack:
-    std::snprintf(text, sizeof(text), "AR %d", *value);
-    return text;
-  case Tweak::Decay: {
-    const auto *op = held_carrier(instrument);
-    std::snprintf(text, sizeof(text), "DR %d  SL %d", op->decay_rate,
-                  op->sustain_level);
-    return text;
-  }
-  case Tweak::Release: {
-    const auto *op = longest_release(instrument);
-    std::snprintf(text, sizeof(text), "RR %d  SR %d", op->release_rate,
-                  op->sustain_rate);
-    return text;
-  }
+    return "AR " + std::to_string(op->attack_rate);
+  case Tweak::Decay:
+    return "DR " + std::to_string(op->decay_rate) + "  SL " +
+           std::to_string(op->sustain_level);
+  case Tweak::Release:
+    return "RR " + std::to_string(op->release_rate) + "  SR " +
+           std::to_string(op->sustain_rate);
   }
   return {};
 }
