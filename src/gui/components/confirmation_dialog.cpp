@@ -162,8 +162,7 @@ void render_confirmation_dialog(UiContext &ctx) {
     // The labels do not all fit the standard width, so the row is measured
     // rather than assumed. Discarding stands apart at the left, away from
     // the answers that keep the changes.
-    const bool offers_save =
-        patches::confirmation_offers_save(confirmation_state);
+    const bool offers_save = document != 0;
     const float discard_width = button_width("Discard Changes");
     const float cancel_width = button_width("Cancel");
     const float save_width =

@@ -144,7 +144,7 @@ success: Saved other/a.dmp
 /// The question an exit asks; none when the app may close.
 std::string ask_to_exit(LibraryApp &app) {
   app.state.exit_requested = false;
-  app.state.confirmation_state = patches::exit_confirmation(app.session);
+  app.state.confirmation_state = app::exit_confirmation(app.session);
   return app.question();
 }
 

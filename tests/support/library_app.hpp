@@ -127,7 +127,7 @@ struct LibraryApp : App {
     if (const auto &unsaved = state.confirmation_state;
         unsaved.show_unsaved_changes_dialog) {
       return unsaved.dialog_message +
-             (patches::confirmation_offers_save(unsaved) ? "\n[Save]" : "");
+             (unsaved.pending_document != 0 ? "\n[Save]" : "");
     }
     return {};
   }

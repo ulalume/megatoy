@@ -82,7 +82,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/formats/patch_loader.cpp
   src/formats/ym2612_format_adapter.cpp
   src/formats/patch_registry.cpp
-  src/patches/document_confirmation.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/patches/patch_entry_actions.cpp

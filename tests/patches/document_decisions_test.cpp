@@ -1,4 +1,4 @@
-#include "patches/document_confirmation.hpp"
+#include "app/document_actions.hpp"
 #include "patches/save_controls.hpp"
 #include "support/session_test_environment.hpp"
 
@@ -24,11 +24,9 @@ void check_document(session_tests::Environment &env,
   } else {
     CHECK(clean.save_tooltip == "Choose a filename and format");
   }
-  CHECK(!patches::exit_confirmation(session).show_unsaved_changes_dialog);
+  CHECK(!app::exit_confirmation(session).show_unsaved_changes_dialog);
 
-  auto close = patches::close_document_decision(&document);
-  CHECK(close.action == patches::CloseDocumentAction::Close);
-  CHECK(!close.confirmation.show_unsaved_changes_dialog);
+  CHECK(!app::close_confirmation(document).show_unsaved_changes_dialog);
 
   document.patch().instrument.feedback ^= 1;
   CHECK(document.is_modified());
@@ -43,11 +41,9 @@ void check_document(session_tests::Environment &env,
     CHECK(changed.save_tooltip == "Choose a filename and format");
   }
 
-  const auto exit = patches::exit_confirmation(session);
+  const auto exit = app::exit_confirmation(session);
   CHECK(exit.show_unsaved_changes_dialog);
-  CHECK(exit.operation == patches::ConfirmationState::Operation::Exit);
-  CHECK(exit.exit_can_save == in_place);
-  CHECK(patches::confirmation_offers_save(exit) == in_place);
+  CHECK(exit.operation == AppState::ConfirmationState::Operation::Exit);
   CHECK(exit.pending_document == (in_place ? document.id() : 0));
   const auto name = patches::document_label(document);
   CHECK(exit.dialog_message ==
@@ -55,14 +51,11 @@ void check_document(session_tests::Environment &env,
                   : "You have unsaved changes. Do you want to discard them "
                     "and exit?"));
 
-  close = patches::close_document_decision(&document);
-  CHECK(close.action == patches::CloseDocumentAction::Ask);
-  CHECK(close.confirmation.show_unsaved_changes_dialog);
-  CHECK(patches::confirmation_offers_save(close.confirmation));
-  CHECK(close.confirmation.operation ==
-        patches::ConfirmationState::Operation::Close);
-  CHECK(close.confirmation.pending_document == document.id());
-  CHECK(close.confirmation.dialog_message ==
+  const auto close = app::close_confirmation(document);
+  CHECK(close.show_unsaved_changes_dialog);
+  CHECK(close.operation == AppState::ConfirmationState::Operation::Close);
+  CHECK(close.pending_document == document.id());
+  CHECK(close.dialog_message ==
         "Save changes to \"" + name + "\" before closing?");
   CHECK(session.find_document(document.id()) == &document);
   CHECK(document.is_modified());
@@ -71,9 +64,8 @@ void check_document(session_tests::Environment &env,
 TEST_CASE("document flows") {
   session_tests::Environment env;
   auto &session = env.session;
-  CHECK(patches::close_document_decision(nullptr).action ==
-        patches::CloseDocumentAction::Ignore);
-  CHECK(!patches::exit_confirmation(session).show_unsaved_changes_dialog);
+  CHECK(!session.can_close_document(0));
+  CHECK(!app::exit_confirmation(session).show_unsaved_changes_dialog);
   CHECK(session.current_patch_path().empty());
   CHECK(!session.can_save_in_place());
   CHECK(!session.current_patch_is_user_patch());
@@ -121,19 +113,18 @@ TEST_CASE("document flows") {
   check_document(env, outside, true, "Overwrite");
 
   writable.patch().instrument.feedback = 6;
-  const auto several = patches::exit_confirmation(session);
+  const auto several = app::exit_confirmation(session);
   CHECK(several.show_unsaved_changes_dialog);
-  CHECK(!several.exit_can_save);
   CHECK(several.pending_document == 0);
   CHECK(several.dialog_message ==
         "2 patches have unsaved changes. Do you want to discard them and "
         "exit?");
   bank.patch().instrument.feedback = 5;
-  CHECK(patches::exit_confirmation(session).dialog_message ==
+  CHECK(app::exit_confirmation(session).dialog_message ==
         "3 patches have unsaved changes. Do you want to discard them and "
         "exit?");
   session.mark_all_clean();
-  CHECK(!patches::exit_confirmation(session).show_unsaved_changes_dialog);
+  CHECK(!app::exit_confirmation(session).show_unsaved_changes_dialog);
 }
 
 TEST_CASE("labels") {
@@ -142,9 +133,8 @@ TEST_CASE("labels") {
   document.set_path("folder/fallback.dmp");
   CHECK(patches::document_label(document) == "fallback");
   document.patch().name = "Name \"with quotes\"";
-  CHECK(
-      patches::close_document_decision(&document).confirmation.dialog_message ==
-      "Save changes to \"Name \"with quotes\"\" before closing?");
+  CHECK(app::close_confirmation(document).dialog_message ==
+        "Save changes to \"Name \"with quotes\"\" before closing?");
 }
 
 } // namespace

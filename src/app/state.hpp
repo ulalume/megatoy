@@ -3,7 +3,6 @@
 #include "app/input_state.hpp"
 #include "app/operator_selection.hpp"
 #include "formats/patch_registry.hpp"
-#include "patches/document_confirmation.hpp"
 #include "patches/patch_document.hpp"
 #include "patches/patch_metadata.hpp"
 #include "preferences/preference_manager.hpp"
@@ -57,8 +56,18 @@ struct AppState {
     ApplyPatch apply;
   } drop_state;
 
-  using ConfirmationState = patches::ConfirmationState;
-  ConfirmationState confirmation_state;
+  /// The question about unsaved changes, before a document or the app closes.
+  struct ConfirmationState {
+    bool show_unsaved_changes_dialog = false;
+    std::string dialog_message;
+    enum class Operation {
+      Close,
+      Exit,
+    } operation = Operation::Exit;
+    /// The document Save saves: the one a Close is about, or the only changed
+    /// one of an Exit when it has a file to go to. 0 offers no Save.
+    patches::DocumentId pending_document = 0;
+  } confirmation_state;
 
   struct DangerConfirmationState {
     bool requested = false;

@@ -149,22 +149,54 @@ void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
   }
 }
 
+AppState::ConfirmationState
+close_confirmation(const patches::PatchDocument &document) {
+  if (!document.is_modified()) {
+    return {};
+  }
+  return {true,
+          "Save changes to \"" + patches::document_label(document) +
+              "\" before closing?",
+          AppState::ConfirmationState::Operation::Close, document.id()};
+}
+
+AppState::ConfirmationState
+exit_confirmation(const patches::PatchSession &session) {
+  constexpr auto kExit = AppState::ConfirmationState::Operation::Exit;
+  const auto modified = session.modified_document_count();
+  if (modified == 0) {
+    return {};
+  }
+  if (modified > 1) {
+    return {true,
+            std::to_string(modified) +
+                " patches have unsaved changes. Do you want to discard them "
+                "and exit?",
+            kExit};
+  }
+  for (const auto &document : session.documents()) {
+    if (document->is_modified() && session.can_save_in_place(*document)) {
+      return {true,
+              "Save changes to \"" + patches::document_label(*document) +
+                  "\" before exiting?",
+              kExit, document->id()};
+    }
+  }
+  return {true,
+          "You have unsaved changes. Do you want to discard them and exit?",
+          kExit};
+}
+
 void request_close_document(AppContext &ctx, patches::DocumentId document) {
-  auto &session = ctx.services.patch_session;
+  const auto &session = ctx.services.patch_session;
   if (!session.can_close_document(document)) {
     return;
   }
-  auto decision =
-      patches::close_document_decision(session.find_document(document));
-  switch (decision.action) {
-  case patches::CloseDocumentAction::Ignore:
-    return;
-  case patches::CloseDocumentAction::Close:
+  const auto question = close_confirmation(*session.find_document(document));
+  if (question.show_unsaved_changes_dialog) {
+    ctx.state.confirmation_state = question;
+  } else {
     close_document(ctx, document);
-    return;
-  case patches::CloseDocumentAction::Ask:
-    ctx.state.confirmation_state = std::move(decision.confirmation);
-    return;
   }
 }
 

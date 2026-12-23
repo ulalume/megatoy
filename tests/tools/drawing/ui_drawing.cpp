@@ -623,7 +623,9 @@ void documents(Stage &s) {
 }
 
 void dialogs(Stage &s) {
-  s.app.state.confirmation_state = AppState::ConfirmationState::exit(2);
+  s.app.state.confirmation_state = {
+      true, "2 patches have unsaved changes. Do you want to discard them and "
+            "exit?"};
   s.shot("quit with changes");
   s.click("Cancel");
   s.app.state.danger_confirmation_state.request("Title", "Message", "Do It",
@@ -671,7 +673,8 @@ void tour(Stage &s) {
   s.press(ImGuiKey_Escape);
   s.app.state.open_preferences = true;
   s.shot("preferences");
-  s.app.state.confirmation_state = AppState::ConfirmationState::exit();
+  s.app.state.confirmation_state = {
+      true, "You have unsaved changes. Do you want to discard them and exit?"};
   s.shot("dialog");
 }
 
