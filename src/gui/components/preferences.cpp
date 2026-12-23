@@ -601,12 +601,8 @@ void render_midi_page(UiContext &ctx) {
   if (!status.message.empty()) {
     ImGui::TextWrapped("%s", status.message.c_str());
   }
-  if (status.show_enable_button) {
-    ImGui::BeginDisabled(status.enable_button_disabled);
-    if (ImGui::Button("Enable WebMIDI")) {
-      ctx.midi->request_access();
-    }
-    ImGui::EndDisabled();
+  if (status.show_enable_button && ImGui::Button("Enable WebMIDI")) {
+    ctx.midi->request_access();
   }
 
   const auto &devices = ctx.state.connected_midi_inputs;

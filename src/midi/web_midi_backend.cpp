@@ -70,8 +70,7 @@ public:
 
   void request_access() override {
     if (status_.show_enable_button) {
-      status_ = {.message = "Requesting WebMIDI access...",
-                 .enable_button_disabled = true};
+      status_ = {.message = "Requesting WebMIDI access..."};
       megatoy_web_midi_request(kLastSource);
     }
   }

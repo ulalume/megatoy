@@ -82,7 +82,6 @@ public:
   struct StatusInfo {
     std::string message;
     bool show_enable_button = false;
-    bool enable_button_disabled = false;
   };
 
   virtual ~MidiBackend() = default;
@@ -95,7 +94,7 @@ public:
 
   // Optional status reporting (e.g., WebMIDI permission state).
   virtual StatusInfo status() const {
-    return {"System MIDI backend active.", false, false};
+    return {.message = "System MIDI backend active."};
   }
 
   // Optional permission request hook (WebMIDI).
