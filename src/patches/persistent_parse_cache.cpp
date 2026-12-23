@@ -1,11 +1,10 @@
 #include "patches/persistent_parse_cache.hpp"
 
-#include "core/file_replace.hpp"
+#include "core/files.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <fstream>
-#include <iterator>
 #include <nlohmann/json.hpp>
 #include <system_error>
 #include <vector>
@@ -95,18 +94,11 @@ void PersistentParseCache::load(std::filesystem::path file_path) {
   dirty_ = false;
 
   try {
-    std::error_code error;
-    if (!std::filesystem::exists(file_path_, error) || error) {
+    const auto bytes = megatoy::files::read_bytes(file_path_);
+    if (!bytes) {
       return;
     }
-
-    std::ifstream input(file_path_, std::ios::binary);
-    if (!input) {
-      return;
-    }
-    const std::string text((std::istreambuf_iterator<char>(input)),
-                           std::istreambuf_iterator<char>());
-    const auto json = nlohmann::json::parse(text, nullptr, false);
+    const auto json = nlohmann::json::parse(*bytes, nullptr, false);
     if (json.is_discarded() || !json.is_object() ||
         json.value("version", 0) != kSchemaVersion ||
         !json.contains("entries") || !json.at("entries").is_array()) {

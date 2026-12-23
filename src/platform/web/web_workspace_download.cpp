@@ -2,13 +2,12 @@
 
 #if defined(MEGATOY_PLATFORM_WEB)
 
+#include "core/files.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/file_system.hpp"
 #include "platform/web/web_download.hpp"
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <miniz.h>
 #include <optional>
 #include <string>
@@ -16,16 +15,6 @@
 
 namespace platform::web {
 namespace {
-
-std::optional<std::vector<uint8_t>>
-read_bytes(const std::filesystem::path &path) {
-  std::ifstream stream(path, std::ios::binary);
-  if (!stream) {
-    return std::nullopt;
-  }
-  return std::vector<uint8_t>{std::istreambuf_iterator<char>(stream),
-                              std::istreambuf_iterator<char>()};
-}
 
 bool add_directory(mz_zip_archive &archive,
                    const std::filesystem::path &directory,
@@ -54,7 +43,7 @@ bool add_directory(mz_zip_archive &archive,
     if (!entry.is_regular_file) {
       continue;
     }
-    auto bytes = read_bytes(entry.path);
+    auto bytes = megatoy::files::read_bytes(entry.path);
     if (!bytes) {
       continue;
     }
@@ -75,7 +64,7 @@ bool download_workspace_path(const std::filesystem::path &path) {
   }
 
   if (!std::filesystem::is_directory(path, ec)) {
-    auto bytes = read_bytes(path);
+    auto bytes = megatoy::files::read_bytes(path);
     if (!bytes) {
       return false;
     }
@@ -135,21 +124,13 @@ bool download_patch(const ym2612::Patch &patch, std::string_view extension,
     return false;
   }
 
-  std::ifstream stream(temporary, std::ios::binary);
-  if (!stream) {
-    std::filesystem::remove(temporary, cleanup_error);
-    return false;
-  }
-  std::vector<uint8_t> bytes;
-  bytes.assign(std::istreambuf_iterator<char>(stream),
-               std::istreambuf_iterator<char>());
-  stream.close();
+  const auto bytes = megatoy::files::read_bytes(temporary);
   std::filesystem::remove(temporary, cleanup_error);
-  if (bytes.empty()) {
+  if (!bytes || bytes->empty()) {
     return false;
   }
 
-  download_binary(stem + suffix, bytes, "application/octet-stream");
+  download_binary(stem + suffix, *bytes, "application/octet-stream");
   return true;
 }
 

@@ -1,4 +1,5 @@
 #include "patch_repository.hpp"
+#include "core/files.hpp"
 #include "formats/patch_loader.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/filename_utils.hpp"
@@ -12,9 +13,7 @@
 #include "platform/trash.hpp"
 #include "ym2612/patch.hpp"
 #include <algorithm>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -326,14 +325,6 @@ bool is_inside_file(const PatchEntry &entry) {
          !entry.container_item_id.empty();
 }
 
-/// Whether `path` is `folder` or lies inside it.
-bool within(const std::filesystem::path &path,
-            const std::filesystem::path &folder) {
-  const auto relative =
-      path.lexically_normal().lexically_relative(folder.lexically_normal());
-  return !relative.empty() && *relative.begin() != "..";
-}
-
 /// `stem` + `extension` in `folder`, or the first of "<stem> copy",
 /// "<stem> copy 2", ... that the folder does not have yet, ignoring case as
 /// some filesystems do.
@@ -463,7 +454,7 @@ bool PatchRepository::can_copy_patch(const PatchEntry &entry,
   }
   // A folder does not go inside itself.
   return is_inside_file(entry) ||
-         !within(destination.full_path, entry.full_path);
+         !megatoy::files::within(destination.full_path, entry.full_path);
 }
 
 std::optional<std::filesystem::path>
@@ -513,7 +504,8 @@ PatchRepository::copy_files_in(const std::vector<std::filesystem::path> &files,
   for (const auto &file : files) {
     std::error_code ec;
     std::filesystem::path copy;
-    if (!takes_copies(destination) || within(destination.full_path, file)) {
+    if (!takes_copies(destination) ||
+        megatoy::files::within(destination.full_path, file)) {
       // Nowhere to go, or into itself.
     } else if (std::filesystem::is_directory(file, ec)) {
       // Only what a format reads: the rest would sit in the folder unseen.
@@ -596,12 +588,11 @@ PatchRepository::keep_for_restore(const PatchEntry &entry,
     }
   }
   for (const auto &file : files) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    auto bytes = megatoy::files::read_bytes(file);
+    if (!bytes) {
       return std::nullopt;
     }
-    kept.files.push_back({file, std::string(std::istreambuf_iterator<char>(in),
-                                            std::istreambuf_iterator<char>())});
+    kept.files.push_back({file, std::move(*bytes)});
   }
   return kept;
 }
@@ -666,11 +657,7 @@ bool PatchRepository::restore(const DeletedEntry &deleted) {
     }
     // The folder of a file's sidecar may have gone with it.
     std::filesystem::create_directories(file.path.parent_path(), ec);
-    std::ofstream out(file.path, std::ios::binary);
-    // Flushed here, where a write the disk has no room for can be seen.
-    written = out.write(file.bytes.data(),
-                        static_cast<std::streamsize>(file.bytes.size())) &&
-              out.flush();
+    written = megatoy::files::write_bytes(file.path, file.bytes);
   }
   if (!written) {
     std::filesystem::remove_all(deleted.path, ec);

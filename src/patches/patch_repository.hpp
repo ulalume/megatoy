@@ -86,7 +86,7 @@ inline std::string_view icon_of(const PatchEntry *entry) {
 struct DeletedEntry {
   struct File {
     std::filesystem::path path;
-    std::string bytes;
+    std::vector<std::uint8_t> bytes;
   };
   std::filesystem::path path;
   bool is_directory = false;

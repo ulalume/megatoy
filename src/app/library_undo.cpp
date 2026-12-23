@@ -1,5 +1,6 @@
 #include "app/library_undo.hpp"
 
+#include "core/files.hpp"
 #include "core/status.hpp"
 #include "patches/patch_session.hpp"
 
@@ -38,13 +39,6 @@ Snapshot snapshot(const std::filesystem::path &path) {
   return taken;
 }
 
-bool within(const std::filesystem::path &path,
-            const std::filesystem::path &touched) {
-  const auto relative =
-      path.lexically_normal().lexically_relative(touched.lexically_normal());
-  return !relative.empty() && *relative.begin() != "..";
-}
-
 struct Offer {
   std::uint64_t toast = 0;
   std::vector<Snapshot> touched;
@@ -75,7 +69,7 @@ documents_at(const patches::PatchSession &session,
     }
     const auto path = session.repository().to_absolute_path(document->path());
     if (std::any_of(touched.begin(), touched.end(), [&](const auto &taken) {
-          return within(path, taken.path);
+          return megatoy::files::within(path, taken.path);
         })) {
       found.emplace_back(document->id(), document->patch());
     }

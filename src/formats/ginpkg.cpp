@@ -1,16 +1,15 @@
 #include "ginpkg.hpp"
 #include "core/ascii.hpp"
-#include "core/file_replace.hpp"
+#include "core/files.hpp"
+#include "core/utc_time.hpp"
 
 #include <miniz.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
-#include <ctime>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -33,21 +32,6 @@ std::string to_native_string(const std::filesystem::path &path) {
 #else
   return path.string();
 #endif
-}
-
-std::string iso8601_utc_timestamp() {
-  using clock = std::chrono::system_clock;
-  const auto now = clock::now();
-  const std::time_t time = clock::to_time_t(now);
-  std::tm tm = {};
-#if defined(_WIN32)
-  gmtime_s(&tm, &time);
-#else
-  gmtime_r(&time, &tm);
-#endif
-  std::ostringstream oss;
-  oss << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
-  return oss.str();
 }
 
 std::string generate_uuid() {
@@ -127,7 +111,7 @@ bool GinPackage::empty() const { return current_data_.empty(); }
 void GinPackage::SetCurrentData(std::string data) {
   current_data_ = std::move(data);
   if (current_timestamp_.empty()) {
-    current_timestamp_ = iso8601_utc_timestamp();
+    current_timestamp_ = megatoy::utc_timestamp();
   }
 }
 
@@ -152,8 +136,8 @@ void GinPackage::AddVersion(const std::string &json_snapshot,
   }
   HistoryEntry entry;
   entry.uuid = generate_uuid();
-  entry.timestamp =
-      current_timestamp_.empty() ? iso8601_utc_timestamp() : current_timestamp_;
+  entry.timestamp = current_timestamp_.empty() ? megatoy::utc_timestamp()
+                                               : current_timestamp_;
   if (!comment.empty()) {
     entry.comment = comment;
   }

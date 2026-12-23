@@ -1,5 +1,6 @@
 #include "workspace/workspace.hpp"
 
+#include "core/files.hpp"
 #include "workspace/path_policy.hpp"
 
 #include <algorithm>
@@ -221,8 +222,7 @@ const Folder *Workspace::owner_of(const fs::path &path) const {
   std::size_t best_length = 0;
 
   for (const auto &folder : folders_) {
-    const auto relative = resolved.lexically_relative(folder.path);
-    if (relative.empty() || *relative.begin() == "..") {
+    if (!files::within(resolved, folder.path)) {
       continue;
     }
     // Nested folders are allowed, so the deepest match wins.

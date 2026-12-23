@@ -1,6 +1,7 @@
 #include "patches/filesystem_patch_storage.hpp"
 
 #include "core/ascii.hpp"
+#include "core/utc_time.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/patch_loader.hpp"
 #include "formats/patch_registry.hpp"
@@ -332,7 +333,7 @@ bool FilesystemPatchStorage::update_patch_metadata(
   if (!existing.hash.empty()) {
     stored.hash = existing.hash;
   }
-  const auto now = iso8601_utc_now();
+  const auto now = megatoy::utc_timestamp();
   if (!existing.created_at.empty()) {
     stored.created_at = existing.created_at;
   } else if (stored.created_at.empty()) {
@@ -396,7 +397,7 @@ bool FilesystemPatchStorage::copy_metadata_to(
   copied.updated_at.clear();
   auto entry = metadata_to_json(copied);
   if (!holds_nothing_of_note(entry)) {
-    const auto now = iso8601_utc_now();
+    const auto now = megatoy::utc_timestamp();
     entry["created_at"] = now;
     entry["updated_at"] = now;
   }

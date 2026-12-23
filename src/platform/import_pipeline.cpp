@@ -1,6 +1,7 @@
 #include "platform/import_pipeline.hpp"
 
 #include "core/ascii.hpp"
+#include "core/files.hpp"
 #include "core/utf8_utils.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/ym2612_format_adapter.hpp"
@@ -9,8 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 #include <system_error>
 #include <unordered_map>
@@ -45,15 +44,6 @@ ValidationResult invalid(const std::string &extension,
   return result;
 }
 
-std::vector<std::uint8_t> read_bytes(const std::filesystem::path &path) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) {
-    return {};
-  }
-  return {std::istreambuf_iterator<char>(file),
-          std::istreambuf_iterator<char>()};
-}
-
 bool has_prefix(const std::vector<std::uint8_t> &bytes,
                 std::initializer_list<std::uint8_t> prefix) {
   return bytes.size() >= prefix.size() &&
@@ -62,7 +52,8 @@ bool has_prefix(const std::vector<std::uint8_t> &bytes,
 
 ValidationResult validate_mml(const std::filesystem::path &path,
                               const std::string &extension) {
-  const auto bytes = read_bytes(path);
+  const auto bytes =
+      megatoy::files::read_bytes(path).value_or(std::vector<std::uint8_t>{});
   if (bytes.empty()) {
     return invalid(extension, "empty text");
   }
@@ -160,7 +151,8 @@ ValidationResult validate_file(const std::filesystem::path &path) {
   }
 
   if (extension == ".ginpkg") {
-    const auto bytes = read_bytes(path);
+    const auto bytes =
+        megatoy::files::read_bytes(path).value_or(std::vector<std::uint8_t>{});
     if (!has_prefix(bytes, {'P', 'K', 0x03, 0x04}) &&
         !has_prefix(bytes, {'P', 'K', 0x05, 0x06}) &&
         !has_prefix(bytes, {'P', 'K', 0x07, 0x08})) {
@@ -181,7 +173,8 @@ ValidationResult validate_file(const std::filesystem::path &path) {
   }
 
   if (extension == ".vgm" || extension == ".vgz") {
-    const auto bytes = read_bytes(path);
+    const auto bytes =
+        megatoy::files::read_bytes(path).value_or(std::vector<std::uint8_t>{});
     const bool magic_ok = extension == ".vgm"
                               ? has_prefix(bytes, {'V', 'g', 'm', ' '})
                               : has_prefix(bytes, {0x1f, 0x8b});

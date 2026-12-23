@@ -1,7 +1,7 @@
 #include "patches/patch_write.hpp"
 
 #include "core/ascii.hpp"
-#include "core/file_replace.hpp"
+#include "core/files.hpp"
 #include "formats/ginpkg.hpp"
 #include "formats/patch_registry.hpp"
 #include "formats/ym2612_format_adapter.hpp"
