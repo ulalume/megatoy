@@ -29,4 +29,20 @@ TEST_CASE("an incomplete last character is trimmed") {
   CHECK(megatoy::utf8::trim_incomplete_suffix(corrupted) == "有効");
 }
 
+TEST_CASE("bytes that are not utf-8 are replaced") {
+  using megatoy::utf8::replace_invalid;
+  const std::string mark = "\xEF\xBF\xBD";
+
+  for (const char *valid : {"", "Lead", "有効", "é", "\xF0\x9F\x8E\xB9"}) {
+    CHECK(replace_invalid(valid) == valid);
+  }
+  // Shift JIS, whose second bytes can be ASCII.
+  CHECK(replace_invalid("\x83\x73\x83\x41 1") == mark + "s" + mark + "A 1");
+  CHECK(replace_invalid("a\xE6\x9C") == "a" + mark + mark);
+  // An overlong slash, a surrogate and a code point past the last one.
+  CHECK(replace_invalid("\xC0\xAF") == mark + mark);
+  CHECK(replace_invalid("\xED\xA0\x80") == mark + mark + mark);
+  CHECK(replace_invalid("\xF4\x90\x80\x80") == mark + mark + mark + mark);
+}
+
 } // namespace

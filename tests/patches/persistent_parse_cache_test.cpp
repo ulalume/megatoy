@@ -1,4 +1,5 @@
 #include "formats/ginpkg.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "ym2612/patch.hpp"
@@ -201,6 +202,26 @@ TEST_CASE("filesystem storage integration") {
   CHECK(second_storage.containers_parsed() == 0);
   CHECK(second_tree.size() == first_tree.size());
   check_subtree(second_tree[0], first_tree[0]);
+}
+
+TEST_CASE("a bank with a name that is not utf-8 is listed and kept") {
+  const TempDir root;
+  const auto library = root / "library";
+  fs::create_directories(library);
+  auto patch = integration_patch();
+  patch.name = "\x83\x73\x83\x41"; // Shift JIS
+  CHECK(formats::write_patch(patch, library / "bank.mml"));
+
+  patches::PersistentParseCache cache;
+  cache.load(root / "cache.json");
+  const patches::FilesystemPatchStorage storage(library, "library",
+                                                /*writable=*/true, &cache);
+  std::vector<patches::PatchEntry> tree;
+  storage.append_entries(tree);
+  CHECK(cache.save());
+  CHECK(tree[0].children.at(0).children.at(0).name ==
+        "\xEF\xBF\xBDs\xEF\xBF\xBD"
+        "A");
 }
 
 } // namespace

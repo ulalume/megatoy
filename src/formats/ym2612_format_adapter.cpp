@@ -1,5 +1,6 @@
 #include "formats/ym2612_format_adapter.hpp"
 #include "core/files.hpp"
+#include "core/utf8_utils.hpp"
 
 #include <cstddef>
 #include <ym2612_format/converter.hpp>
@@ -47,7 +48,7 @@ ym2612_format::Patch to_library(const ym2612::Patch &patch) {
 
 ym2612::Patch from_library(const ym2612_format::Patch &patch) {
   ym2612::Patch out;
-  out.name = patch.name;
+  out.name = megatoy::utf8::replace_invalid(patch.name);
 
   // Left out: the DAC, the LFO, the speakers and each operator's enable are
   // how a patch is played, not the patch (ym2612/playback.hpp).
