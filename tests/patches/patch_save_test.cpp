@@ -1,4 +1,4 @@
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_metadata.hpp"
 #include "support/session_test_environment.hpp"
 
@@ -35,10 +35,10 @@ TEST_CASE("save and metadata roundtrip") {
   env.session.current_patch().instrument.algorithm = 5;
 
   auto &repository = env.session.repository();
-  const auto saved =
-      repository.save_patch(env.session.current_patch(), "workspace test",
-                            /*overwrite=*/true, ".ginpkg");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = repository.save_patch_in(
+      env.folder, env.session.current_patch(), "workspace test",
+      /*overwrite=*/true, ".ginpkg");
+  CHECK(saved.is_success());
   CHECK(saved.path.parent_path() == env.folder);
   CHECK(std::filesystem::exists(saved.path));
 
@@ -79,9 +79,10 @@ TEST_CASE("save and metadata roundtrip") {
 
 TEST_CASE("default save format is dmp") {
   LaunchedEnvironment env;
-  const auto saved = env.session.repository().save_patch(
-      env.session.current_patch(), "default format", /*overwrite=*/true, {});
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = env.session.repository().save_patch_in(
+      env.folder, env.session.current_patch(), "default format",
+      /*overwrite=*/true, {});
+  CHECK(saved.is_success());
   CHECK(saved.path.extension() == ".dmp");
 }
 
@@ -90,9 +91,9 @@ TEST_CASE("ginpkg versions appear as container items") {
   auto patch = env.session.current_patch();
   patch.name = "package patch";
   const auto package_path = env.folder / "versions.ginpkg";
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
   patch.instrument.algorithm = 6;
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
 
   env.session.repository().refresh();
   const auto *container =
@@ -115,44 +116,43 @@ TEST_CASE("ginpkg versions appear as container items") {
   // A package version is selected by its unique tree entry, while Save still
   // targets the shared parent package. Undo/redo must preserve both identities.
   const auto &version = container->children[1];
-  env.session.set_current_patch_path(version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() ==
-        version.source_relative_path + "/latest");
-  env.session.set_current_patch_selection_path(version.relative_path);
-  CHECK(env.session.current_patch_path() == version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() == version.relative_path);
+  set_file(env.session, package_path);
+  CHECK(patch_label(env.session) == version.source_relative_path + "/latest");
+  CHECK(env.session.open_or_activate(version, /*pinned=*/true));
+  CHECK(file_label(env.session) == version.source_relative_path);
+  CHECK(patch_label(env.session) == version.relative_path);
   const auto snapshot = env.session.capture_snapshot();
-  env.session.set_current_patch_path({});
+  set_file(env.session, {});
   env.session.restore_snapshot(snapshot);
-  CHECK(env.session.current_patch_path() == version.source_relative_path);
-  CHECK(env.session.current_patch_selection_path() == version.relative_path);
+  CHECK(file_label(env.session) == version.source_relative_path);
+  CHECK(patch_label(env.session) == version.relative_path);
 }
 
 // Save must not overwrite a file it cannot safely rewrite.
 TEST_CASE("save in place rules") {
   LaunchedEnvironment env;
   auto &repository = env.session.repository();
-  const auto saved = repository.save_patch(
-      env.session.current_patch(), "in place", /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved =
+      repository.save_patch_in(env.folder, env.session.current_patch(),
+                               "in place", /*overwrite=*/true, ".dmp");
+  CHECK(saved.is_success());
   repository.refresh();
 
   // A .dmp in a writable workspace folder is a single patch we can rewrite.
-  env.session.set_current_patch_path(saved.path);
-  CHECK(env.session.can_save_in_place());
+  set_file(env.session, saved.path);
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
 
   // A patch with no file behind it has to go through Save As.
-  env.session.set_current_patch_path({});
-  CHECK(!env.session.can_save_in_place());
+  set_file(env.session, {});
+  CHECK(!env.session.can_save_in_place(env.session.active_document()));
 
   // So does one instrument taken out of a bank: rewriting the file would
   // discard every other instrument in it.
   const auto bank = env.folder / "bank.mml";
-  CHECK(formats::PatchRegistry::instance().write_text(
-      ".mml", env.session.current_patch(), bank));
+  CHECK(formats::write_patch(env.session.current_patch(), bank));
   repository.refresh();
-  env.session.set_current_patch_path(bank);
-  CHECK(!env.session.can_save_in_place());
+  set_file(env.session, bank);
+  CHECK(!env.session.can_save_in_place(env.session.active_document()));
 }
 
 TEST_CASE("create patch in folder") {
@@ -187,8 +187,8 @@ TEST_CASE("create patch in folder") {
 
   // And it is open and selected exactly as a click in the browser leaves it.
   const auto relative = env.relative(created.path);
-  CHECK(session.current_patch_path() == relative);
-  CHECK(session.current_patch_selection_path() == relative);
+  CHECK(file_label(session) == relative);
+  CHECK(patch_label(session) == relative);
   CHECK(!session.is_modified());
   CHECK(session.repository().find_by_full_path(created.path) != nullptr);
 
@@ -210,7 +210,7 @@ TEST_CASE("create patch in folder") {
   const auto in_nested = session.create_patch_in(nested, "deep", ".dmp");
   CHECK(in_nested.is_success());
   CHECK(in_nested.path == nested / "deep.dmp");
-  CHECK(session.current_patch_selection_path() == env.relative(in_nested.path));
+  CHECK(patch_label(session) == env.relative(in_nested.path));
 }
 
 } // namespace

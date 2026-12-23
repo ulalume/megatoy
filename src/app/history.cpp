@@ -24,7 +24,7 @@ bool History::commit(const Snapshot &after) {
     undo_.back().after = after;
     return true;
   }
-  step->changed_file = step->before.path != after.path;
+  step->changed_file = step->before.source.file != after.source.file;
   step->after = after;
   undo_.push_back(std::move(*step));
   if (undo_.size() > max_steps_) {

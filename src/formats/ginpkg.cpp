@@ -1,430 +1,214 @@
-#include "ginpkg.hpp"
-#include "core/ascii.hpp"
-#include "core/file_replace.hpp"
+#include "formats/ginpkg.hpp"
 
-#include <miniz.h>
+#include "core/files.hpp"
+#include "core/utc_time.hpp"
+#include "core/utf8_utils.hpp"
 
 #include <algorithm>
-#include <array>
-#include <cctype>
-#include <chrono>
 #include <cstdint>
-#include <cstring>
-#include <ctime>
-#include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <memory>
+#include <miniz.h>
 #include <nlohmann/json.hpp>
-#include <optional>
 #include <random>
 #include <sstream>
-#include <string>
-#include <system_error>
+#include <stdexcept>
+#include <utility>
 
+namespace formats::ginpkg {
 namespace {
 
 constexpr const char *kCurrentFile = "current.gin";
 constexpr const char *kHistoryFile = "history.json";
 
-std::string to_native_string(const std::filesystem::path &path) {
-#if defined(_WIN32)
-  auto u8 = path.u8string();
-  return std::string(u8.begin(), u8.end());
-#else
-  return path.string();
-#endif
+std::string snapshot_file(const Version &version) {
+  return version.uuid + ".gin";
 }
 
-std::string iso8601_utc_timestamp() {
-  using clock = std::chrono::system_clock;
-  const auto now = clock::now();
-  const std::time_t time = clock::to_time_t(now);
-  std::tm tm = {};
-#if defined(_WIN32)
-  gmtime_s(&tm, &time);
-#else
-  gmtime_r(&time, &tm);
-#endif
-  std::ostringstream oss;
-  oss << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
-  return oss.str();
+/// What `action` returns or, noted in the log, an empty value when it throws.
+template <typename Action>
+auto logging_failure(const char *what, Action &&action) {
+  try {
+    return action();
+  } catch (const std::exception &error) {
+    std::cerr << "Failed to " << what << " ginpkg: " << error.what()
+              << std::endl;
+    return decltype(action()){};
+  }
 }
 
+/// A random (version 4) UUID as 32 hexadecimal digits.
 std::string generate_uuid() {
-  std::random_device rd;
-  std::mt19937_64 gen(rd());
-  std::uniform_int_distribution<uint64_t> dist;
-  std::array<uint8_t, 16> data{};
-  for (size_t i = 0; i < data.size(); i += 8) {
-    uint64_t value = dist(gen);
-    for (size_t shift = 0; shift < 8; ++shift) {
-      const size_t index = i + shift;
-      if (index >= data.size()) {
-        break;
-      }
-      data[index] = static_cast<uint8_t>((value >> (shift * 8)) & 0xFF);
-    }
-  }
-  data[6] = static_cast<uint8_t>((data[6] & 0x0F) | 0x40);
-  data[8] = static_cast<uint8_t>((data[8] & 0x3F) | 0x80);
-  std::ostringstream oss;
-  oss << std::hex << std::setfill('0');
-  for (uint8_t byte : data) {
-    oss << std::setw(2) << static_cast<int>(byte);
-  }
-  return oss.str();
+  std::random_device device;
+  std::mt19937_64 generator(device());
+  const std::uint64_t high = (generator() & ~0xF000ull) | 0x4000ull;
+  const std::uint64_t low = (generator() & ~(3ull << 62)) | (2ull << 62);
+  std::ostringstream digits;
+  digits << std::hex << std::setfill('0') << std::setw(16) << high
+         << std::setw(16) << low;
+  return digits.str();
 }
 
-std::optional<std::string> read_zip_entry(mz_zip_archive &archive,
-                                          const std::string &name) {
-  size_t size = 0;
-  char *buffer = static_cast<char *>(
-      mz_zip_reader_extract_file_to_heap(&archive, name.c_str(), &size, 0));
-  if (!buffer) {
+std::optional<std::string> read_entry(mz_zip_archive &archive,
+                                      const std::string &name) {
+  std::size_t size = 0;
+  void *data =
+      mz_zip_reader_extract_file_to_heap(&archive, name.c_str(), &size, 0);
+  if (data == nullptr) {
     return std::nullopt;
   }
-  std::string contents(buffer, buffer + size);
-  mz_free(buffer);
+  std::string contents(static_cast<const char *>(data), size);
+  mz_free(data);
   return contents;
 }
 
-bool write_zip_entry(mz_zip_archive &archive, const std::string &name,
-                     const std::string &content) {
-  return mz_zip_writer_add_mem_ex(&archive, name.c_str(), content.data(),
-                                  content.size(), nullptr, 0, MZ_NO_COMPRESSION,
-                                  0, 0) != 0;
+/// The text at `key`; empty when there is none.
+std::string text_at(const nlohmann::json &json, const char *key) {
+  const auto found = json.find(key);
+  return found != json.end() && found->is_string() ? found->get<std::string>()
+                                                   : std::string{};
 }
 
-nlohmann::json
-history_to_json(const std::vector<formats::ginpkg::HistoryEntry> &history) {
-  nlohmann::json versions = nlohmann::json::array();
-  for (const auto &entry : history) {
-    nlohmann::json node = {{"uuid", entry.uuid},
-                           {"timestamp", entry.timestamp}};
-    if (entry.comment && !entry.comment->empty()) {
-      node["comment"] = *entry.comment;
-    }
-    versions.push_back(std::move(node));
+/// A history that cannot be read counts as none.
+void read_history(Package &package, const std::string &text) {
+  const auto json = nlohmann::json::parse(text, nullptr, false);
+  if (const auto current = json.find("current"); current != json.end()) {
+    package.current_timestamp = text_at(*current, "timestamp");
   }
-  return nlohmann::json{{"versions", versions}};
+  const auto versions = json.find("versions");
+  if (versions == json.end() || !versions->is_array()) {
+    return;
+  }
+  for (const auto &entry : *versions) {
+    Version version{text_at(entry, "uuid"),
+                    text_at(entry, "timestamp"),
+                    text_at(entry, "comment"),
+                    {}};
+    if (!version.uuid.empty() && !version.timestamp.empty()) {
+      package.versions.push_back(std::move(version));
+    }
+  }
+}
+
+std::string history_text(const Package &package) {
+  auto versions = nlohmann::json::array();
+  for (const auto &version : package.versions) {
+    auto &entry = versions.emplace_back(nlohmann::json{
+        {"uuid", version.uuid}, {"timestamp", version.timestamp}});
+    if (!version.comment.empty()) {
+      entry["comment"] = version.comment;
+    }
+  }
+  return nlohmann::json{{"versions", std::move(versions)},
+                        {"current", {{"timestamp", package.current_timestamp}}}}
+      .dump(2);
+}
+
+/// A write that fails leaves the package there with its versions.
+bool write_package(const std::filesystem::path &path, const Package &package) {
+  if (path.has_parent_path()) {
+    std::filesystem::create_directories(path.parent_path());
+  }
+  const auto history = history_text(package);
+  return megatoy::files::write_through_temporary(
+      path, [&](const std::filesystem::path &temporary) {
+        mz_zip_archive archive{};
+        if (!mz_zip_writer_init_file(
+                &archive, megatoy::utf8::from_path(temporary).c_str(), 0)) {
+          return false;
+        }
+        const auto add = [&](const std::string &name,
+                             const std::string &content) {
+          return mz_zip_writer_add_mem(&archive, name.c_str(), content.data(),
+                                       content.size(), MZ_NO_COMPRESSION) != 0;
+        };
+        bool ok =
+            add(kCurrentFile, package.current) && add(kHistoryFile, history);
+        for (const auto &version : package.versions) {
+          ok = ok && (!version.snapshot ||
+                      add(snapshot_file(version), *version.snapshot));
+        }
+        ok = mz_zip_writer_finalize_archive(&archive) && ok;
+        return mz_zip_writer_end(&archive) && ok;
+      });
 }
 
 } // namespace
 
-namespace formats::ginpkg {
-
-GinPackage::GinPackage() { Clear(); }
-
-void GinPackage::Clear() {
-  current_data_.clear();
-  current_timestamp_.clear();
-  history_.clear();
-  snapshots_.clear();
-}
-
-bool GinPackage::empty() const { return current_data_.empty(); }
-
-void GinPackage::SetCurrentData(std::string data) {
-  current_data_ = std::move(data);
-  if (current_timestamp_.empty()) {
-    current_timestamp_ = iso8601_utc_timestamp();
-  }
-}
-
-const std::string &GinPackage::current_data() const { return current_data_; }
-
-const std::vector<HistoryEntry> &GinPackage::history() const {
-  return history_;
-}
-
-std::optional<std::string> GinPackage::snapshot(const std::string &uuid) const {
-  auto it = snapshots_.find(uuid);
-  if (it != snapshots_.end()) {
-    return it->second;
-  }
-  return std::nullopt;
-}
-
-void GinPackage::AddVersion(const std::string &json_snapshot,
-                            const std::string &comment) {
-  if (json_snapshot.empty()) {
-    return;
-  }
-  HistoryEntry entry;
-  entry.uuid = generate_uuid();
-  entry.timestamp =
-      current_timestamp_.empty() ? iso8601_utc_timestamp() : current_timestamp_;
-  if (!comment.empty()) {
-    entry.comment = comment;
-  }
-  history_.push_back(entry);
-  snapshots_[entry.uuid] = json_snapshot;
-  current_timestamp_.clear();
-}
-
-bool GinPackage::Load(const std::filesystem::path &path) {
-  Clear();
-  if (!std::filesystem::exists(path)) {
-    std::cerr << "ginpkg file not found: " << path << std::endl;
-    return false;
-  }
-
-  mz_zip_archive archive;
-  std::memset(&archive, 0, sizeof(archive));
-  const std::string native_path = to_native_string(path);
-  if (!mz_zip_reader_init_file(&archive, native_path.c_str(), 0)) {
-    std::cerr << "Failed to open ginpkg: " << path << std::endl;
-    return false;
-  }
-  struct ReaderGuard {
-    mz_zip_archive *archive;
-    explicit ReaderGuard(mz_zip_archive *arc) : archive(arc) {}
-    ~ReaderGuard() {
-      if (archive) {
-        mz_zip_reader_end(archive);
-      }
+std::optional<Package> load_package(const std::filesystem::path &path) {
+  return logging_failure("load", [&]() -> std::optional<Package> {
+    mz_zip_archive archive{};
+    if (!mz_zip_reader_init_file(&archive,
+                                 megatoy::utf8::from_path(path).c_str(), 0)) {
+      throw std::runtime_error("not a zip file");
     }
-  } guard(&archive);
+    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> closing(
+        &archive, mz_zip_reader_end);
 
-  auto current = read_zip_entry(archive, kCurrentFile);
-  if (!current) {
-    std::cerr << "ginpkg missing " << kCurrentFile << ": " << path << std::endl;
-    return false;
-  }
-
-  current_data_ = std::move(*current);
-
-  auto history_doc = read_zip_entry(archive, kHistoryFile);
-  history_.clear();
-  snapshots_.clear();
-
-  if (history_doc) {
-    try {
-      nlohmann::json j = nlohmann::json::parse(*history_doc);
-      if (j.contains("versions") && j["versions"].is_array()) {
-        for (const auto &version : j["versions"]) {
-          HistoryEntry entry;
-          if (version.contains("uuid") && version["uuid"].is_string()) {
-            entry.uuid = version["uuid"].get<std::string>();
-          }
-          if (version.contains("timestamp") &&
-              version["timestamp"].is_string()) {
-            entry.timestamp = version["timestamp"].get<std::string>();
-          }
-          if (version.contains("comment") && version["comment"].is_string()) {
-            auto value = version["comment"].get<std::string>();
-            if (!value.empty()) {
-              entry.comment = value;
-            }
-          }
-          if (!entry.uuid.empty() && !entry.timestamp.empty()) {
-            history_.push_back(entry);
-          }
-        }
-      }
-      if (j.contains("current") && j["current"].is_object()) {
-        const auto &cur = j["current"];
-        if (cur.contains("timestamp") && cur["timestamp"].is_string()) {
-          current_timestamp_ = cur["timestamp"].get<std::string>();
-        }
-      }
-    } catch (const std::exception &e) {
-      std::cerr << "Failed to parse history.json in " << path << ": "
-                << e.what() << std::endl;
-      history_.clear();
-      current_timestamp_.clear();
+    auto current = read_entry(archive, kCurrentFile);
+    if (!current) {
+      throw std::runtime_error("no current.gin");
     }
-  }
-
-  for (const auto &entry : history_) {
-    const std::string snapshot_name = entry.uuid + ".gin";
-    auto snapshot = read_zip_entry(archive, snapshot_name);
-    if (snapshot) {
-      snapshots_[entry.uuid] = std::move(*snapshot);
-    } else {
-      std::cerr << "Missing snapshot " << snapshot_name << " in " << path
-                << std::endl;
+    Package package;
+    package.current = std::move(*current);
+    read_history(package,
+                 read_entry(archive, kHistoryFile).value_or(std::string{}));
+    for (auto &version : package.versions) {
+      version.snapshot = read_entry(archive, snapshot_file(version));
     }
-  }
-
-  return true;
+    return package;
+  });
 }
 
-bool GinPackage::Save(const std::filesystem::path &path) const {
-  if (current_data_.empty()) {
-    std::cerr << "Cannot save ginpkg with empty current data." << std::endl;
-    return false;
-  }
-
-  auto parent = path.parent_path();
-  if (!parent.empty()) {
-    std::error_code create_error;
-    std::filesystem::create_directories(parent, create_error);
-    if (create_error) {
-      std::cerr << "Failed to create directory '" << parent
-                << "': " << create_error.message() << std::endl;
-      return false;
-    }
-  }
-
-  // A write that fails leaves the package there with its versions.
-  const bool written = megatoy::files::write_through_temporary(
-      path, [&](const std::filesystem::path &temporary) {
-        mz_zip_archive archive;
-        std::memset(&archive, 0, sizeof(archive));
-        const std::string native_path = to_native_string(temporary);
-        if (!mz_zip_writer_init_file(&archive, native_path.c_str(), 0)) {
-          return false;
-        }
-
-        bool ok = write_zip_entry(archive, kCurrentFile, current_data_);
-        if (ok) {
-          nlohmann::json current_meta;
-          if (!current_timestamp_.empty()) {
-            current_meta["timestamp"] = current_timestamp_;
-          }
-          auto history_json = history_to_json(history_);
-          history_json["current"] = std::move(current_meta);
-          const auto history_text = history_json.dump(2);
-          ok = write_zip_entry(archive, kHistoryFile, history_text);
-        }
-        if (ok) {
-          for (const auto &entry : history_) {
-            auto it = snapshots_.find(entry.uuid);
-            if (it == snapshots_.end()) {
-              continue;
-            }
-            const std::string filename = entry.uuid + ".gin";
-            if (!write_zip_entry(archive, filename, it->second)) {
-              ok = false;
-              break;
-            }
-          }
-        }
-
-        bool finalize_ok = mz_zip_writer_finalize_archive(&archive) != 0;
-        bool end_ok = mz_zip_writer_end(&archive) != 0;
-        return ok && finalize_ok && end_ok;
-      });
-  if (!written) {
-    std::cerr << "Failed to write ginpkg: " << path << std::endl;
-    return false;
-  }
-
-  return true;
-}
-
-std::filesystem::path
-build_package_path(const std::filesystem::path &patches_dir,
-                   const std::string &filename) {
-  std::string full_filename = filename;
-  const std::string lower = megatoy::ascii::lower(full_filename);
-  if (!lower.ends_with(".ginpkg")) {
-    full_filename += ".ginpkg";
-  }
-  return patches_dir / full_filename;
-}
-
-const std::optional<std::filesystem::path>
-save_patch(const std::filesystem::path &patches_dir, const ym2612::Patch &patch,
-           const std::string &filename, const std::string &comment) {
-  return save_patch_at(build_package_path(patches_dir, filename), patch,
-                       comment);
-}
-
-const std::optional<std::filesystem::path>
-save_patch_at(const std::filesystem::path &package_path,
-              const ym2612::Patch &patch, const std::string &comment) {
-  try {
-    GinPackage package;
-    if (std::filesystem::exists(package_path)) {
-      if (!package.Load(package_path)) {
-        return std::nullopt;
+bool save_patch(const std::filesystem::path &path, const ym2612::Patch &patch) {
+  return logging_failure("save", [&] {
+    Package package;
+    if (std::filesystem::exists(path)) {
+      auto existing = load_package(path);
+      if (!existing) {
+        return false;
       }
-      if (!package.current_data().empty()) {
-        package.AddVersion(package.current_data(), comment);
-      }
+      package = std::move(*existing);
     }
+    if (package.current_timestamp.empty()) {
+      package.current_timestamp = megatoy::utc_timestamp();
+    }
+    if (!package.current.empty()) {
+      package.versions.push_back({generate_uuid(),
+                                  std::move(package.current_timestamp),
+                                  {},
+                                  std::move(package.current)});
+      package.current_timestamp = megatoy::utc_timestamp();
+    }
+    package.current = nlohmann::json(patch).dump(2);
+    return write_package(path, package);
+  });
+}
 
-    nlohmann::json j = patch;
-    package.SetCurrentData(j.dump(2));
-
-    if (!package.Save(package_path)) {
+std::optional<ym2612::Patch> read_patch(const std::optional<std::string> &gin) {
+  return logging_failure("read", [&]() -> std::optional<ym2612::Patch> {
+    if (!gin) {
       return std::nullopt;
     }
-
-    return package_path;
-  } catch (const std::exception &e) {
-    std::cerr << "Failed to save ginpkg: " << e.what() << std::endl;
-    return std::nullopt;
-  }
+    return nlohmann::json::parse(*gin).get<ym2612::Patch>();
+  });
 }
 
-std::vector<ym2612::Patch>
-read_file(const std::filesystem::path &package_path) {
-  try {
-    auto package = load_package(package_path);
-    if (!package) {
-      return {};
-    }
-    auto patch = read_current(*package);
-    return patch ? std::vector<ym2612::Patch>{std::move(*patch)}
-                 : std::vector<ym2612::Patch>{};
-  } catch (const std::exception &e) {
-    std::cerr << "Failed to load ginpkg '" << package_path << "': " << e.what()
-              << std::endl;
-    return {};
-  }
-}
-
-std::optional<GinPackage> load_package(const std::filesystem::path &path) {
-  GinPackage package;
-  if (!package.Load(path)) {
+std::optional<ym2612::Patch> load_patch(const std::filesystem::path &path,
+                                        const std::string &uuid) {
+  const auto package = load_package(path);
+  if (!package) {
     return std::nullopt;
   }
-  return package;
-}
-
-std::optional<ym2612::Patch> read_current(const GinPackage &package) {
-  try {
-    auto json = nlohmann::json::parse(package.current_data());
-    return json.get<ym2612::Patch>();
-  } catch (const std::exception &e) {
-    std::cerr << "Failed to load current ginpkg patch: " << e.what()
-              << std::endl;
-    return std::nullopt;
+  if (uuid.empty()) {
+    return read_patch(package->current);
   }
-}
-
-std::optional<ym2612::Patch> read_version(const GinPackage &package,
-                                          const std::string &uuid) {
-  try {
-    auto snapshot = package.snapshot(uuid);
-    if (!snapshot) {
-      return std::nullopt;
-    }
-    auto json = nlohmann::json::parse(*snapshot);
-    return json.get<ym2612::Patch>();
-  } catch (const std::exception &e) {
-    std::cerr << "Failed to load ginpkg version '" << uuid << "': " << e.what()
-              << std::endl;
-    return std::nullopt;
-  }
-}
-
-std::optional<ym2612::Patch> read_version(const std::filesystem::path &path,
-                                          const std::string &uuid) {
-  try {
-    auto package = load_package(path);
-    if (!package) {
-      return std::nullopt;
-    }
-    return read_version(*package, uuid);
-  } catch (const std::exception &e) {
-    std::cerr << "Failed to load ginpkg version '" << uuid << "' from " << path
-              << ": " << e.what() << std::endl;
-    return std::nullopt;
-  }
+  const auto version =
+      std::find_if(package->versions.begin(), package->versions.end(),
+                   [&](const auto &saved) { return saved.uuid == uuid; });
+  return version == package->versions.end() ? std::nullopt
+                                            : read_patch(version->snapshot);
 }
 
 } // namespace formats::ginpkg

@@ -151,7 +151,7 @@ void check_keyboard_typing(
         std::exchange(key_pressed_last_frame[place], pressed_now);
     if (pressed_now && !was_pressed && !quiet) {
       if (!another_key_holds(note)) {
-        ctx.services.patch_session.note_on(note, 127, ctx.state.prefs);
+        ctx.services.patch_player.note_on(note);
       }
       held[static_cast<int>(place)] = note;
     }

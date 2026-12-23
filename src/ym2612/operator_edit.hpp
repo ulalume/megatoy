@@ -76,6 +76,11 @@ inline const OperatorFieldInfo &operator_field_info(OperatorField field) {
   return operator_fields[static_cast<size_t>(field)];
 }
 
+/// Detune between the register's sign-magnitude value and the linear 0..6,
+/// for -3 to +3, that a slider works in.
+uint8_t detune_to_linear(uint8_t register_detune);
+uint8_t detune_from_linear(int linear);
+
 /// The slider's largest value; its smallest is 0.
 int operator_field_maximum(OperatorField field);
 

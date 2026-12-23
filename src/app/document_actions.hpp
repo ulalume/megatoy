@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/context.hpp"
+#include "app/state.hpp"
 #include "patches/patch_document.hpp"
 #include "ym2612/patch.hpp"
 #include <filesystem>
@@ -9,6 +10,7 @@
 
 namespace patches {
 struct PatchEntry;
+class PatchSession;
 }
 
 /// What the app does with the open documents.
@@ -61,6 +63,13 @@ void reload_from_disk(AppContext &ctx, patches::DocumentId document,
 /// documents, those outside the workspace when `check_outside_files`.
 /// A document without unsaved changes shows its file; one with them asks.
 void follow_outside_changes(AppContext &ctx, bool check_outside_files);
+
+/// What to ask before a document, or the app, closes. Nothing is shown when
+/// there are no unsaved changes.
+AppState::ConfirmationState
+close_confirmation(const patches::PatchDocument &document);
+AppState::ConfirmationState
+exit_confirmation(const patches::PatchSession &session);
 
 /// Close a document, asking first when it has unsaved changes.
 void request_close_document(AppContext &ctx, patches::DocumentId document);

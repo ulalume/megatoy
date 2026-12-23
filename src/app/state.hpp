@@ -2,8 +2,7 @@
 
 #include "app/input_state.hpp"
 #include "app/operator_selection.hpp"
-#include "formats/patch_registry.hpp"
-#include "patches/document_confirmation.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_document.hpp"
 #include "patches/patch_metadata.hpp"
 #include "preferences/preference_manager.hpp"
@@ -36,6 +35,8 @@ struct AppState {
   bool open_preferences = false;
   bool open_change_log = false;
 
+  /// The patch platform::host::current_patch_changed() last had.
+  std::optional<ym2612::Patch> told_patch;
   /// The document whose editor window is brought to the front next frame.
   std::optional<patches::DocumentId> reveal_document;
   /// The operators picked in each document, as app::operator_edit() gives
@@ -57,8 +58,18 @@ struct AppState {
     ApplyPatch apply;
   } drop_state;
 
-  using ConfirmationState = patches::ConfirmationState;
-  ConfirmationState confirmation_state;
+  /// The question about unsaved changes, before a document or the app closes.
+  struct ConfirmationState {
+    bool show_unsaved_changes_dialog = false;
+    std::string dialog_message;
+    enum class Operation {
+      Close,
+      Exit,
+    } operation = Operation::Exit;
+    /// The document Save saves: the one a Close is about, or the only changed
+    /// one of an Exit when it has a file to go to. 0 offers no Save.
+    patches::DocumentId pending_document = 0;
+  } confirmation_state;
 
   struct DangerConfirmationState {
     bool requested = false;
@@ -75,13 +86,6 @@ struct AppState {
       message = std::move(dialog_message);
       confirm_label = std::move(button_label);
       on_confirm = std::move(confirm_action);
-    }
-
-    /// Whether a folder being added may take in the ones inside it.
-    void request_merge_folders(std::string dialog_message,
-                               std::function<void()> confirm_action) {
-      request("Merge Folders?", std::move(dialog_message), "OK",
-              std::move(confirm_action));
     }
 
     void clear() {

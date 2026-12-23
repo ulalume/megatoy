@@ -23,6 +23,30 @@ std::size_t sequence_length(unsigned char lead) {
   return 0;
 }
 
+/// The length of the character `input` starts with; 0 when it is not one.
+std::size_t character_length(std::string_view input) {
+  const auto byte = [&](std::size_t i) {
+    return static_cast<unsigned char>(input[i]);
+  };
+  const std::size_t length = sequence_length(byte(0));
+  if (length > input.size()) {
+    return 0;
+  }
+  for (std::size_t i = 1; i < length; ++i) {
+    if (!is_continuation(byte(i))) {
+      return 0;
+    }
+  }
+  // Longer than needed, a surrogate, or past the last code point.
+  if ((byte(0) == 0xe0u && byte(1) < 0xa0u) ||
+      (byte(0) == 0xedu && byte(1) > 0x9fu) ||
+      (byte(0) == 0xf0u && byte(1) < 0x90u) ||
+      (byte(0) == 0xf4u && byte(1) > 0x8fu)) {
+    return 0;
+  }
+  return length;
+}
+
 } // namespace
 
 std::string trim_incomplete_suffix(std::string_view input) {
@@ -58,6 +82,16 @@ std::string trim_incomplete_suffix(std::string_view input) {
 std::string truncate(std::string_view input, std::size_t max_bytes) {
   return trim_incomplete_suffix(
       input.substr(0, std::min(input.size(), max_bytes)));
+}
+
+std::string replace_invalid(std::string_view input) {
+  std::string valid;
+  while (!input.empty()) {
+    const auto length = character_length(input);
+    valid += length == 0 ? "\xEF\xBF\xBD" : input.substr(0, length);
+    input.remove_prefix(std::max<std::size_t>(length, 1));
+  }
+  return valid;
 }
 
 } // namespace megatoy::utf8

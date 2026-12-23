@@ -41,16 +41,15 @@ Library make_library(const fs::path &root, const std::string &name) {
   fs::create_directories(library.folder, error);
   CHECK(!error);
 
-  const auto package = formats::ginpkg::save_patch(
-      library.folder, sample_patch("Warmed"), "bank");
-  CHECK(package.has_value());
-  library.container = package->lexically_normal();
+  const auto package = library.folder / "bank.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, sample_patch("Warmed")));
+  library.container = package.lexically_normal();
   library.file_count = 1;
 
   // Single-patch files: the walk lists them without opening them, which is
   // what makes them padding for the file counter and nothing else.
   for (const auto *stem : {"lead", "bass"}) {
-    CHECK(patches::write_patch(sample_patch(stem),
+    CHECK(formats::write_patch(sample_patch(stem),
                                library.folder / (std::string(stem) + ".dmp")));
     ++library.file_count;
   }
@@ -110,7 +109,7 @@ TEST_CASE("warm then scan is parse free") {
 
   // The whole point: the sync that follows an Add Folder re-walks the
   // directory without parsing a single container.
-  CHECK(storage.container_parse_count_for_testing() == 0);
+  CHECK(storage.containers_parsed() == 0);
   CHECK(tree.size() == 1);
   CHECK(tree[0].children.size() == library.file_count);
 }

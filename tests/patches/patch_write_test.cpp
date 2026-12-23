@@ -3,7 +3,7 @@
 // in one direction (a bank overwritten by a single patch) and annoying in
 // the other (a pointless Save As dialog), so the table is pinned here.
 
-#include "formats/patch_loader.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_write.hpp"
 
 #include "support/patches.hpp"
@@ -55,7 +55,7 @@ constexpr const char *kNames[] = {"out.dmp", "out.mml", "out.ginpkg"};
 struct WrittenFiles : TempDir {
   WrittenFiles() {
     for (const auto *name : kNames) {
-      CHECK(patches::write_patch(make_patch(5), *this / name));
+      CHECK(formats::write_patch(make_patch(5), *this / name));
     }
   }
 
@@ -79,7 +79,7 @@ TEST_CASE("a written patch loads back and leaves nothing beside it") {
 
 TEST_CASE("a package is written at the path given") {
   const TempDir dir;
-  CHECK(patches::write_patch(make_patch(5), dir / "twice.ginpkg.ginpkg"));
+  CHECK(formats::write_patch(make_patch(5), dir / "twice.ginpkg.ginpkg"));
   CHECK(fs::exists(dir / "twice.ginpkg.ginpkg"));
   CHECK(!fs::exists(dir / "twice.ginpkg"));
 }
@@ -91,17 +91,17 @@ TEST_CASE("a write that fails leaves the file as it was") {
     const auto size = fs::file_size(path);
     // A folder where the temporary file goes: it cannot be written.
     fs::create_directories(dir / ("." + std::string(name) + ".tmp") / "held");
-    CHECK(!patches::write_patch(make_patch(2), path));
+    CHECK(!formats::write_patch(make_patch(2), path));
     CHECK(fs::file_size(path) == size);
     dir.check(name);
   }
 }
 
 const std::vector<formats::SaveFormatInfo> formats_offered{
-    {".dmp", "DefleMask Preset", false},
-    {".fui", "Furnace Instrument", false},
-    {".mml", "MML", true},
-    {".dmp", "DefleMask Preset", true}};
+    {".dmp", "DefleMask Preset"},
+    {".fui", "Furnace Instrument"},
+    {".mml", "MML"},
+    {".dmp", "DefleMask Preset"}};
 
 TEST_CASE("the save dialog offers every format once and the own one first") {
   const auto filters = patches::save_dialog_formats(formats_offered, ".fui");

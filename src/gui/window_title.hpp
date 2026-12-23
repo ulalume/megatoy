@@ -48,7 +48,6 @@ inline std::string_view window_id(std::string_view name) {
 }
 
 using patches::document_label;
-using patches::patch_identity;
 
 /// The stable id of the editor window in `slot`: the first one keeps the
 /// single editor's id, so saved layouts still place it.

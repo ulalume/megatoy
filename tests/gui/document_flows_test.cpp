@@ -144,7 +144,7 @@ success: Saved other/a.dmp
 /// The question an exit asks; none when the app may close.
 std::string ask_to_exit(LibraryApp &app) {
   app.state.exit_requested = false;
-  app.state.confirmation_state = patches::exit_confirmation(app.session);
+  app.state.confirmation_state = app::exit_confirmation(app.session);
   return app.question();
 }
 
@@ -373,8 +373,7 @@ active "solo" 4 modified patches/solo.dmp
 
   // A step that parted the two brings them together again.
   app::begin_change(app.context, "Random", {});
-  app.session.current_patch().name.clear();
-  app.session.set_current_patch_path({});
+  app.session.show_untitled(app.session.current_patch());
   app::commit_change(app.context);
   app.expect("\npatches/solo.dmp 5\nactive \"Untitled\" 5 modified\n");
   app::undo(app.context);

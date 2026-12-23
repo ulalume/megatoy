@@ -25,7 +25,6 @@ TEST_CASE("settings are persisted without waiting for destruction") {
   const TempDir root;
   TestEnvironment env(root);
   PreferenceManager preferences(env.directories);
-  CHECK(preferences.is_initialized());
   CHECK(preferences.last_patch_path().empty());
   CHECK(preferences.get_imgui_ini_file() ==
         env.directories.paths().imgui_ini_file);

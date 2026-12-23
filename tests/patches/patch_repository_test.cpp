@@ -18,12 +18,12 @@ TEST_CASE("duplicate save requires overwrite") {
   auto repository = library.open();
 
   const auto save = [&](int algorithm, bool overwrite) {
-    return repository.save_patch(make_patch(algorithm), "collision", overwrite,
-                                 ".dmp");
+    return repository.save_patch_in(library.folder, make_patch(algorithm),
+                                    "collision", overwrite, ".dmp");
   };
-  using Status = patches::SavePatchResult::Status;
+  using Status = patches::SaveResult::Status;
   CHECK(save(1, /*overwrite=*/true).status == Status::Success);
-  CHECK(save(6, /*overwrite=*/false).status == Status::Duplicate);
+  CHECK(save(6, /*overwrite=*/false).status == Status::Duplicated);
 
   const auto overwritten = save(6, /*overwrite=*/true);
   CHECK(overwritten.status == Status::Success);
@@ -43,13 +43,13 @@ TEST_CASE("a patch is saved in the folder asked for") {
     return repository.save_patch_in(folder, make_patch(1), "lead",
                                     /*overwrite=*/false, ".dmp");
   };
-  using Status = patches::SavePatchResult::Status;
+  using Status = patches::SaveResult::Status;
   const auto saved = save_in(library.folder);
   CHECK(saved.status == Status::Success);
   CHECK(saved.path == library.folder / "lead.dmp");
   CHECK(repository.find_by_full_path(saved.path) != nullptr);
   CHECK(!fs::exists(first / "lead.dmp"));
-  CHECK(save_in(library.root / "elsewhere").status == Status::Unsupported);
+  CHECK(save_in(library.root / "elsewhere").status == Status::Error);
 }
 
 TEST_CASE("container parse cache invalidates on change") {
@@ -59,7 +59,7 @@ TEST_CASE("container parse cache invalidates on change") {
   const auto save_version = [&](const std::string &name) {
     ym2612::Patch patch;
     patch.name = name;
-    CHECK(formats::ginpkg::save_patch(folder, patch, "versions") == package);
+    CHECK(formats::ginpkg::save_patch(package, patch));
   };
   save_version("first");
   save_version("second");
@@ -83,10 +83,10 @@ TEST_CASE("container parse cache invalidates on change") {
                                           /*writable=*/true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 1);
+  CHECK(storage.containers_parsed() == 1);
   tree.clear();
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 1);
+  CHECK(storage.containers_parsed() == 1);
 
   save_version("fourth");
   repository.refresh();
@@ -96,7 +96,7 @@ TEST_CASE("container parse cache invalidates on change") {
 
   tree.clear();
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 2);
+  CHECK(storage.containers_parsed() == 2);
   CHECK(tree.size() == 1);
   CHECK(tree.front().children.size() == 1);
   CHECK(tree.front().children.front().full_path == package);
@@ -179,9 +179,10 @@ TEST_CASE("unlisted files") {
 
   const auto repository = library.open();
   const auto entry = entry_at(repository, folder);
-  CHECK(repository.unlisted_files(entry) == std::optional<std::size_t>(2));
+  CHECK(patches::unlisted_files(entry.full_path) ==
+        std::optional<std::size_t>(2));
   // Too many to look at all of.
-  CHECK(!repository.unlisted_files(entry, 3));
+  CHECK(!patches::unlisted_files(entry.full_path, 3));
 }
 
 } // namespace

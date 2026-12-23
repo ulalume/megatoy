@@ -3,6 +3,7 @@
 #include "app/document_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
+#include "platform/host.hpp"
 #include <chrono>
 
 namespace app {
@@ -29,7 +30,14 @@ void begin_frame(AppContext &ctx) {
 
 void end_frame(AppContext &ctx) {
   auto &[services, state] = ctx;
-  services.patch_session.apply_patch_to_audio_if_changed();
+  services.patch_player.update();
+  // Not while a control is held: browsers limit how often the address changes.
+  const auto &document = services.patch_session.active_document();
+  if (state.told_patch != document.patch() &&
+      !services.history().is_editing(document)) {
+    platform::host::current_patch_changed(document.patch());
+    state.told_patch = document.patch();
+  }
   services.patch_session.remember_open_documents();
 
   auto &audio = services.audio_manager;

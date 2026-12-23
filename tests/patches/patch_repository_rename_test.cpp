@@ -14,21 +14,23 @@ TEST_CASE("repository rename") {
 
   auto patch = make_patch(4);
   patch.name = "embedded name must be replaced";
-  const auto gin_roundtrip = repository.save_patch(patch, "roundtrip-stem",
-                                                   /*overwrite=*/true, ".dmp");
-  CHECK(gin_roundtrip.status == patches::SavePatchResult::Status::Success);
+  const auto gin_roundtrip =
+      repository.save_patch_in(library.folder, patch, "roundtrip-stem",
+                               /*overwrite=*/true, ".dmp");
+  CHECK(gin_roundtrip.is_success());
   ym2612::Patch roundtrip;
   CHECK(repository.load_patch(entry_at(repository, gin_roundtrip.path),
                               roundtrip));
   CHECK(roundtrip.name == "roundtrip-stem");
 
-  const auto saved = repository.save_patch(patch, "old-name",
-                                           /*overwrite=*/true, ".ginpkg");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = repository.save_patch_in(library.folder, patch, "old-name",
+                                              /*overwrite=*/true, ".ginpkg");
+  CHECK(saved.is_success());
 
-  const auto collision = repository.save_patch(patch, "collision",
-                                               /*overwrite=*/true, ".ginpkg");
-  CHECK(collision.status == patches::SavePatchResult::Status::Success);
+  const auto collision =
+      repository.save_patch_in(library.folder, patch, "collision",
+                               /*overwrite=*/true, ".ginpkg");
+  CHECK(collision.is_success());
 
   const auto old_relative = relative_of(repository, saved.path);
   CHECK(repository.update_patch_metadata(old_relative, {.star_rating = 5}));

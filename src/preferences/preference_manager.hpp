@@ -1,11 +1,9 @@
 #pragma once
 
-#include "platform/platform_config.hpp"
 #include "preferences_data.hpp"
 #include "system/path_service.hpp"
 #include "workspace/workspace.hpp"
 #include <filesystem>
-#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,26 +33,6 @@ public:
   bool workspace_folder_is_protected(const std::filesystem::path &path) const;
   bool reorder_workspace_folder(std::size_t from, std::size_t to);
   bool refresh_workspace_availability();
-
-  using ConfirmReplace = std::function<void(const std::string &message,
-                                            std::function<void()> proceed)>;
-#if !defined(MEGATOY_PLATFORM_WEB)
-  /**
-   * Check that `chosen`, a folder on disk, may join the workspace, and hand
-   * it to `admitted` as the path add_workspace_folder() will store.
-   *
-   * A folder already inside one in the workspace is turned away. One holding
-   * folders in the workspace takes their place once added, so `confirm` first
-   * has the user agree to `message` and call `proceed`; without `confirm` it
-   * is turned away too.
-   */
-  void check_chosen_workspace_folder(
-      const std::filesystem::path &chosen, ConfirmReplace confirm,
-      std::function<void(const std::filesystem::path &folder)> admitted);
-#endif
-
-  /// True when adding a folder copies it rather than referencing it.
-  static bool folder_add_is_import();
 
   bool show_builtin_presets() const { return data_.show_builtin_presets; }
   void set_show_builtin_presets(bool show) {
@@ -97,8 +75,6 @@ public:
   bool save_preferences();
   bool load_preferences();
 
-  bool is_initialized() const { return directories_initialized_; }
-
 private:
   PreferenceManager(const PreferenceManager &) = delete;
   PreferenceManager &operator=(const PreferenceManager &) = delete;
@@ -112,7 +88,6 @@ private:
   }
 
   megatoy::system::PathService &paths_;
-  bool directories_initialized_;
   megatoy::workspace::Workspace workspace_;
   /// Everything else; its folder list is only set from workspace_ to be saved.
   PreferenceData data_;

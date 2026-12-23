@@ -3,16 +3,10 @@
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "platform/host.hpp"
 #include <utility>
 
 namespace app {
 namespace {
-
-void sync_patch_url(AppContext &ctx) {
-  platform::host::current_patch_changed(
-      ctx.services.patch_session.current_patch());
-}
 
 /// Puts the active document back to one side of `step`: its contents, and
 /// its file where the step gave it another or none.
@@ -28,7 +22,6 @@ void restore(AppContext &ctx, const History::Step *step,
   } else {
     session.restore_contents(session.active_document_id(), snapshot.patch);
   }
-  sync_patch_url(ctx);
 }
 
 } // namespace
@@ -41,9 +34,7 @@ void begin_change(AppContext &ctx, const std::string &label,
 
 void commit_change(AppContext &ctx) {
   auto &session = ctx.services.patch_session;
-  if (ctx.services.history().commit(session.capture_snapshot())) {
-    sync_patch_url(ctx);
-  }
+  ctx.services.history().commit(session.capture_snapshot());
   session.pin_modified_documents();
 }
 
@@ -121,9 +112,7 @@ void reload_from_disk(AppContext &ctx, patches::DocumentId document,
   auto &history = ctx.services.histories[document];
   history.begin("Reload from Disk", {}, open->capture_snapshot());
   session.accept_disk_version(document, patch, /*replace=*/true);
-  if (history.commit(open->capture_snapshot())) {
-    sync_patch_url(ctx);
-  }
+  history.commit(open->capture_snapshot());
 }
 
 void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
@@ -149,22 +138,54 @@ void follow_outside_changes(AppContext &ctx, bool check_outside_files) {
   }
 }
 
+AppState::ConfirmationState
+close_confirmation(const patches::PatchDocument &document) {
+  if (!document.is_modified()) {
+    return {};
+  }
+  return {true,
+          "Save changes to \"" + patches::document_label(document) +
+              "\" before closing?",
+          AppState::ConfirmationState::Operation::Close, document.id()};
+}
+
+AppState::ConfirmationState
+exit_confirmation(const patches::PatchSession &session) {
+  constexpr auto kExit = AppState::ConfirmationState::Operation::Exit;
+  const auto modified = session.modified_document_count();
+  if (modified == 0) {
+    return {};
+  }
+  if (modified > 1) {
+    return {true,
+            std::to_string(modified) +
+                " patches have unsaved changes. Do you want to discard them "
+                "and exit?",
+            kExit};
+  }
+  for (const auto &document : session.documents()) {
+    if (document->is_modified() && session.can_save_in_place(*document)) {
+      return {true,
+              "Save changes to \"" + patches::document_label(*document) +
+                  "\" before exiting?",
+              kExit, document->id()};
+    }
+  }
+  return {true,
+          "You have unsaved changes. Do you want to discard them and exit?",
+          kExit};
+}
+
 void request_close_document(AppContext &ctx, patches::DocumentId document) {
-  auto &session = ctx.services.patch_session;
+  const auto &session = ctx.services.patch_session;
   if (!session.can_close_document(document)) {
     return;
   }
-  auto decision =
-      patches::close_document_decision(session.find_document(document));
-  switch (decision.action) {
-  case patches::CloseDocumentAction::Ignore:
-    return;
-  case patches::CloseDocumentAction::Close:
+  const auto question = close_confirmation(*session.find_document(document));
+  if (question.show_unsaved_changes_dialog) {
+    ctx.state.confirmation_state = question;
+  } else {
     close_document(ctx, document);
-    return;
-  case patches::CloseDocumentAction::Ask:
-    ctx.state.confirmation_state = std::move(decision.confirmation);
-    return;
   }
 }
 
@@ -190,7 +211,7 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId document) {
   }
   activate_document(ctx, document);
   reveal_document(ctx, document);
-  if (!session.can_save_in_place()) {
+  if (!session.can_save_in_place(session.active_document())) {
     ctx.state.save_as_state.requested = true;
     return;
   }

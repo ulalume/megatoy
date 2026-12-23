@@ -65,6 +65,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/app/library_undo.cpp
   src/app/operator_commands.cpp
   src/app/operator_selection.cpp
+  src/app/patch_player.cpp
   src/app/save_actions.cpp
   src/app/services.cpp
   src/audio/channel_allocator.cpp
@@ -73,24 +74,24 @@ set(MEGATOY_LOGIC_SOURCES
   src/audio/scope_trigger.cpp
   src/audio/spectrum_analyzer.cpp
   src/audio/audio_manager.cpp
-  src/core/file_replace.cpp
+  src/core/files.cpp
   src/core/random_utils.cpp
   src/core/status.cpp
+  src/core/utc_time.cpp
   src/core/utf8_utils.cpp
   src/formats/ginpkg.cpp
-  src/formats/patch_loader.cpp
+  src/formats/patch_io.cpp
   src/formats/ym2612_format_adapter.cpp
-  src/formats/patch_registry.cpp
-  src/patches/document_confirmation.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/patches/patch_entry_actions.cpp
   src/patches/patch_lab_sources.cpp
   src/patches/patch_tree_navigation.cpp
   src/patches/patch_tree_flatten.cpp
+  src/patches/patch_files.cpp
   src/patches/patch_filter.cpp
   src/patches/instrument_icons.cpp
-  src/patches/patch_document.cpp
+  src/patches/import_pipeline.cpp
   src/patches/patch_session.cpp
   src/patches/patch_session_documents.cpp
   src/patches/patch_session_entries.cpp
@@ -114,7 +115,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/preference_storage_json.cpp
   src/preferences/theme.cpp
   src/platform/file_system.cpp
-  src/platform/import_pipeline.cpp
   src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp
@@ -210,7 +210,6 @@ else()
     src/audio/sdl_audio_transport.cpp
     src/midi/rtmidi_backend.cpp
     src/patches/background_folder_scan.cpp
-    src/patches/chosen_workspace_folder.cpp
     src/platform/native/host.cpp
     src/update/update_checker.cpp
   )

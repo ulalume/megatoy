@@ -127,12 +127,14 @@ TEST_CASE("containers") {
 
   auto repository = library.open();
 
-  const auto saved = repository.save_patch(make_patch(5), "pack",
-                                           /*overwrite=*/true, ".ginpkg");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
-  CHECK(
-      repository.save_patch(make_patch(2), "loose", /*overwrite=*/true, ".dmp")
-          .status == patches::SavePatchResult::Status::Success);
+  const auto saved =
+      repository.save_patch_in(library.folder, make_patch(5), "pack",
+                               /*overwrite=*/true, ".ginpkg");
+  CHECK(saved.is_success());
+  CHECK(repository
+            .save_patch_in(library.folder, make_patch(2), "loose",
+                           /*overwrite=*/true, ".dmp")
+            .is_success());
   CHECK(repository.update_patch_metadata(
       relative_of(repository, saved.path) + "/latest", {.star_rating = 2}));
 

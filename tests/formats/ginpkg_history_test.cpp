@@ -14,20 +14,18 @@ namespace {
 
 struct Package {
   TempDir dir;
-  std::filesystem::path path;
+  std::filesystem::path path = dir / "pkg.ginpkg";
 
   void save(const std::string &name, int algorithm) {
     auto patch = make_patch(algorithm);
     patch.name = name;
-    const auto saved = formats::ginpkg::save_patch(dir, patch, "pkg");
-    CHECK(saved.has_value());
-    path = *saved;
+    CHECK(formats::ginpkg::save_patch(path, patch));
   }
 
   auto history() const {
     const auto package = formats::ginpkg::load_package(path);
     CHECK(package.has_value());
-    return package->history();
+    return package->versions;
   }
 };
 
@@ -46,16 +44,16 @@ TEST_CASE("saving again archives the patch before") {
   CHECK(!history[0].uuid.empty());
 
   const auto archived =
-      formats::ginpkg::read_version(package.path, history[0].uuid);
+      formats::ginpkg::load_patch(package.path, history[0].uuid);
   CHECK(archived.has_value());
   CHECK(archived->name == "first");
   CHECK(archived->instrument.algorithm == 1);
 
   // And the package's current patch is the newer one.
-  const auto loaded = formats::ginpkg::read_file(package.path);
-  CHECK(loaded.size() == 1);
-  CHECK(loaded[0].name == "second");
-  CHECK(loaded[0].instrument.algorithm == 2);
+  const auto loaded = formats::ginpkg::load_patch(package.path);
+  CHECK(loaded.has_value());
+  CHECK(loaded->name == "second");
+  CHECK(loaded->instrument.algorithm == 2);
 
   package.save("third", 3);
   CHECK(package.history().size() == 2);

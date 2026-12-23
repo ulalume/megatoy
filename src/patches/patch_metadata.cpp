@@ -1,17 +1,14 @@
 #include "patches/patch_metadata.hpp"
 
-#include "core/file_replace.hpp"
+#include "core/files.hpp"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
-#include <ctime>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
-#include <sstream>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace patches {
 
@@ -22,27 +19,21 @@ namespace {
 constexpr int kOverlayVersion = 1;
 constexpr const char *kLegacyFile = "patches.json";
 
-constexpr std::array<std::string_view, 7> kKnownFields = {
-    "hash", "star_rating", "icon", "tags", "notes", "created_at", "updated_at"};
+constexpr std::pair<const char *, std::string PatchMetadata::*> kTextFields[] =
+    {{"hash", &PatchMetadata::hash},
+     {"icon", &PatchMetadata::icon},
+     {"notes", &PatchMetadata::notes},
+     {"created_at", &PatchMetadata::created_at},
+     {"updated_at", &PatchMetadata::updated_at}};
 
-bool is_known_field(std::string_view key) {
-  return std::find(kKnownFields.begin(), kKnownFields.end(), key) !=
-         kKnownFields.end();
-}
+/// The fields the user can clear, with what they hold then.
+const nlohmann::json kClearedFields = {{"icon", ""},
+                                       {"notes", ""},
+                                       {"star_rating", 0},
+                                       {"tags", nlohmann::json::array()}};
 
 bool is_bookkeeping(std::string_view key) {
   return key == "hash" || key == "created_at" || key == "updated_at";
-}
-
-/// The value a known field has when it is unset.
-nlohmann::json empty_value_of(std::string_view key) {
-  if (key == "star_rating") {
-    return 0;
-  }
-  if (key == "tags") {
-    return nlohmann::json::array();
-  }
-  return std::string{};
 }
 
 bool is_string_array(const nlohmann::json &j) {
@@ -135,25 +126,24 @@ PatchMetadata metadata_from_json(const nlohmann::json &j) {
   if (!j.is_object()) {
     return metadata;
   }
-  for (const auto &[key, value] : j.items()) {
-    if (key == "star_rating" && value.is_number_integer() &&
-        value.get<int>() >= 0 && value.get<int>() <= 5) {
-      metadata.star_rating = value.get<int>();
-    } else if (key == "tags" && is_string_array(value)) {
-      metadata.tags = value.get<std::vector<std::string>>();
-    } else if (key == "hash" && value.is_string()) {
-      metadata.hash = value.get<std::string>();
-    } else if (key == "icon" && value.is_string()) {
-      metadata.icon = value.get<std::string>();
-    } else if (key == "notes" && value.is_string()) {
-      metadata.notes = value.get<std::string>();
-    } else if (key == "created_at" && value.is_string()) {
-      metadata.created_at = value.get<std::string>();
-    } else if (key == "updated_at" && value.is_string()) {
-      metadata.updated_at = value.get<std::string>();
-    } else {
-      metadata.extra[key] = value;
+  auto &extra = metadata.extra = j;
+  for (const auto &[name, member] : kTextFields) {
+    const auto value = extra.find(name);
+    if (value != extra.end() && value->is_string()) {
+      metadata.*member = value->get<std::string>();
+      extra.erase(value);
     }
+  }
+  const auto stars = extra.find("star_rating");
+  if (stars != extra.end() && stars->is_number_integer() &&
+      stars->get<int>() >= 0 && stars->get<int>() <= 5) {
+    metadata.star_rating = stars->get<int>();
+    extra.erase(stars);
+  }
+  const auto tags = extra.find("tags");
+  if (tags != extra.end() && is_string_array(*tags)) {
+    metadata.tags = tags->get<std::vector<std::string>>();
+    extra.erase(tags);
   }
   return metadata;
 }
@@ -161,26 +151,16 @@ PatchMetadata metadata_from_json(const nlohmann::json &j) {
 nlohmann::json metadata_to_json(const PatchMetadata &metadata) {
   nlohmann::json j =
       metadata.extra.is_object() ? metadata.extra : nlohmann::json::object();
-  if (!metadata.hash.empty()) {
-    j["hash"] = metadata.hash;
+  for (const auto &[name, member] : kTextFields) {
+    if (!(metadata.*member).empty()) {
+      j[name] = metadata.*member;
+    }
   }
   if (metadata.star_rating != 0) {
     j["star_rating"] = metadata.star_rating;
   }
-  if (!metadata.icon.empty()) {
-    j["icon"] = metadata.icon;
-  }
   if (!metadata.tags.empty()) {
     j["tags"] = metadata.tags;
-  }
-  if (!metadata.notes.empty()) {
-    j["notes"] = metadata.notes;
-  }
-  if (!metadata.created_at.empty()) {
-    j["created_at"] = metadata.created_at;
-  }
-  if (!metadata.updated_at.empty()) {
-    j["updated_at"] = metadata.updated_at;
   }
   return j;
 }
@@ -195,20 +175,6 @@ bool holds_nothing_of_note(const nlohmann::json &j) {
     }
   }
   return true;
-}
-
-std::string iso8601_utc_now() {
-  const auto now = std::chrono::system_clock::now();
-  const std::time_t time = std::chrono::system_clock::to_time_t(now);
-  std::tm tm = {};
-#if defined(_WIN32)
-  gmtime_s(&tm, &time);
-#else
-  gmtime_r(&time, &tm);
-#endif
-  std::ostringstream oss;
-  oss << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
-  return oss.str();
 }
 
 namespace sidecar {
@@ -439,9 +405,10 @@ bool MetadataOverlay::put(const std::string &key, const nlohmann::json &entry,
   // An unset field is left out of `entry`; where the base sets it, the
   // empty value is stored so that it stays cleared.
   for (const auto &[field, value] : base.items()) {
-    if (!entry.contains(field) && is_known_field(field) &&
-        !is_bookkeeping(field) && value != empty_value_of(field)) {
-      own[field] = empty_value_of(field);
+    const auto cleared = kClearedFields.find(field);
+    if (!entry.contains(field) && cleared != kClearedFields.end() &&
+        value != *cleared) {
+      own[field] = *cleared;
     }
   }
 

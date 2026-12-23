@@ -31,8 +31,7 @@ namespace {
 using namespace selector_detail;
 
 const char *add_folder_label() {
-  return PreferenceManager::folder_add_is_import() ? "Import Folder..."
-                                                   : "Add Folder...";
+  return megatoy::platform::is_web() ? "Import Folder..." : "Add Folder...";
 }
 
 /// Add Folder, a header button at the cursor.

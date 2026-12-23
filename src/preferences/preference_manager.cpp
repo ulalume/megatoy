@@ -1,16 +1,14 @@
 #include "preference_manager.hpp"
 
-#include "core/status.hpp"
-
 #include "platform/host.hpp"
-#include "platform/platform_config.hpp"
 #include "preference_storage.hpp"
 #include "workspace/path_policy.hpp"
 #include <system_error>
 #include <utility>
 
 PreferenceManager::PreferenceManager(megatoy::system::PathService &paths)
-    : paths_(paths), directories_initialized_(paths.ensure_directories()) {
+    : paths_(paths) {
+  paths_.ensure_directories();
   load_preferences();
 
   if (platform::host::seed_workspace(workspace_)) {
@@ -29,11 +27,7 @@ bool PreferenceManager::add_workspace_folder(
 
 bool PreferenceManager::remove_workspace_folder(
     const std::filesystem::path &path) {
-  if (workspace_folder_is_protected(path)) {
-    megatoy::status::error("\"My Patches\" cannot be removed.");
-    return false;
-  }
-  if (!workspace_.remove(path)) {
+  if (workspace_folder_is_protected(path) || !workspace_.remove(path)) {
     return false;
   }
   save_preferences();
@@ -42,10 +36,7 @@ bool PreferenceManager::remove_workspace_folder(
 
 bool PreferenceManager::rename_workspace_folder(
     const std::filesystem::path &from, const std::filesystem::path &to) {
-  if (workspace_folder_is_protected(from)) {
-    return false;
-  }
-  if (!workspace_.rename(from, to)) {
+  if (workspace_folder_is_protected(from) || !workspace_.rename(from, to)) {
     return false;
   }
   save_preferences();
@@ -70,54 +61,6 @@ bool PreferenceManager::reorder_workspace_folder(std::size_t from,
 bool PreferenceManager::refresh_workspace_availability() {
   return workspace_.refresh();
 }
-
-bool PreferenceManager::folder_add_is_import() {
-  return megatoy::platform::is_web();
-}
-
-#if !defined(MEGATOY_PLATFORM_WEB)
-void PreferenceManager::check_chosen_workspace_folder(
-    const std::filesystem::path &chosen, ConfirmReplace confirm,
-    std::function<void(const std::filesystem::path &folder)> admitted) {
-  const auto folder = megatoy::workspace::normalize_path(chosen);
-  const std::string folder_name = folder.filename().string();
-  if (const auto *outer = workspace_.enclosing(folder)) {
-    megatoy::status::warning("\"" + folder_name +
-                                 "\" is already in the workspace, inside \"" +
-                                 outer->name + "\".",
-                             megatoy::status::lasts::kMedium);
-    return;
-  }
-  const auto inside = workspace_.enclosed_by(folder);
-  std::string replaced;
-  for (const auto *inner : inside) {
-    if (workspace_folder_is_protected(inner->path)) {
-      megatoy::status::warning("\"" + folder_name + "\" holds \"" +
-                                   inner->name +
-                                   "\", which cannot leave the workspace.",
-                               megatoy::status::lasts::kMedium);
-      return;
-    }
-    replaced += (replaced.empty() ? "\"" : ", \"") + inner->name + "\"";
-  }
-
-  if (inside.empty()) {
-    admitted(folder);
-    return;
-  }
-  if (!confirm) {
-    megatoy::status::warning("\"" + folder_name +
-                                 "\" holds folders already in the workspace.",
-                             megatoy::status::lasts::kMedium);
-    return;
-  }
-  confirm("\"" + folder_name + "\" holds " + replaced +
-              ", already in the workspace. Merge " +
-              (inside.size() == 1 ? "it" : "them") + " into \"" + folder_name +
-              "\"?\n\nRatings and icons are kept.",
-          [folder, admitted = std::move(admitted)]() { admitted(folder); });
-}
-#endif
 
 std::filesystem::path PreferenceManager::last_save_directory() const {
   std::error_code ec;

@@ -1,5 +1,5 @@
 #include "core/status.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <filesystem>
@@ -14,27 +14,24 @@ TEST_CASE("current patch rename preserves clean identity") {
   auto patch = env.session.current_patch();
   patch.name = "embedded old name";
   const auto source_path = env.folder / "session-old.dmp";
-  CHECK(patches::write_patch(patch, source_path));
+  CHECK(formats::write_patch(patch, source_path));
   env.session.repository().refresh();
 
   const auto entry = env.entry_at(source_path);
-  ym2612::Patch loaded;
-  CHECK(env.session.repository().load_patch(entry, loaded));
-  env.session.set_current_patch(loaded, entry.relative_path);
+  CHECK(env.session.open_or_activate(entry, /*pinned=*/true));
   CHECK(env.session.current_patch().name == "session-old");
-  CHECK(env.session.current_patch_is_user_patch());
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
   CHECK(!env.session.is_modified());
 
   env.session.current_patch().name = "format metadata changed";
   CHECK(env.session.is_modified());
-  CHECK(env.session.current_patch_is_user_patch());
-  env.session.mark_as_clean();
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
+  env.session.active_document().mark_as_clean();
 
   CHECK(env.session.rename_patch(entry, "session-new"));
   CHECK(!std::filesystem::exists(source_path));
   CHECK(std::filesystem::exists(env.folder / "session-new.dmp"));
-  CHECK(std::filesystem::path(env.session.current_patch_path()).stem() ==
-        "session-new");
+  CHECK(std::filesystem::path(file_label(env.session)).stem() == "session-new");
   CHECK(env.session.current_patch().name == "session-new");
   CHECK(env.session.capture_snapshot().original_patch.name == "session-new");
   CHECK(!env.session.is_modified());
@@ -43,16 +40,14 @@ TEST_CASE("current patch rename preserves clean identity") {
 TEST_CASE("current patch path recording") {
   LaunchedEnvironment env;
   env.preferences.set_last_patch_path("patches/remembered.dmp");
-  const auto url_patch = env.session.current_patch();
-  env.session.set_current_patch(url_patch, {},
-                                patches::PatchSession::RememberPatchPath::No);
+  env.session.initialize_patch_defaults();
   CHECK(env.preferences.last_patch_path() == "patches/remembered.dmp");
 
   const auto source_path = env.folder / "recorded.dmp";
-  env.session.set_current_patch_path(source_path);
+  set_file(env.session, source_path);
   CHECK(env.preferences.last_patch_path() == env.relative(source_path));
 
-  env.session.set_current_patch_path({});
+  set_file(env.session, {});
   CHECK(env.preferences.last_patch_path().empty());
 }
 
@@ -67,16 +62,14 @@ TEST_CASE("folder rename follows the current patch") {
   env.session.repository().refresh();
 
   const auto found = env.entry_at(source_path);
-  ym2612::Patch loaded;
-  CHECK(env.session.repository().load_patch(found, loaded));
-  env.session.set_current_patch(loaded, found.relative_path);
-  const auto path_before = env.session.current_patch_path();
+  CHECK(env.session.open_or_activate(found, /*pinned=*/true));
+  const auto path_before = file_label(env.session);
   CHECK(!path_before.empty());
 
   // An unrelated folder: the current patch keeps the path it had.
   CHECK(env.session.rename_patch(env.entry_at(env.folder / "elsewhere"),
                                  "somewhere"));
-  CHECK(env.session.current_patch_path() == path_before);
+  CHECK(file_label(env.session) == path_before);
 
   // The folder it lives in: the path follows.
   const auto pads = env.entry_at(folder);
@@ -85,10 +78,10 @@ TEST_CASE("folder rename follows the current patch") {
 
   CHECK(!std::filesystem::exists(folder));
   CHECK(std::filesystem::exists(env.folder / "warm pads" / "warm.dmp"));
-  CHECK(env.session.current_patch_path() != path_before);
-  CHECK(std::filesystem::path(env.session.current_patch_path())
-            .parent_path()
-            .filename() == "warm pads");
+  CHECK(file_label(env.session) != path_before);
+  CHECK(
+      std::filesystem::path(file_label(env.session)).parent_path().filename() ==
+      "warm pads");
   CHECK(env.session.current_patch().name == "warm");
 }
 
@@ -101,14 +94,12 @@ TEST_CASE("move follows the current patch") {
   const auto shelf = env.folder / "shelf";
   add_patch(crate / "strings" / "violin.dmp");
   add_patch(shelf / "filler.dmp");
-  CHECK(formats::PatchRegistry::instance()
-            .save_package(".ginpkg", crate / "strings", "cello",
-                          env.session.current_patch())
-            .has_value());
+  CHECK(formats::write_patch(env.session.current_patch(),
+                             crate / "strings" / "cello.ginpkg"));
   repository.refresh();
 
-  CHECK(env.session.load_patch_from_entry(
-      env.entry_at(crate / "strings" / "violin.dmp")));
+  CHECK(env.session.open_or_activate(
+      env.entry_at(crate / "strings" / "violin.dmp"), /*pinned=*/true));
 
   const auto strings = env.entry_at(crate / "strings");
   const auto shelf_entry = env.entry_at(shelf);
@@ -119,8 +110,8 @@ TEST_CASE("move follows the current patch") {
   CHECK(std::filesystem::exists(moved_violin));
   CHECK(!std::filesystem::exists(crate / "strings"));
   const auto expected = env.relative(moved_violin);
-  CHECK(env.session.current_patch_path() == expected);
-  CHECK(env.session.current_patch_selection_path() == expected);
+  CHECK(file_label(env.session) == expected);
+  CHECK(patch_label(env.session) == expected);
   CHECK(env.preferences.last_patch_path() == expected);
   CHECK(env.session.current_patch().name == "violin");
 
@@ -128,24 +119,23 @@ TEST_CASE("move follows the current patch") {
   const auto root_entry = env.entry_at(env.folder);
   CHECK(env.session.move_patch(env.entry_at(moved_violin), root_entry));
   const auto at_root = env.relative(env.folder / "violin.dmp");
-  CHECK(env.session.current_patch_path() == at_root);
+  CHECK(file_label(env.session) == at_root);
   CHECK(env.preferences.last_patch_path() == at_root);
 
   // One version out of a package: the selection keeps naming that version.
   const auto package = env.entry_at(shelf / "strings" / "cello.ginpkg");
   CHECK(!package.children.empty());
   const auto version = package.children.back();
-  CHECK(env.session.load_patch_from_entry(version));
+  CHECK(env.session.open_or_activate(version, /*pinned=*/true));
   const auto suffix =
       version.relative_path.substr(package.relative_path.size());
-  CHECK(env.session.current_patch_selection_path() ==
-        package.relative_path + suffix);
+  CHECK(patch_label(env.session) == package.relative_path + suffix);
 
   CHECK(env.session.move_patch(env.entry_at(shelf / "strings"),
                                env.entry_at(crate)));
   const auto package_now = env.relative(crate / "strings" / "cello.ginpkg");
-  CHECK(env.session.current_patch_path() == package_now);
-  CHECK(env.session.current_patch_selection_path() == package_now + suffix);
+  CHECK(file_label(env.session) == package_now);
+  CHECK(patch_label(env.session) == package_now + suffix);
   CHECK(env.preferences.last_patch_path() == package_now);
 
   // A workspace folder is not something to move.
@@ -171,17 +161,16 @@ TEST_CASE("removed copies leave their documents unsaved") {
   const auto folder_copy = copy_into_shelf(env.folder / "strings");
 
   // One document on each copy, and one on a file that stays.
-  const auto on_file = env.open(env.relative(file_copy)).id();
-  const auto on_folder = env.open(env.relative(folder_copy / "cello.dmp")).id();
-  const auto on_kept = env.open(env.relative(shelf / "kept.dmp")).id();
+  const auto on_file = env.open(file_copy).id();
+  const auto on_folder = env.open(folder_copy / "cello.dmp").id();
+  const auto on_kept = env.open(shelf / "kept.dmp").id();
 
   CHECK(env.session.remove_copies({file_copy, folder_copy}));
   CHECK(!std::filesystem::exists(file_copy));
   CHECK(!std::filesystem::exists(folder_copy));
-  CHECK(env.session.find_document(on_file)->path().empty());
-  CHECK(env.session.find_document(on_folder)->path().empty());
-  CHECK(env.session.find_document(on_kept)->path() ==
-        env.relative(shelf / "kept.dmp"));
+  CHECK(file_label(env.session, on_file).empty());
+  CHECK(file_label(env.session, on_folder).empty());
+  CHECK(file_label(env.session, on_kept) == env.relative(shelf / "kept.dmp"));
   CHECK(std::filesystem::exists(env.folder / "violin.dmp"));
   CHECK(std::filesystem::exists(env.folder / "strings" / "cello.dmp"));
 }
@@ -214,27 +203,26 @@ TEST_CASE("restore last patch") {
   patch.name = "embedded name";
   patch.instrument.algorithm = 6;
   const auto source_path = env.folder / "restored.dmp";
-  CHECK(patches::write_patch(patch, source_path));
+  CHECK(formats::write_patch(patch, source_path));
   env.session.repository().refresh();
 
   const auto relative = env.relative(source_path);
   env.preferences.set_last_patch_path(relative);
   CHECK(env.session.restore_patch(env.preferences.last_patch_path()));
-  CHECK(env.session.current_patch_path() == relative);
-  CHECK(env.session.current_patch_selection_path() == relative);
+  CHECK(file_label(env.session) == relative);
+  CHECK(patch_label(env.session) == relative);
   CHECK(env.session.current_patch().name == "restored");
   CHECK(env.session.current_patch().instrument.algorithm == 6);
   CHECK(!env.session.is_modified());
 
   const auto package_path = env.folder / "restored-package.ginpkg";
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
   env.session.repository().refresh();
   const auto package_relative = env.relative(package_path);
   env.preferences.set_last_patch_path(package_relative);
   CHECK(env.session.restore_patch(env.preferences.last_patch_path()));
-  CHECK(env.session.current_patch_path() == package_relative);
-  CHECK(env.session.current_patch_selection_path() ==
-        package_relative + "/latest");
+  CHECK(file_label(env.session) == package_relative);
+  CHECK(patch_label(env.session) == package_relative + "/latest");
   CHECK(!env.session.is_modified());
 }
 

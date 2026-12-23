@@ -20,7 +20,7 @@ inline ym2612::Patch make_patch(int algorithm) {
 /// Writes make_patch(algorithm) to `path`, with the folders above it.
 inline void add_patch(const std::filesystem::path &path, int algorithm = 0) {
   std::filesystem::create_directories(path.parent_path());
-  CHECK(patches::write_patch(make_patch(algorithm), path));
+  CHECK(formats::write_patch(make_patch(algorithm), path));
 }
 
 /// Every operator is heard, at once and for as long as the key is down.

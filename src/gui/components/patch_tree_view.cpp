@@ -354,11 +354,9 @@ bool patch_row_selectable(const patches::PatchEntry &item, bool selected) {
   ImGui::SetCursorScreenPos(
       ImVec2(pos.x - (window->WindowPadding.x - ui::scale::px(1.0f)), pos.y));
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0.0f);
-  const bool clicked =
-      ImGui::Selectable("##patch", selected,
-                        ImGuiSelectableFlags_AllowDoubleClick |
-                            ImGuiSelectableFlags_SpanAvailWidth,
-                        ImVec2(0.0f, height));
+  const bool clicked = ImGui::Selectable("##patch", selected,
+                                         ImGuiSelectableFlags_AllowDoubleClick,
+                                         ImVec2(0.0f, height));
   ImGui::PopStyleVar();
 
   // Centred under a folder's arrow, which stands a text height wide; the
@@ -498,14 +496,11 @@ void render_directory_row(UiContext &ctx, const patches::TreeRow &row,
   ImGui::PopID();
 }
 
-void render_patch_row(UiContext &ctx, const patches::TreeRow &row) {
+void render_patch_row(UiContext &ctx, const patches::TreeRow &row,
+                      bool is_current) {
   const auto &item = *row.entry;
 
   ImGui::PushID(item.relative_path.c_str());
-
-  const bool is_current =
-      item.relative_path ==
-      ctx.services.patch_session.current_patch_selection_path();
 
   const bool clicked = patch_row_selectable(item, is_current);
   entry_context_menu(ctx, item);
@@ -710,7 +705,8 @@ bool render_patch_tree(UiContext &ctx, const std::string &query_lower,
   const auto &session = ctx.services.patch_session;
   const auto &tree = session.repository().tree();
   const auto revision = session.repository().revision();
-  const auto &selection = session.current_patch_selection_path();
+  const auto selection =
+      session.repository().path_of(session.active_document().source());
   const bool reveal = cache.reveal(
       tree, selection, revision, !query_lower.empty() || shown_stars.active());
   const auto &rows = cache.get(tree, revision, query_lower, shown_stars);
@@ -764,7 +760,7 @@ bool render_patch_tree(UiContext &ctx, const std::string &query_lower,
     if (row.is_directory) {
       render_directory_row(ctx, row, cache);
     } else {
-      render_patch_row(ctx, row);
+      render_patch_row(ctx, row, row.entry->relative_path == selection);
     }
     if (offset > 0.0f) {
       ImGui::Unindent(offset);

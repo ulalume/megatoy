@@ -3,7 +3,7 @@
 #if defined(MEGATOY_PLATFORM_WEB)
 
 #include "core/status.hpp"
-#include "platform/import_pipeline.hpp"
+#include "patches/import_pipeline.hpp"
 
 #include <algorithm>
 #include <emscripten.h>
@@ -14,6 +14,8 @@
 #include <utility>
 
 namespace platform::web {
+
+namespace import_pipeline = patches::import_pipeline;
 
 EM_JS_DEPS(megatoy_web_files, "$stringToNewUTF8,$lengthBytesUTF8");
 

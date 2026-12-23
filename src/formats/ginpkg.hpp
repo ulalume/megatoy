@@ -1,66 +1,43 @@
 #pragma once
 
-#include "../ym2612/patch.hpp"
+#include "ym2612/patch.hpp"
 #include <filesystem>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
+/// megatoy's own .ginpkg: a zip with the current patch and those saved before
+/// it, each as GIN text.
 namespace formats::ginpkg {
 
-struct HistoryEntry {
+struct Version {
   std::string uuid;
   std::string timestamp;
-  std::optional<std::string> comment;
+  /// Empty when there is none.
+  std::string comment;
+  /// Nothing when the package lacks it.
+  std::optional<std::string> snapshot;
 };
 
-class GinPackage {
-public:
-  GinPackage();
-
-  bool Load(const std::filesystem::path &path);
-  bool Save(const std::filesystem::path &path) const;
-
-  void Clear();
-  bool empty() const;
-
-  void SetCurrentData(std::string data);
-  const std::string &current_data() const;
-
-  void AddVersion(const std::string &json_snapshot,
-                  const std::string &comment = "");
-
-  const std::vector<HistoryEntry> &history() const;
-  std::optional<std::string> snapshot(const std::string &uuid) const;
-
-private:
-  std::string current_data_;
-  std::string current_timestamp_;
-  std::vector<HistoryEntry> history_;
-  std::unordered_map<std::string, std::string> snapshots_;
+struct Package {
+  std::string current;
+  std::string current_timestamp;
+  /// The oldest first.
+  std::vector<Version> versions;
 };
 
-std::filesystem::path
-build_package_path(const std::filesystem::path &patches_dir,
-                   const std::string &filename);
+/// Nothing when the file cannot be read as a package.
+std::optional<Package> load_package(const std::filesystem::path &path);
 
-const std::optional<std::filesystem::path>
-save_patch(const std::filesystem::path &patches_dir, const ym2612::Patch &patch,
-           const std::string &filename, const std::string &comment = "");
+/// Makes `patch` the current one of the package at `path`. The one there
+/// before becomes a version; a package that cannot be read is left as it is.
+bool save_patch(const std::filesystem::path &path, const ym2612::Patch &patch);
 
-/// The same for the package at `package_path`, whatever its name.
-const std::optional<std::filesystem::path>
-save_patch_at(const std::filesystem::path &package_path,
-              const ym2612::Patch &patch, const std::string &comment = "");
+/// The patch in `gin`, a package's current text or a version's snapshot.
+std::optional<ym2612::Patch> read_patch(const std::optional<std::string> &gin);
 
-std::vector<ym2612::Patch> read_file(const std::filesystem::path &package_path);
-
-std::optional<GinPackage> load_package(const std::filesystem::path &path);
-std::optional<ym2612::Patch> read_current(const GinPackage &package);
-std::optional<ym2612::Patch> read_version(const GinPackage &package,
-                                          const std::string &uuid);
-std::optional<ym2612::Patch> read_version(const std::filesystem::path &path,
-                                          const std::string &uuid);
+/// The current patch of the package at `path` or, by its uuid, a version.
+std::optional<ym2612::Patch> load_patch(const std::filesystem::path &path,
+                                        const std::string &uuid = {});
 
 } // namespace formats::ginpkg

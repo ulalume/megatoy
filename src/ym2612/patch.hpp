@@ -19,6 +19,12 @@ struct Patch {
   std::string hash() const;
 };
 
+/// Whether the chip plays both the same way, whatever they are called.
+inline bool same_sound(const Patch &a, const Patch &b) {
+  return a.global == b.global && a.channel == b.channel &&
+         a.instrument == b.instrument;
+}
+
 // GIN as ym2612_format 0.4.0 defines it. The DAC, the LFO, the speakers and
 // each operator's enable are how a patch is played rather than the patch (see
 // ym2612/playback.hpp), so they are neither written nor read.

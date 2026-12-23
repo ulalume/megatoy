@@ -4,7 +4,7 @@
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "formats/patch_loader.hpp"
+#include "formats/patch_io.hpp"
 #include <string>
 #include <system_error>
 #include <utility>

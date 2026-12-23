@@ -1,5 +1,6 @@
 #include "platform/platform_config.hpp"
 
+#include "app/document_actions.hpp"
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
 #include "gui/frame_requests.hpp"
@@ -65,8 +66,7 @@ bool run_frame(MainLoop &loop) {
   auto &services = ctx.services;
 
   if (ctx.gui.take_close_request() || ctx.state.exit_requested) {
-    const auto confirmation =
-        patches::exit_confirmation(services.patch_session);
+    const auto confirmation = app::exit_confirmation(services.patch_session);
     if (!confirmation.show_unsaved_changes_dialog) {
       return false;
     }

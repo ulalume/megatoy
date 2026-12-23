@@ -272,7 +272,7 @@ static void perform_patch_deletion(AppContext &ctx,
       kept.reset();
     }
   } else {
-    kept = session.repository().keep_for_restore(entry);
+    kept = patches::keep_for_restore(entry.full_path);
     if (!session.delete_patch(entry, &detached)) {
       megatoy::status::error("Could not delete \"" + entry.name + "\".");
       return;
@@ -300,8 +300,8 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
       : patches == 0 ? "the folder"
                      : "the folder and the " + std::to_string(patches) +
                            (patches == 1 ? " patch" : " patches") + " in it";
-  const auto unlisted =
-      folder ? repository.unlisted_files(entry) : std::optional<std::size_t>(0);
+  const auto unlisted = folder ? patches::unlisted_files(entry.full_path)
+                               : std::optional<std::size_t>(0);
   const std::string others =
       !unlisted ? "\n\nIt may also hold files the Library does not show, "
                   "which go with it."
@@ -584,9 +584,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
           megatoy::status::success("Created \"" +
                                    result.path.filename().string() + "\".");
         } else {
-          megatoy::status::error(result.error_message.empty()
-                                     ? "Could not create the patch."
-                                     : result.error_message);
+          megatoy::status::error(result.error_message);
         }
       });
 }
@@ -641,8 +639,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
                            const ym2612::Patch &patch) {
   auto &session = ctx.services.patch_session;
   ctx.services.history().cancel();
-  auto document = session.open_path(session.repository().to_relative_path(path),
-                                    /*pinned=*/true);
+  auto document = session.open_path(path, /*pinned=*/true);
   if (!document) {
     document = session.open_or_activate_patch(patch, path, /*pinned=*/true);
   }
@@ -712,7 +709,7 @@ void request_patch_duplicate(AppContext &ctx,
   const auto selected =
       patches::with_save_extension(std::move(answer.path), formats, extension);
   patch.name = selected.stem().string();
-  if (!patches::write_patch(patch, selected)) {
+  if (!formats::write_patch(patch, selected)) {
     megatoy::status::error("Failed to write " + selected.string());
     return;
   }
@@ -734,21 +731,16 @@ void save_patch_duplicate(AppContext &ctx) {
   const auto result =
       repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
                                answer.overwrites, answer.extension);
-  switch (result.status) {
-  case patches::SavePatchResult::Status::Success:
+  if (result.is_success()) {
     repository.copy_patch_metadata(duplicate.metadata, result.path);
     repository.refresh();
     announce_saved_patch(ctx, result.path);
     open_duplicate(ctx, result.path, duplicate.patch);
-    break;
-  case patches::SavePatchResult::Status::Duplicate:
-    megatoy::status::error("A patch named \"" + answer.stem +
-                           "\" already exists.");
-    break;
-  default:
-    megatoy::status::error(result.error_message.empty() ? "Failed to save patch"
-                                                        : result.error_message);
-    break;
+  } else {
+    megatoy::status::error(result.is_duplicated()
+                               ? "A patch named \"" + answer.stem +
+                                     "\" already exists."
+                               : result.error_message);
   }
 }
 

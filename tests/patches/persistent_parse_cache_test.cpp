@@ -1,4 +1,5 @@
 #include "formats/ginpkg.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "ym2612/patch.hpp"
@@ -144,6 +145,28 @@ TEST_CASE("cap eviction") {
   }
 }
 
+TEST_CASE("only a store leaves something to write") {
+  const TempDir root;
+  const auto cache_path = root / "used.json";
+  const auto path = root / "bank.ginpkg";
+  const auto modified = file_time(std::chrono::milliseconds(500));
+
+  patches::PersistentParseCache cache;
+  cache.load(cache_path);
+  // One file in two workspace folders, one inside the other.
+  cache.store(path, 1, modified, "outer", sample_subtree(path, "outer/bank"));
+  cache.store(path, 1, modified, "inner", sample_subtree(path, "inner/bank"));
+  CHECK(cache.save());
+
+  cache.load(cache_path);
+  for (const std::string label : {"outer", "inner"}) {
+    const auto hit = cache.lookup(path, 1, modified, label);
+    CHECK(hit.has_value());
+    CHECK(hit->relative_path == label + "/bank");
+  }
+  CHECK(!cache.dirty());
+}
+
 ym2612::Patch integration_patch() {
   ym2612::Patch patch;
   patch.name = "Persistent integration";
@@ -156,9 +179,8 @@ TEST_CASE("filesystem storage integration") {
   const TempDir root;
   const auto library = root / "integration-library";
   const auto cache_path = root / "integration-cache.json";
-  const auto package =
-      formats::ginpkg::save_patch(library, integration_patch(), "cached");
-  CHECK(package.has_value());
+  const auto package = library / "cached.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, integration_patch()));
 
   patches::PersistentParseCache first_cache;
   first_cache.load(cache_path);
@@ -166,7 +188,7 @@ TEST_CASE("filesystem storage integration") {
       library, "library", /*writable=*/true, &first_cache);
   std::vector<patches::PatchEntry> first_tree;
   first_storage.append_entries(first_tree);
-  CHECK(first_storage.container_parse_count_for_testing() == 1);
+  CHECK(first_storage.containers_parsed() == 1);
   CHECK(first_tree.size() == 1);
   CHECK(first_tree[0].children.size() == 1);
   CHECK(first_cache.save());
@@ -177,9 +199,29 @@ TEST_CASE("filesystem storage integration") {
       library, "library", /*writable=*/true, &second_cache);
   std::vector<patches::PatchEntry> second_tree;
   second_storage.append_entries(second_tree);
-  CHECK(second_storage.container_parse_count_for_testing() == 0);
+  CHECK(second_storage.containers_parsed() == 0);
   CHECK(second_tree.size() == first_tree.size());
   check_subtree(second_tree[0], first_tree[0]);
+}
+
+TEST_CASE("a bank with a name that is not utf-8 is listed and kept") {
+  const TempDir root;
+  const auto library = root / "library";
+  fs::create_directories(library);
+  auto patch = integration_patch();
+  patch.name = "\x83\x73\x83\x41"; // Shift JIS
+  CHECK(formats::write_patch(patch, library / "bank.mml"));
+
+  patches::PersistentParseCache cache;
+  cache.load(root / "cache.json");
+  const patches::FilesystemPatchStorage storage(library, "library",
+                                                /*writable=*/true, &cache);
+  std::vector<patches::PatchEntry> tree;
+  storage.append_entries(tree);
+  CHECK(cache.save());
+  CHECK(tree[0].children.at(0).children.at(0).name ==
+        "\xEF\xBF\xBDs\xEF\xBF\xBD"
+        "A");
 }
 
 } // namespace

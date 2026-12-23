@@ -25,9 +25,9 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request);
 /// been read or copied, several frames later.
 void request_add_workspace_folder(AppContext &ctx);
 
-/// Brings `folder`, on disk or in browser storage, into the workspace, first
+/// Brings `chosen`, on disk or in browser storage, into the workspace, first
 /// asking whether to merge the ones inside it. `added` runs once it is there.
-void add_workspace_folder(AppContext &ctx, const std::filesystem::path &folder,
+void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
                           std::function<void()> added);
 
 #if defined(MEGATOY_PLATFORM_WEB)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/history.hpp"
+#include "app/patch_player.hpp"
 #include "audio/audio_manager.hpp"
 #include "audio/spectrum_analyzer.hpp"
 #include "patches/patch_session.hpp"
@@ -28,6 +29,7 @@ struct AppServices {
   AudioManager audio_manager;
   std::unique_ptr<patches::PersistentParseCache> persistent_parse_cache;
   patches::PatchSession patch_session;
+  app::PatchPlayer patch_player;
   /// Undo history, one per open document.
   std::map<patches::DocumentId, app::History> histories;
   audio::SpectrumAnalyzer spectrum_analyzer;

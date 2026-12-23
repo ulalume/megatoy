@@ -278,7 +278,7 @@ TEST_CASE("copy takes metadata without bookkeeping") {
   for (const std::string name : {"c.mml", "d.ginpkg"}) {
     ym2612::Patch patch;
     patch.name = "lead/pad";
-    CHECK(patches::write_patch(patch, folder / name));
+    CHECK(formats::write_patch(patch, folder / name));
     repository.copy_patch_metadata(metadata, folder / name);
     repository.refresh();
     const auto container = entry_at(repository, folder / name);

@@ -32,7 +32,6 @@ PatchMetadata metadata_from_json(const nlohmann::json &j);
 nlohmann::json metadata_to_json(const PatchMetadata &metadata);
 /// Whether `j` holds nothing but megatoy's hash and timestamps.
 bool holds_nothing_of_note(const nlohmann::json &j);
-std::string iso8601_utc_now();
 
 /**
  * Per-patch sidecars: the metadata of `<dir>/<name>.<ext>` is the JSON

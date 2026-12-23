@@ -120,7 +120,7 @@ TEST_CASE("folders and containers") {
   instrument.source_relative_path = bank.relative_path;
   instrument.instrument_index = 1;
   auto &document = env.open(bank.full_path);
-  document.set_selection_path(instrument.relative_path);
+  document.set_source({bank.full_path, "instrument"});
   CHECK(session.activate(document.id()));
   actions = patches::entry_menu_actions(session, instrument, web, false, false);
   CHECK(actions.is_current);

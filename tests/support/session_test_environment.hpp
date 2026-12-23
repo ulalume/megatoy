@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/patch_player.hpp"
 #include "audio/audio_manager.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
@@ -14,6 +15,38 @@
 #include <memory>
 #include <string>
 
+/// What the Library calls a document's file; "" without one.
+inline std::string file_label(const patches::PatchSession &session,
+                              const patches::PatchDocument &document) {
+  return session.repository()
+      .to_relative_path(document.source().file)
+      .generic_string();
+}
+inline std::string file_label(const patches::PatchSession &session,
+                              patches::DocumentId document) {
+  return file_label(session, *session.find_document(document));
+}
+inline std::string file_label(const patches::PatchSession &session) {
+  return file_label(session, session.active_document());
+}
+
+/// What it calls the patch itself, which can be a part of that file.
+inline std::string patch_label(const patches::PatchSession &session,
+                               const patches::PatchDocument &document) {
+  return session.repository().path_of(document.source());
+}
+inline std::string patch_label(const patches::PatchSession &session) {
+  return patch_label(session, session.active_document());
+}
+
+/// Gives the active document another file, or none.
+inline void set_file(patches::PatchSession &session,
+                     const std::filesystem::path &file) {
+  auto snapshot = session.capture_snapshot();
+  snapshot.source = {file, {}};
+  session.restore_snapshot(snapshot);
+}
+
 namespace session_tests {
 
 /// A session with one workspace folder. Everything lives under a temporary
@@ -24,10 +57,7 @@ struct Environment {
   std::filesystem::path folder = root / "patches";
   megatoy::system::PathService directories{root / "config", own_presets()};
   PreferenceManager preferences{directories};
-  /// Owned by `audio`.
-  SilentTransport *transport = new SilentTransport;
-  AudioManager audio{std::unique_ptr<AudioTransport>(transport)};
-  patches::PatchSession session{directories, preferences, audio};
+  patches::PatchSession session{directories, preferences};
 
   explicit Environment(bool read_only = false) {
     std::filesystem::create_directories(folder);
@@ -56,7 +86,7 @@ struct Environment {
   }
 
   patches::PatchDocument &open(const std::filesystem::path &path) {
-    return *session.find_document(session.open_document({}, path));
+    return *session.find_document(session.open_document({}, {path, {}}));
   }
 
   void set_read_only() { ::set_read_only(preferences.workspace(), folder); }
@@ -74,6 +104,14 @@ private:
 /// A session that opened the patch a fresh launch does.
 struct LaunchedEnvironment : Environment {
   LaunchedEnvironment() { session.initialize_patch_defaults(); }
+};
+
+/// The same with the chip that plays it.
+struct PlayedEnvironment : LaunchedEnvironment {
+  /// Owned by `audio`.
+  SilentTransport *transport = new SilentTransport;
+  AudioManager audio{std::unique_ptr<AudioTransport>(transport)};
+  app::PatchPlayer player{session, audio};
 };
 
 } // namespace session_tests

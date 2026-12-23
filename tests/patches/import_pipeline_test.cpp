@@ -1,8 +1,8 @@
 #include "formats/ginpkg.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/filesystem_patch_storage.hpp"
+#include "patches/import_pipeline.hpp"
 #include "patches/patch_repository.hpp"
-#include "platform/import_pipeline.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"
@@ -14,11 +14,12 @@
 #include <miniz.h>
 #include <string>
 #include <vector>
+#include <ym2612_format/converter.hpp>
 
 namespace {
 
 namespace fs = std::filesystem;
-namespace pipeline = platform::import_pipeline;
+namespace pipeline = patches::import_pipeline;
 
 ym2612::Patch sample_patch() {
   ym2612::Patch patch;
@@ -145,26 +146,35 @@ TEST_CASE("many files or large ones ask for confirmation") {
   CHECK(pipeline::needs_confirmation(1, 2 * 1024 * 1024 + 1));
 }
 
-// The web filter and repository browser must never drift apart.
-TEST_CASE("the extensions are those of the repository") {
-  const auto extensions = patches::PatchRepository::supported_extensions();
-  CHECK(extensions == pipeline::supported_extensions());
-  for (const auto &extension : extensions) {
-    CHECK(pipeline::supports_extension(extension));
+/// Every extension a format has.
+std::vector<std::string> known_extensions() {
+  std::vector<std::string> extensions;
+  for (const auto &info : ym2612_format::all_formats()) {
+    extensions.push_back("." + info.extension);
+    for (const auto &alias : info.aliases) {
+      extensions.push_back("." + alias);
+    }
+  }
+  return extensions;
+}
+
+TEST_CASE("every format is read whatever the case of its extension") {
+  for (const auto &extension : known_extensions()) {
+    CHECK(pipeline::is_importable("file" + extension, false));
     std::string uppercase = extension;
     std::transform(
         uppercase.begin(), uppercase.end(), uppercase.begin(),
         [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    CHECK(pipeline::supports_extension(uppercase));
+    CHECK(pipeline::is_importable("file" + uppercase, false));
   }
-  CHECK(!pipeline::supports_extension(".txt"));
+  CHECK(!pipeline::is_importable("file.txt", false));
 }
 
 // Every dispatch branch rejects a missing/corrupted header with a useful
 // reason, including bank/container extensions that have no serializer.
 TEST_CASE("a corrupt file is rejected with a reason") {
   const TempDir root;
-  for (const auto &extension : pipeline::supported_extensions()) {
+  for (const auto &extension : known_extensions()) {
     const auto corrupt = root / ("corrupt" + extension);
     write_bytes(corrupt, {0xff, 0x00, 0xff});
     const auto rejected = pipeline::validate_file(corrupt);
@@ -175,12 +185,12 @@ TEST_CASE("a corrupt file is rejected with a reason") {
 
 TEST_CASE("a file of every writable format is accepted") {
   const auto patch = sample_patch();
-  for (const auto &info : formats::adapter::known_formats()) {
+  for (const auto &info : ym2612_format::all_formats()) {
     if (!info.can_read || !info.can_write ||
         info.format == ym2612_format::Format::Ginpkg) {
       continue;
     }
-    const auto name = "valid" + formats::adapter::extension_for(info.format);
+    const auto name = "valid." + info.extension;
     if (info.is_text) {
       const auto text = formats::adapter::serialize_text(info.format, patch);
       CHECK(text.has_value());
@@ -219,18 +229,17 @@ TEST_CASE("mml need not compile to be accepted") {
 // a bank container a second time.
 TEST_CASE("a validated package is not parsed again by the first scan") {
   const TempDir root;
-  const auto package =
-      formats::ginpkg::save_patch(root, sample_patch(), "valid_pkg");
-  CHECK(package.has_value());
-  const auto validation = pipeline::validate_file(*package);
+  const auto package = root / "valid_pkg.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, sample_patch()));
+  const auto validation = pipeline::validate_file(package);
   CHECK(validation.valid);
   CHECK(validation.warmed_container != nullptr);
 
-  pipeline::store_warmed_container(*package, validation.warmed_container);
+  pipeline::store_warmed_container(package, validation.warmed_container);
   patches::FilesystemPatchStorage storage(root, "warm", true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 0);
+  CHECK(storage.containers_parsed() == 0);
   CHECK(!tree.empty());
 }
 
