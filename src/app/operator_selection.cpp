@@ -1,5 +1,7 @@
 #include "app/operator_selection.hpp"
 
+#include <bit>
+
 namespace app {
 namespace {
 
@@ -13,15 +15,7 @@ bool OperatorSelection::contains(int slot) const {
   return in_range(slot) && (selected & bit(slot)) != 0;
 }
 
-int OperatorSelection::count() const {
-  int total = 0;
-  for (int slot = 0; slot < 4; ++slot) {
-    if (contains(slot)) {
-      ++total;
-    }
-  }
-  return total;
-}
+int OperatorSelection::count() const { return std::popcount(selected); }
 
 std::vector<int> OperatorSelection::slots() const {
   std::vector<int> result;
@@ -64,16 +58,9 @@ void OperatorSelection::toggle_extend(int slot) {
   }
 
   selected = static_cast<uint8_t>(selected & ~bit(slot));
-  if (primary != slot) {
-    return;
-  }
-  // The lead just left the selection; hand it to whatever is still there.
-  primary = -1;
-  for (int candidate = 0; candidate < 4; ++candidate) {
-    if (contains(candidate)) {
-      primary = candidate;
-      break;
-    }
+  if (primary == slot) {
+    // The lead just left the selection; hand it to whatever is still there.
+    primary = empty() ? -1 : std::countr_zero(selected);
   }
 }
 
@@ -83,9 +70,9 @@ void OperatorSelection::touch(int slot) {
   }
   if (contains(slot)) {
     primary = slot;
-    return;
+  } else {
+    select_only(slot);
   }
-  select_only(slot);
 }
 
 std::string operator_slot_label(int slot) {
