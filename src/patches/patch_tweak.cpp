@@ -84,9 +84,8 @@ bool moved_by_volume(const ChannelInstrument &instrument, std::size_t i,
 void shift_volume(ChannelInstrument &instrument, int shift) {
   const bool any_audible = any_carrier_audible(instrument);
   // Carriers stay in balance: all of them stop when the first one reaches an
-  // end, since the mix between them is part of the sound. One that sounds
-  // stops short of silence, so turning the volume down and up again never
-  // wakes a carrier that was silent on purpose.
+  // end, one that sounds short of silence, so that turning the volume back up
+  // never wakes one silent on purpose.
   const int floor = any_audible ? kSilentTotalLevel - 1 : kSilentTotalLevel;
   int quietest = 0;
   int loudest = kSilentTotalLevel;
