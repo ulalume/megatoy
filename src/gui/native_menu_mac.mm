@@ -63,36 +63,33 @@ void set_shortcut(NSMenuItem *item, const std::string &shortcut) {
 
 @implementation MegatoyMenuTarget
 
-- (void)fill:(NSMenu *)menu
-        rows:(const std::vector<ui::native_menu::Item> &)rows
-        menu:(std::size_t)index
-        path:(NSArray<NSNumber *> *)path {
+- (void)fill:(NSMenu *)menu rows:(const ui::MenuRows &)rows {
   [menu removeAllItems];
   [menu setAutoenablesItems:NO];
   [menu setDelegate:self];
-  for (std::size_t i = 0; i < rows.size(); ++i) {
-    const auto &row = rows[i];
+  for (const auto &row : rows) {
     if (row.separator) {
       [menu addItem:[NSMenuItem separatorItem]];
       continue;
     }
-    NSArray<NSNumber *> *here = [path arrayByAddingObject:@(i)];
     NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:menu_title(row.label)
                                                   action:nil
                                            keyEquivalent:@""];
     [item setEnabled:row.enabled];
-    if (!row.hint.empty()) {
+    if (!row.enabled && !row.hint.empty()) {
       [item setToolTip:[NSString stringWithUTF8String:row.hint.c_str()]];
     }
-    if (row.is_menu) {
+    if (row.submenu) {
       NSMenu *submenu = [[NSMenu alloc] initWithTitle:[item title]];
-      [self fill:submenu rows:row.children menu:index path:here];
+      [self fill:submenu rows:row.rows];
       [item setSubmenu:submenu];
     } else {
       [item setTarget:self];
       [item setAction:@selector(choose:)];
-      [item setTag:static_cast<NSInteger>(index)];
-      [item setRepresentedObject:here];
+      const auto action = row.action;
+      [item setRepresentedObject:[^{
+              hooks().chosen(action);
+            } copy]];
       [item setState:row.checked ? NSControlStateValueOn
                                  : NSControlStateValueOff];
       set_shortcut(item, row.shortcut);
@@ -103,10 +100,9 @@ void set_shortcut(NSMenuItem *item, const std::string &shortcut) {
 
 - (void)menuNeedsUpdate:(NSMenu *)menu {
   const NSUInteger index = [self.menus indexOfObjectIdenticalTo:menu];
-  if (index == NSNotFound || !hooks().rows) {
-    return;
+  if (index != NSNotFound) {
+    [self fill:menu rows:hooks().menus[index].rows()];
   }
-  [self fill:menu rows:hooks().rows(index) menu:index path:@[]];
 }
 
 // The shortcuts shown are the app's own, which it reads from the keys as
@@ -119,33 +115,20 @@ void set_shortcut(NSMenuItem *item, const std::string &shortcut) {
 }
 
 - (void)choose:(NSMenuItem *)item {
-  if (!hooks().chosen) {
-    return;
-  }
-  ui::native_menu::Path path;
-  for (NSNumber *step in static_cast<NSArray<NSNumber *> *>(
-           [item representedObject])) {
-    path.push_back(static_cast<std::size_t>([step unsignedIntegerValue]));
-  }
-  hooks().chosen(static_cast<std::size_t>([item tag]), path);
+  void (^choice)(void) = [item representedObject];
+  choice();
 }
 
 - (void)about:(id)sender {
-  if (hooks().about) {
-    hooks().about();
-  }
+  hooks().chosen(hooks().about);
 }
 
 - (void)changeLog:(id)sender {
-  if (hooks().change_log) {
-    hooks().change_log();
-  }
+  hooks().chosen(hooks().change_log);
 }
 
 - (void)settings:(id)sender {
-  if (hooks().settings) {
-    hooks().settings();
-  }
+  hooks().chosen(hooks().settings);
 }
 
 @end
@@ -195,8 +178,8 @@ void install(Hooks given) {
         at = window_at;
       }
     }
-    for (const auto &title : hooks().titles) {
-      NSString *name = [NSString stringWithUTF8String:title.c_str()];
+    for (const auto &entry : hooks().menus) {
+      NSString *name = [NSString stringWithUTF8String:entry.title.c_str()];
       NSMenu *menu = [[NSMenu alloc] initWithTitle:name];
       [menu setDelegate:target];
       [target.menus addObject:menu];

@@ -3,9 +3,12 @@
 // The library's folder-hierarchy view. Internal to the selector.
 
 #include "patches/patch_filter.hpp"
+#include "patches/patch_repository.hpp"
 
+#include <optional>
 #include <string>
 
+struct AppContext;
 namespace ui {
 struct UiContext;
 }
@@ -23,6 +26,11 @@ inline constexpr float kHeadingGap = 2.0f;
  */
 bool render_patch_tree(UiContext &ctx, const std::string &query_lower,
                        patches::StarFilter shown_stars);
+
+/// The entry at `relative_path` in the tree as it is now, copied: a change to
+/// the files rebuilds the tree.
+std::optional<patches::PatchEntry>
+listed_entry(const AppContext &ctx, const std::string &relative_path);
 
 /// Expand a folder of the tree, by its relative path.
 void open_tree_directory(const std::string &relative_path);

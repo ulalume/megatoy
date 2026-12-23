@@ -1,14 +1,23 @@
 #pragma once
 
+#include "gui/menu_row.hpp"
+
+#include <array>
+
 struct ImGuiDockNode;
 
 namespace ui {
 
 struct UiContext;
 
-/// Whether the app's menus are in the system's menu bar, leaving no menu
-/// button to draw.
-bool main_menu_is_native();
+/// The menus after the app's own, as the system's menu bar and the menu button
+/// list them.
+struct MainMenu {
+  const char *title;
+  const char *icon;
+  MenuRows (*rows)(UiContext &ctx);
+};
+extern const std::array<MainMenu, 3> kMainMenus;
 
 /// The menu button, `size` square at the cursor, and the menus it opens.
 void render_main_menu_button(UiContext &ctx, float size);

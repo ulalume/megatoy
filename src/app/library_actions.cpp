@@ -654,8 +654,8 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
-void download_folder(const patches::PatchEntry &entry) {
-  if (platform::web::download_workspace_path(entry.full_path)) {
+void download_folder(const std::filesystem::path &folder) {
+  if (platform::web::download_workspace_path(folder)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare download.");

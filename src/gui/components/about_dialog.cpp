@@ -1,6 +1,6 @@
 #include "about_dialog.hpp"
 
-#include "common.hpp"
+#include "app/state.hpp"
 #include "menu_rows.hpp"
 #include "modal.hpp"
 
@@ -22,6 +22,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace ui {
 namespace {
@@ -389,7 +390,10 @@ void render_licenses(AboutModalState &state) {
 
 } // namespace
 
-void render_about_dialog(bool &open_change_log) {
+void render_about_dialog(AppState &app) {
+  if (std::exchange(app.open_about, false)) {
+    ImGui::OpenPopup("About megatoy");
+  }
   auto &state = about_modal_state();
   poll_update_request(state);
   // Nothing here is a decision, so anything that means "I am done looking"
@@ -411,7 +415,7 @@ void render_about_dialog(bool &open_change_log) {
     state.reset();
   }
 
-  render_header(open_change_log);
+  render_header(app.open_change_log);
   ImGui::Spacing();
   render_licenses(state);
 
@@ -447,7 +451,5 @@ void render_about_dialog(bool &open_change_log) {
 
   end_modal();
 }
-
-void open_about_dialog() { ImGui::OpenPopup("About megatoy"); }
 
 } // namespace ui

@@ -7,6 +7,7 @@
 #include "gui/components/main_menu.hpp"
 #include "gui/components/tab_style_button.hpp"
 #include "gui/layouts.hpp"
+#include "gui/native_menu.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
@@ -183,7 +184,7 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
   if (folded) {
     render_search_row();
   } else {
-    if (!main_menu_is_native()) {
+    if (!native_menu::available()) {
       render_main_menu_button(ctx, ImGui::GetFrameHeight());
       ImGui::SameLine();
     }
@@ -229,7 +230,7 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
 std::pair<ImGuiDockNode *, std::optional<FoldedTabButton>>
 library_tab_button(UiContext &ctx) {
   ImGuiDockNode *node = layouts::top_left_editor_node();
-  if (!main_menu_is_native()) {
+  if (!native_menu::available()) {
     render_main_menu_tab_button(ctx, node);
   }
   return {node, folded_tab_button(node, "##folded_library",

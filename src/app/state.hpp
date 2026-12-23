@@ -32,6 +32,7 @@ struct AppState {
   /// Raised to bring up Preferences on its Sound tab.
   bool open_sound_preferences = false;
   bool open_preferences = false;
+  bool open_about = false;
   bool open_change_log = false;
 
   /// The patch platform::host::current_patch_changed() last had.

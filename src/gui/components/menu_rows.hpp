@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/menu_row.hpp"
 #include "gui/ui_scale.hpp"
 
 #include <algorithm>
@@ -46,6 +47,40 @@ inline bool begin_menu(const char *label, bool enabled = true,
 inline void end_menu() {
   ImGui::PopStyleVar();
   ImGui::EndMenu();
+}
+
+/// `rows` in a menu or popup already begun. The action of the one chosen is
+/// put in `chosen`.
+inline void draw_menu_rows(const MenuRows &rows,
+                           std::function<void()> &chosen) {
+  for (const MenuRow &row : rows) {
+    if (row.separator) {
+      ImGui::Separator();
+    } else if (row.submenu) {
+      if (begin_menu(row.label.c_str(), row.enabled, row.icon)) {
+        draw_menu_rows(row.rows, chosen);
+        end_menu();
+      }
+    } else {
+      if (ImGui::MenuItemEx(row.label.c_str(), row.icon, row.shortcut.c_str(),
+                            row.checked, row.enabled)) {
+        chosen = row.action;
+      }
+      if (!row.enabled && !row.hint.empty() &&
+          ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("%s", row.hint.c_str());
+      }
+    }
+  }
+}
+
+/// The same, doing what was chosen once all the rows are drawn.
+inline void draw_menu_rows(const MenuRows &rows) {
+  std::function<void()> chosen;
+  draw_menu_rows(rows, chosen);
+  if (chosen) {
+    chosen();
+  }
 }
 
 inline bool begin_popup(const char *id) {

@@ -975,8 +975,7 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
     ImGui::OpenPopup("##operator_menu");
   }
   if (ui::begin_popup("##operator_menu")) {
-    ImGuiMenuBuilder menu;
-    operator_command_items(menu, drawn.ctx, drawn.document);
+    draw_menu_rows(operator_rows(drawn.ctx, drawn.document));
     // Whether the operator is heard, as the operators' menu sets it.
     ImGui::Separator();
     if (ImGui::MenuItem(("Mute " + app::operator_slot_label(slot)).c_str(),

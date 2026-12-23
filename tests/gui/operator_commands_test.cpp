@@ -13,26 +13,6 @@
 
 namespace {
 
-/// Keeps the rows it is given, choosing none.
-class RecordedMenu final : public ui::MenuBuilder {
-public:
-  struct Row {
-    std::string label;
-    bool enabled;
-  };
-  std::vector<Row> rows;
-
-  bool begin_menu(const char *, bool) override { return false; }
-  void end_menu() override {}
-  bool item(const char *label, const char *, bool, bool enabled,
-            const char *) override {
-    rows.push_back({label, enabled});
-    return false;
-  }
-  void separator() override {}
-  void disabled_hint(const char *) override {}
-};
-
 struct TestEnvironment : App, HeadlessImGui {
   patches::PatchDocument &document = services.patch_session.active_document();
   ym2612::ChannelInstrument &instrument = document.patch().instrument;
@@ -77,11 +57,7 @@ struct TestEnvironment : App, HeadlessImGui {
   void paste() { ui::paste_operators(context, document); }
   void swap() { app::swap_operators(context, document); }
 
-  std::vector<RecordedMenu::Row> menu() {
-    RecordedMenu menu;
-    ui::operator_command_items(menu, context, document);
-    return menu.rows;
-  }
+  ui::MenuRows menu() { return ui::operator_rows(context, document); }
   bool can_paste() { return menu()[1].enabled; }
 
   /// The undo steps of `id`, the first change first.
