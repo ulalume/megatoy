@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace audio {
+namespace ym2612 {
 
 /**
  * First-order RC low-pass used by ctrmml-cmd and BlastEm's analog output
@@ -43,4 +43,4 @@ private:
   std::int32_t alpha_ = 0;
 };
 
-} // namespace audio
+} // namespace ym2612

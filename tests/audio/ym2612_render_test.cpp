@@ -5,8 +5,8 @@
 // still catching a chip that has been wired up wrong.
 
 #include "audio/audio_engine.hpp"
-#include "audio/lowpass_filter.hpp"
 #include "ym2612/channel.hpp"
+#include "ym2612/lowpass_filter.hpp"
 #include "ym2612/note.hpp"
 #include "ym2612/nuked_chip.hpp"
 #include "ym2612/patch.hpp"
@@ -73,7 +73,6 @@ TEST_CASE("raw idle dc by chip type") {
   int32_t left[kFrames] = {};
   int32_t right[kFrames] = {};
 
-  CHECK(chip.chip_type() == ym2612::ChipType::Ym2612);
   chip.render(left, right, kFrames);
   CHECK(std::abs(left[kFrames - 1] - 504) <= 1);
   CHECK(std::abs(right[kFrames - 1] - 504) <= 1);
@@ -108,7 +107,6 @@ TEST_CASE("nuked raw idle dc by chip type") {
   int32_t lowest = 0;
   int32_t highest = 0;
 
-  CHECK(chip.chip_type() == ym2612::ChipType::Ym2612);
   rendered_range(lowest, highest);
   CHECK(lowest == 512);
   CHECK(highest == 512);
@@ -170,14 +168,19 @@ TEST_CASE("sample rates") {
   device.init(kSampleRate);
   CHECK(device.is_initialized());
   CHECK(device.sample_rate() == kSampleRate);
-  // The YM2612 divides its clock by 144.
-  CHECK(device.native_sample_rate() == ym2612::Device::kClock / 144);
   device.stop();
   CHECK(!device.is_initialized());
+
+  // The YM2612 divides its clock by 144.
+  constexpr auto kNativeRate = ym2612::Device::kClock / 144;
+  CHECK(ym2612::YmfmChip(ym2612::Device::kClock).native_sample_rate() ==
+        kNativeRate);
+  CHECK(ym2612::NukedChip(ym2612::Device::kClock).native_sample_rate() ==
+        kNativeRate);
 }
 
 TEST_CASE("ctrmml lowpass response") {
-  audio::LowPassFilter filter;
+  ym2612::LowPassFilter filter;
   filter.init(kSampleRate);
 
   std::int32_t left = 65536;

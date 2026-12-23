@@ -21,7 +21,7 @@ ym2612_eg::NotePitch reference_pitch() {
 }
 
 uint8_t packed_ssg(const OperatorSettings &op) {
-  // As Operator::write_settings() writes $90-$9F: the shape bits stay while the
+  // As Channel::write_operator() writes $90-$9F: the shape bits stay while the
   // enable bit is clear, where they do nothing.
   return static_cast<uint8_t>((op.ssg_enable ? 0x08 : 0x00) |
                               (op.ssg_type_envelope_control & 0x07));

@@ -126,7 +126,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/ym2612/channel.cpp
   src/ym2612/device.cpp
   src/ym2612/envelope_curve.cpp
-  src/ym2612/operator.cpp
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
   src/ym2612/nuked_chip.cpp
@@ -455,8 +454,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/audio/channel_allocator.cpp
     src/ym2612/channel.cpp
     src/ym2612/device.cpp
-    src/ym2612/operator.cpp
-    src/ym2612/nuked_chip.cpp
+      src/ym2612/nuked_chip.cpp
     src/ym2612/resampler.cpp
     src/ym2612/ymfm_chip.cpp
   )
