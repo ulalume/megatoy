@@ -51,6 +51,13 @@ enum class OperatorField {
   SsgType,
 };
 
+/// The envelope's fields are the first of them.
+inline constexpr size_t envelope_field_count = 6;
+
+constexpr size_t field_index(OperatorField field) {
+  return static_cast<size_t>(field);
+}
+
 struct OperatorFieldInfo {
   OperatorField field;
   uint8_t OperatorSettings::*member;
@@ -73,7 +80,7 @@ inline constexpr std::array<OperatorFieldInfo, 10> operator_fields = {{
 }};
 
 inline const OperatorFieldInfo &operator_field_info(OperatorField field) {
-  return operator_fields[static_cast<size_t>(field)];
+  return operator_fields[field_index(field)];
 }
 
 /// Detune between the register's sign-magnitude value and the linear 0..6,

@@ -3,8 +3,10 @@
 #include "core/types.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
 #include "ym2612/note.hpp"
+#include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,12 +15,18 @@ namespace ui {
 struct UiContext;
 
 struct MidiKeyboardState {
-  Scale cached_scale = Scale::CHROMATIC;
-  Key cached_key = Key::C;
-  uint8_t cached_octave = 0;
-  uint8_t cached_upper_octave = 0;
-  std::vector<TypingKeys> cached_keyboards;
-  bool initialized = false;
+  /// What the keys, typed and drawn, are worked out from.
+  struct Settings {
+    Scale scale;
+    Key key;
+    /// Of each of `keyboards`, the lowest first.
+    std::array<int, 2> octaves;
+    std::vector<TypingKeys> keyboards;
+
+    bool operator==(const Settings &) const = default;
+  };
+  /// Those of the keys below, once there are any.
+  std::optional<Settings> settings;
   /// The keys this keyboard turned on, under the mouse and the fingers.
   std::vector<ym2612::Note> held_notes;
   /// Each finger on the screen: whether it came down on the keyboard, which

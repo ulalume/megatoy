@@ -12,6 +12,11 @@ using patch_lab::tweak_text;
 using patch_lab::tweak_value;
 using patch_lab::with_tweak;
 using ym2612::ChannelInstrument;
+using ym2612::OperatorField;
+
+bool moves(const patch_lab::TweakFields &fields, OperatorField field) {
+  return fields[ym2612::field_index(field)];
+}
 
 // Operators in storage order: S1, S3, S2, S4.
 ChannelInstrument make_instrument(uint8_t algorithm) {
@@ -61,7 +66,7 @@ TEST_CASE("brightness needs a modulator") {
   CHECK(with_tweak(base, Tweak::Brightness, 5) == base);
   CHECK(tweak_text(base, Tweak::Brightness) == "-");
   for (const auto &fields : tweak_fields(base, Tweak::Brightness)) {
-    CHECK(!fields.total_level);
+    CHECK(!moves(fields, OperatorField::TotalLevel));
   }
 }
 
@@ -71,28 +76,28 @@ TEST_CASE("fields are the ones a tweak moves") {
   base.operators[1].sustain_rate = 0;
 
   const auto volume = tweak_fields(base, Tweak::Volume);
-  CHECK(!volume[0].total_level);
-  CHECK(!volume[1].total_level);
-  CHECK(volume[2].total_level);
-  CHECK(!volume[3].total_level);
-  CHECK(!volume[2].attack_rate);
+  CHECK(!moves(volume[0], OperatorField::TotalLevel));
+  CHECK(!moves(volume[1], OperatorField::TotalLevel));
+  CHECK(moves(volume[2], OperatorField::TotalLevel));
+  CHECK(!moves(volume[3], OperatorField::TotalLevel));
+  CHECK(!moves(volume[2], OperatorField::AttackRate));
 
   const auto brightness = tweak_fields(base, Tweak::Brightness);
-  CHECK(brightness[0].total_level);
-  CHECK(brightness[1].total_level);
-  CHECK(!brightness[2].total_level);
+  CHECK(moves(brightness[0], OperatorField::TotalLevel));
+  CHECK(moves(brightness[1], OperatorField::TotalLevel));
+  CHECK(!moves(brightness[2], OperatorField::TotalLevel));
 
   const auto decay = tweak_fields(base, Tweak::Decay);
-  CHECK(decay[0].decay_rate);
-  CHECK(decay[0].sustain_level);
-  CHECK(!decay[3].decay_rate);
+  CHECK(moves(decay[0], OperatorField::DecayRate));
+  CHECK(moves(decay[0], OperatorField::SustainLevel));
+  CHECK(!moves(decay[3], OperatorField::DecayRate));
 
   // A held note stays held, so its sustain rate is not moved.
   const auto release = tweak_fields(base, Tweak::Release);
-  CHECK(release[0].release_rate);
-  CHECK(release[0].sustain_rate);
-  CHECK(release[1].release_rate);
-  CHECK(!release[1].sustain_rate);
+  CHECK(moves(release[0], OperatorField::ReleaseRate));
+  CHECK(moves(release[0], OperatorField::SustainRate));
+  CHECK(moves(release[1], OperatorField::ReleaseRate));
+  CHECK(!moves(release[1], OperatorField::SustainRate));
 }
 
 TEST_CASE("volume keeps the carriers in balance") {
@@ -137,8 +142,8 @@ TEST_CASE("volume leaves a silent carrier silent") {
   CHECK(back.operators[3].total_level == 127);
   // Volume lights only the carrier it moves.
   const auto fields = tweak_fields(base, Tweak::Volume);
-  CHECK(fields[2].total_level);
-  CHECK(!fields[3].total_level);
+  CHECK(moves(fields[2], OperatorField::TotalLevel));
+  CHECK(!moves(fields[3], OperatorField::TotalLevel));
 
   // With every carrier silent, they all come up together.
   auto silent = base;

@@ -3,7 +3,11 @@
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "patches/patch_document.hpp"
+#include "ym2612/operator_edit.hpp"
 #include "ym2612/patch.hpp"
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <functional>
 #include <imgui.h>
 #include <map>
@@ -12,40 +16,31 @@
 
 namespace ui {
 
-/// What of an operator's envelope is hovered or dragged, on its sliders and
-/// its graph.
-struct EnvelopeState {
-  enum class SliderState {
-    None,
-    Hover,
-    Active,
-  };
-  static SliderState stronger(SliderState a, SliderState b) {
-    return static_cast<int>(a) > static_cast<int>(b) ? a : b;
+/// How a slider or a handle is touched, the strongest last.
+enum class SliderState { None, Hover, Active };
+
+/// The same of an operator's envelope fields, by ym2612::OperatorField.
+using EnvelopeLit = std::array<SliderState, ym2612::envelope_field_count>;
+
+/// Lights in `into` what `from` lights, the stronger of the two on each field.
+inline void raise(EnvelopeLit &into, const EnvelopeLit &from) {
+  for (std::size_t i = 0; i < into.size(); ++i) {
+    into[i] = std::max(into[i], from[i]);
   }
-  SliderState total_level = SliderState::None;
-  SliderState attack_rate = SliderState::None;
-  SliderState decay_rate = SliderState::None;
-  SliderState sustain_level = SliderState::None;
-  SliderState sustain_rate = SliderState::None;
-  SliderState release_rate = SliderState::None;
-  /// The same six as the graph's handles light them. Kept apart from the
-  /// sliders' own, which are written and read at different points of the
-  /// frame: the graph and the sliders each take the stronger of the two.
-  struct HandleLit {
-    SliderState total_level = SliderState::None;
-    SliderState attack_rate = SliderState::None;
-    SliderState decay_rate = SliderState::None;
-    SliderState sustain_level = SliderState::None;
-    SliderState sustain_rate = SliderState::None;
-    SliderState release_rate = SliderState::None;
-  } handles;
-  /// The six as the other selected operators light them, by slider or by
-  /// handle, gathered from the last frame before the operators are drawn.
-  HandleLit echoed;
-  /// The six as a Quick Edit slider that moves them lights them, for the next
-  /// frame's echo.
-  HandleLit quick_edit;
+}
+
+/// What lights an operator's envelope. The four are written and read at
+/// different points of the frame.
+struct EnvelopeState {
+  /// Its sliders.
+  EnvelopeLit own{};
+  /// Its graph's handles.
+  EnvelopeLit handles{};
+  /// The other selected operators, by slider or by handle, gathered from the
+  /// last frame before the operators are drawn.
+  EnvelopeLit echoed{};
+  /// The Quick Edit sliders that move it, for the next frame's echo.
+  EnvelopeLit quick_edit{};
   /// A handle on the graph is being dragged, which holds the time axis
   /// still.
   bool handle_active = false;

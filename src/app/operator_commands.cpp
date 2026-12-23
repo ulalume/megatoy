@@ -19,14 +19,11 @@ void as_step(AppContext &ctx, patches::PatchDocument &document,
 }
 
 std::string joined(const std::vector<ym2612::OperatorPasteTarget> &targets) {
-  std::string label;
+  OperatorSelection selection;
   for (const auto &target : targets) {
-    if (!label.empty()) {
-      label += ", ";
-    }
-    label += operator_slot_label(target.slot);
+    selection.extend(target.slot);
   }
-  return label;
+  return operator_selection_label(selection);
 }
 
 } // namespace

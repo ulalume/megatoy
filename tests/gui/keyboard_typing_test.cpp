@@ -19,6 +19,7 @@ using ui::TypingKeyboardLayout;
 struct TestEnvironment {
   App app;
   InputState &input = app.state.input_state;
+  UIPreferences &prefs = app.state.prefs;
   std::vector<ui::TypingKeys> keyboards{{{}, ui::typing_octave_places}};
   std::set<SDL_Scancode> held;
   std::vector<ym2612::Note> on;
@@ -311,21 +312,21 @@ TEST_CASE("a note two keys play sounds from the first down to the last up") {
 TEST_CASE("the upper keyboard has octave keys of its own") {
   TestEnvironment env;
   env.keyboards.push_back({{}, ui::upper_keyboard_octave_places});
-  env.input.keyboard_typing_octave = 3;
-  env.input.keyboard_typing_upper_octave = 6;
+  env.prefs.midi_keyboard_typing_octave = 3;
+  env.prefs.midi_keyboard_typing_upper_octave = 6;
   env.press(SDL_SCANCODE_MINUS, true);
-  CHECK(env.input.keyboard_typing_upper_octave == 7);
-  CHECK(env.input.keyboard_typing_octave == 3);
+  CHECK(env.prefs.midi_keyboard_typing_upper_octave == 7);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 3);
   env.press(SDL_SCANCODE_MINUS, false);
   env.press(SDL_SCANCODE_MINUS, true);
-  CHECK(env.input.keyboard_typing_upper_octave == 7);
+  CHECK(env.prefs.midi_keyboard_typing_upper_octave == 7);
   env.press(SDL_SCANCODE_MINUS, false);
   env.press(SDL_SCANCODE_1, true);
-  CHECK(env.input.keyboard_typing_upper_octave == 6);
+  CHECK(env.prefs.midi_keyboard_typing_upper_octave == 6);
   env.press(SDL_SCANCODE_1, false);
   env.press(SDL_SCANCODE_COMMA, true);
-  CHECK(env.input.keyboard_typing_octave == 2);
-  CHECK(env.input.keyboard_typing_upper_octave == 6);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 2);
+  CHECK(env.prefs.midi_keyboard_typing_upper_octave == 6);
   env.press(SDL_SCANCODE_COMMA, false);
   CHECK(env.on.empty());
   CHECK(env.off.empty());
@@ -434,21 +435,21 @@ TEST_CASE("release after key leaves mapping") {
 
 TEST_CASE("octave keys are edge triggered and bounded") {
   TestEnvironment env;
-  env.input.keyboard_typing_octave = 0;
+  env.prefs.midi_keyboard_typing_octave = 0;
   env.press(SDL_SCANCODE_COMMA, true);
-  CHECK(env.input.keyboard_typing_octave == 0);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 0);
   env.press(SDL_SCANCODE_COMMA, false);
   env.press(SDL_SCANCODE_PERIOD, true);
-  CHECK(env.input.keyboard_typing_octave == 1);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 1);
   env.frame({});
-  CHECK(env.input.keyboard_typing_octave == 1);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 1);
   env.press(SDL_SCANCODE_PERIOD, false);
   env.press(SDL_SCANCODE_COMMA, true);
-  CHECK(env.input.keyboard_typing_octave == 0);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 0);
   env.press(SDL_SCANCODE_COMMA, false);
-  env.input.keyboard_typing_octave = 7;
+  env.prefs.midi_keyboard_typing_octave = 7;
   env.press(SDL_SCANCODE_PERIOD, true);
-  CHECK(env.input.keyboard_typing_octave == 7);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 7);
   CHECK(env.on.empty());
   CHECK(env.off.empty());
 }
@@ -457,7 +458,7 @@ TEST_CASE("a key given while typing is kept quiet plays nothing") {
   TestEnvironment env;
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}},
                         {SDL_SCANCODE_S, {4, Key::D}}};
-  env.input.keyboard_typing_octave = 4;
+  env.prefs.midi_keyboard_typing_octave = 4;
 
   // A note that sounds already ends as its key comes up.
   env.press(SDL_SCANCODE_S, true, mapping);
@@ -471,13 +472,13 @@ TEST_CASE("a key given while typing is kept quiet plays nothing") {
   env.held.insert(SDL_SCANCODE_A);
   env.press(SDL_SCANCODE_PERIOD, true, mapping);
   CHECK(env.on.size() == 1);
-  CHECK(env.input.keyboard_typing_octave == 4);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 4);
   CHECK(env.input.active_keyboard_notes.empty());
 
   // Still down once typing is no longer kept quiet, they stay silent.
   env.frame(mapping);
   CHECK(env.on.size() == 1);
-  CHECK(env.input.keyboard_typing_octave == 4);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 4);
 
   // Let go and pressed again, they play.
   env.held.erase(SDL_SCANCODE_A);
@@ -486,7 +487,7 @@ TEST_CASE("a key given while typing is kept quiet plays nothing") {
   env.press(SDL_SCANCODE_A, true, mapping);
   CHECK(env.on.size() == 2);
   env.press(SDL_SCANCODE_PERIOD, true, mapping);
-  CHECK(env.input.keyboard_typing_octave == 5);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 5);
 }
 
 TEST_CASE("octave keys can be left out") {
@@ -494,7 +495,7 @@ TEST_CASE("octave keys can be left out") {
   env.keyboards[0].octave = {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN};
   const Mapping mapping{{SDL_SCANCODE_A, {4, Key::C}}};
   env.press(SDL_SCANCODE_PERIOD, true, mapping);
-  CHECK(env.input.keyboard_typing_octave == 4);
+  CHECK(env.prefs.midi_keyboard_typing_octave == 4);
   env.press(SDL_SCANCODE_A, true, mapping);
   CHECK(env.input.active_keyboard_notes.size() == 1);
   env.press(SDL_SCANCODE_A, false, mapping);
