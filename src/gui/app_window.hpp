@@ -102,21 +102,4 @@ inline bool begin_window(const char *title, bool *open,
   return visible;
 }
 
-/// ImGui::BeginTabBar and ImGui::BeginTabItem with tabs as tall as a
-/// window's.
-inline bool begin_tab_bar(const char *id, ImGuiTabBarFlags flags = 0) {
-  push_window_tab_padding();
-  const bool open = ImGui::BeginTabBar(id, flags);
-  ImGui::PopStyleVar();
-  return open;
-}
-
-inline bool begin_tab_item(const char *label, bool *open = nullptr,
-                           ImGuiTabItemFlags flags = 0) {
-  push_window_tab_padding();
-  const bool selected = ImGui::BeginTabItem(label, open, flags);
-  ImGui::PopStyleVar();
-  return selected;
-}
-
 } // namespace ui
