@@ -35,10 +35,10 @@ TEST_CASE("save and metadata roundtrip") {
   env.session.current_patch().instrument.algorithm = 5;
 
   auto &repository = env.session.repository();
-  const auto saved =
-      repository.save_patch(env.session.current_patch(), "workspace test",
-                            /*overwrite=*/true, ".ginpkg");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = repository.save_patch_in(
+      env.folder, env.session.current_patch(), "workspace test",
+      /*overwrite=*/true, ".ginpkg");
+  CHECK(saved.is_success());
   CHECK(saved.path.parent_path() == env.folder);
   CHECK(std::filesystem::exists(saved.path));
 
@@ -79,9 +79,10 @@ TEST_CASE("save and metadata roundtrip") {
 
 TEST_CASE("default save format is dmp") {
   LaunchedEnvironment env;
-  const auto saved = env.session.repository().save_patch(
-      env.session.current_patch(), "default format", /*overwrite=*/true, {});
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = env.session.repository().save_patch_in(
+      env.folder, env.session.current_patch(), "default format",
+      /*overwrite=*/true, {});
+  CHECK(saved.is_success());
   CHECK(saved.path.extension() == ".dmp");
 }
 
@@ -132,9 +133,10 @@ TEST_CASE("ginpkg versions appear as container items") {
 TEST_CASE("save in place rules") {
   LaunchedEnvironment env;
   auto &repository = env.session.repository();
-  const auto saved = repository.save_patch(
-      env.session.current_patch(), "in place", /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved =
+      repository.save_patch_in(env.folder, env.session.current_patch(),
+                               "in place", /*overwrite=*/true, ".dmp");
+  CHECK(saved.is_success());
   repository.refresh();
 
   // A .dmp in a writable workspace folder is a single patch we can rewrite.

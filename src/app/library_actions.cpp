@@ -584,9 +584,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
           megatoy::status::success("Created \"" +
                                    result.path.filename().string() + "\".");
         } else {
-          megatoy::status::error(result.error_message.empty()
-                                     ? "Could not create the patch."
-                                     : result.error_message);
+          megatoy::status::error(result.error_message);
         }
       });
 }
@@ -734,21 +732,16 @@ void save_patch_duplicate(AppContext &ctx) {
   const auto result =
       repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
                                answer.overwrites, answer.extension);
-  switch (result.status) {
-  case patches::SavePatchResult::Status::Success:
+  if (result.is_success()) {
     repository.copy_patch_metadata(duplicate.metadata, result.path);
     repository.refresh();
     announce_saved_patch(ctx, result.path);
     open_duplicate(ctx, result.path, duplicate.patch);
-    break;
-  case patches::SavePatchResult::Status::Duplicate:
-    megatoy::status::error("A patch named \"" + answer.stem +
-                           "\" already exists.");
-    break;
-  default:
-    megatoy::status::error(result.error_message.empty() ? "Failed to save patch"
-                                                        : result.error_message);
-    break;
+  } else {
+    megatoy::status::error(result.is_duplicated()
+                               ? "A patch named \"" + answer.stem +
+                                     "\" already exists."
+                               : result.error_message);
   }
 }
 

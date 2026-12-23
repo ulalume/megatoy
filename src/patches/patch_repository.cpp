@@ -186,20 +186,7 @@ bool PatchRepository::take_outside_change() {
   return folder_watcher_.take_settled_change();
 }
 
-SavePatchResult
-PatchRepository::save_patch(const ym2612::Patch &patch, const std::string &name,
-                            bool overwrite,
-                            std::string_view preferred_extension) {
-  for (const auto &storage : storages_) {
-    if (storage->writable()) {
-      return save_patch_in(storage->root(), patch, name, overwrite,
-                           preferred_extension);
-    }
-  }
-  return SavePatchResult::unsupported();
-}
-
-SavePatchResult
+SaveResult
 PatchRepository::save_patch_in(const std::filesystem::path &folder,
                                const ym2612::Patch &patch,
                                const std::string &name, bool overwrite,
@@ -208,7 +195,7 @@ PatchRepository::save_patch_in(const std::filesystem::path &folder,
       std::find_if(storages_.begin(), storages_.end(),
                    [&](const auto &each) { return each->root() == folder; });
   if (storage == storages_.end() || !(*storage)->writable()) {
-    return SavePatchResult::unsupported();
+    return SaveResult::error("Failed to save patch");
   }
   auto written = patch;
   written.name = sanitize_filename(name.empty() ? "patch" : name);
@@ -219,13 +206,13 @@ PatchRepository::save_patch_in(const std::filesystem::path &folder,
                                           std::string(preferred_extension))));
   std::error_code ec;
   if (!overwrite && std::filesystem::exists(target, ec)) {
-    return SavePatchResult::duplicate();
+    return SaveResult::duplicated();
   }
   if (!formats::write_patch(written, target)) {
-    return SavePatchResult::error("Failed to save patch");
+    return SaveResult::error("Failed to save patch");
   }
   changed();
-  return SavePatchResult::success(target);
+  return SaveResult::success(target);
 }
 
 namespace {

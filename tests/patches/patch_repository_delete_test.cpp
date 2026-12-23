@@ -13,9 +13,9 @@ TEST_CASE("writable storage deletes patch") {
   Library library;
   auto repository = library.open();
 
-  const auto saved =
-      repository.save_patch({}, "delete me", /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = repository.save_patch_in(library.folder, {}, "delete me",
+                                              /*overwrite=*/true, ".dmp");
+  CHECK(saved.is_success());
   CHECK(fs::exists(saved.path));
 
   CHECK(repository.update_patch_metadata(relative_of(repository, saved.path),
@@ -54,9 +54,9 @@ TEST_CASE("restore from trash") {
   const auto trash = library.root / "trash";
   fs::create_directories(trash);
 
-  const auto saved =
-      repository.save_patch({}, "lead", /*overwrite=*/true, ".dmp");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved = repository.save_patch_in(library.folder, {}, "lead",
+                                              /*overwrite=*/true, ".dmp");
+  CHECK(saved.is_success());
   CHECK(repository.update_patch_metadata(relative_of(repository, saved.path),
                                          {.star_rating = 4}));
   const auto sidecar = patches::sidecar::path_for(saved.path);

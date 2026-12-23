@@ -18,12 +18,12 @@ TEST_CASE("duplicate save requires overwrite") {
   auto repository = library.open();
 
   const auto save = [&](int algorithm, bool overwrite) {
-    return repository.save_patch(make_patch(algorithm), "collision", overwrite,
-                                 ".dmp");
+    return repository.save_patch_in(library.folder, make_patch(algorithm),
+                                    "collision", overwrite, ".dmp");
   };
-  using Status = patches::SavePatchResult::Status;
+  using Status = patches::SaveResult::Status;
   CHECK(save(1, /*overwrite=*/true).status == Status::Success);
-  CHECK(save(6, /*overwrite=*/false).status == Status::Duplicate);
+  CHECK(save(6, /*overwrite=*/false).status == Status::Duplicated);
 
   const auto overwritten = save(6, /*overwrite=*/true);
   CHECK(overwritten.status == Status::Success);
@@ -43,13 +43,13 @@ TEST_CASE("a patch is saved in the folder asked for") {
     return repository.save_patch_in(folder, make_patch(1), "lead",
                                     /*overwrite=*/false, ".dmp");
   };
-  using Status = patches::SavePatchResult::Status;
+  using Status = patches::SaveResult::Status;
   const auto saved = save_in(library.folder);
   CHECK(saved.status == Status::Success);
   CHECK(saved.path == library.folder / "lead.dmp");
   CHECK(repository.find_by_full_path(saved.path) != nullptr);
   CHECK(!fs::exists(first / "lead.dmp"));
-  CHECK(save_in(library.root / "elsewhere").status == Status::Unsupported);
+  CHECK(save_in(library.root / "elsewhere").status == Status::Error);
 }
 
 TEST_CASE("container parse cache invalidates on change") {

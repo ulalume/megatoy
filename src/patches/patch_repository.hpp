@@ -3,7 +3,7 @@
 #include "folder_watcher.hpp"
 #include "patches/patch_files.hpp"
 #include "patches/patch_metadata.hpp"
-#include "save_patch_result.hpp"
+#include "save_result.hpp"
 #include "workspace/workspace.hpp"
 #include "ym2612/patch.hpp"
 #include <cstdint>
@@ -125,15 +125,11 @@ public:
   bool update_patch_metadata(const std::string &relative_path,
                              const PatchMetadata &metadata);
 
-  SavePatchResult save_patch(const ym2612::Patch &patch,
-                             const std::string &name, bool overwrite,
-                             std::string_view preferred_extension);
-
-  /// Save into one specific workspace folder rather than the default one.
-  SavePatchResult save_patch_in(const std::filesystem::path &folder,
-                                const ym2612::Patch &patch,
-                                const std::string &name, bool overwrite,
-                                std::string_view preferred_extension);
+  /// Save into `folder`, one of the workspace's.
+  SaveResult save_patch_in(const std::filesystem::path &folder,
+                           const ym2612::Patch &patch, const std::string &name,
+                           bool overwrite,
+                           std::string_view preferred_extension);
 
   bool can_delete_patch(const PatchEntry &entry) const;
   bool can_rename_patch(const PatchEntry &entry) const;

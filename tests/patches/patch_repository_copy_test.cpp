@@ -102,9 +102,10 @@ TEST_CASE("package version copy") {
 
   auto repository = library.open();
 
-  const auto saved = repository.save_patch(make_patch(5), "pack",
-                                           /*overwrite=*/true, ".ginpkg");
-  CHECK(saved.status == patches::SavePatchResult::Status::Success);
+  const auto saved =
+      repository.save_patch_in(library.folder, make_patch(5), "pack",
+                               /*overwrite=*/true, ".ginpkg");
+  CHECK(saved.is_success());
   const auto package = entry_at(repository, saved.path);
   CHECK(!package.children.empty());
   const auto latest = package.children.front();

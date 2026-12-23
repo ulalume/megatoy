@@ -76,10 +76,10 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
             : request.folder;
     const auto result = repository_->save_patch_in(
         folder, written_patch(), stem, request.overwrite, request.extension);
-    if (result.status == SavePatchResult::Status::Duplicate) {
-      return SaveResult::duplicated();
+    if (result.is_duplicated()) {
+      return result;
     }
-    if (result.status != SavePatchResult::Status::Success) {
+    if (!result.is_success()) {
       return SaveResult::error(request.folder.empty()
                                    ? "No writable patch folder is available."
                                    : "Cannot write into \"" +
