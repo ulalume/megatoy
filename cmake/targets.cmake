@@ -79,17 +79,18 @@ set(MEGATOY_LOGIC_SOURCES
   src/core/utc_time.cpp
   src/core/utf8_utils.cpp
   src/formats/ginpkg.cpp
-  src/formats/patch_loader.cpp
+  src/formats/patch_io.cpp
   src/formats/ym2612_format_adapter.cpp
-  src/formats/patch_registry.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/patches/patch_entry_actions.cpp
   src/patches/patch_lab_sources.cpp
   src/patches/patch_tree_navigation.cpp
   src/patches/patch_tree_flatten.cpp
+  src/patches/patch_files.cpp
   src/patches/patch_filter.cpp
   src/patches/instrument_icons.cpp
+  src/patches/import_pipeline.cpp
   src/patches/patch_document.cpp
   src/patches/patch_session.cpp
   src/patches/patch_session_documents.cpp
@@ -114,7 +115,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/preferences/preference_storage_json.cpp
   src/preferences/theme.cpp
   src/platform/file_system.cpp
-  src/platform/import_pipeline.cpp
   src/platform/open_url.cpp
   src/system/file_manager.cpp
   src/system/path_service.cpp

@@ -1,10 +1,18 @@
 #include "ym2612/operator_edit.hpp"
-#include "formats/ym2612_format_adapter.hpp"
 
 #include <algorithm>
 #include <utility>
+#include <ym2612_format/detune.hpp>
 
 namespace ym2612 {
+
+uint8_t detune_to_linear(uint8_t register_detune) {
+  return ym2612_format::detune_to_linear(register_detune);
+}
+
+uint8_t detune_from_linear(int linear) {
+  return ym2612_format::detune_from_linear(linear);
+}
 
 int operator_field_maximum(OperatorField field) {
   // Seven steps, -3 to +3: the register's eight hold zero twice.
@@ -19,18 +27,15 @@ bool operator_field_is_relative(OperatorField field) {
 
 int read_operator_field(const OperatorSettings &op, OperatorField field) {
   const uint8_t value = op.*operator_field_info(field).member;
-  return field == OperatorField::Detune
-             ? formats::adapter::detune_to_linear(value)
-             : value;
+  return field == OperatorField::Detune ? detune_to_linear(value) : value;
 }
 
 void write_operator_field(OperatorSettings &op, OperatorField field,
                           int value) {
   value = std::clamp(value, 0, operator_field_maximum(field));
-  op.*operator_field_info(field).member =
-      field == OperatorField::Detune
-          ? formats::adapter::detune_from_linear(value)
-          : static_cast<uint8_t>(value);
+  op.*operator_field_info(field).member = field == OperatorField::Detune
+                                              ? detune_from_linear(value)
+                                              : static_cast<uint8_t>(value);
 }
 
 void capture_operator_baseline(OperatorEditBaseline &baseline,

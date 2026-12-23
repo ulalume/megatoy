@@ -1,9 +1,6 @@
 #include "document_disk_versions.hpp"
 
-#include "formats/patch_loader.hpp"
-#include "formats/ym2612_format_adapter.hpp"
-#include "patches/filename_utils.hpp"
-#include "patches/patch_write.hpp"
+#include "formats/patch_io.hpp"
 #include "platform/platform_config.hpp"
 #include <algorithm>
 #include <utility>
@@ -70,10 +67,7 @@ DocumentDiskVersions::take(const Documents &documents) {
                                 ? document->path()
                                 : document->selection_path();
     const auto *entry = repository_.find_entry(selection);
-    const auto format = formats::adapter::format_for_extension(
-        lowercase_extension(document->path()));
-    const bool multi_patch =
-        format && formats::adapter::is_multi_patch(*format);
+    const bool multi_patch = formats::holds_several_patches(document->path());
     // An instrument picked from a bank outside the workspace cannot be found
     // again by its path.
     if (entry == nullptr && multi_patch) {

@@ -2,7 +2,7 @@
 
 #include "app/input_state.hpp"
 #include "app/operator_selection.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_document.hpp"
 #include "patches/patch_metadata.hpp"
 #include "preferences/preference_manager.hpp"

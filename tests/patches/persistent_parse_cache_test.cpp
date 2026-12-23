@@ -156,9 +156,8 @@ TEST_CASE("filesystem storage integration") {
   const TempDir root;
   const auto library = root / "integration-library";
   const auto cache_path = root / "integration-cache.json";
-  const auto package =
-      formats::ginpkg::save_patch(library, integration_patch(), "cached");
-  CHECK(package.has_value());
+  const auto package = library / "cached.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, integration_patch()));
 
   patches::PersistentParseCache first_cache;
   first_cache.load(cache_path);

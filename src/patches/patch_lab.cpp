@@ -1,6 +1,6 @@
 #include "patch_lab.hpp"
 #include "core/random_utils.hpp"
-#include "formats/ym2612_format_adapter.hpp"
+#include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
 #include <array>
@@ -112,10 +112,10 @@ constexpr VariedField kVariedFields[] = {
 // monotonic in pitch. Rounding is done on the signed offset.
 uint8_t blend_detune(uint8_t a, uint8_t b, float t) {
   constexpr int kLinearZero = 3;
-  const int signed_a = formats::adapter::detune_to_linear(a) - kLinearZero;
-  const int signed_b = formats::adapter::detune_to_linear(b) - kLinearZero;
-  return formats::adapter::detune_from_linear(
-      lerp_value(signed_a, signed_b, t) + kLinearZero);
+  const int signed_a = ym2612::detune_to_linear(a) - kLinearZero;
+  const int signed_b = ym2612::detune_to_linear(b) - kLinearZero;
+  return ym2612::detune_from_linear(lerp_value(signed_a, signed_b, t) +
+                                    kLinearZero);
 }
 
 void blend_operator(OperatorSettings &op, const OperatorSettings &other,

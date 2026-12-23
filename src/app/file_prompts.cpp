@@ -5,7 +5,7 @@
 #include "core/status.hpp"
 #include "platform/file_dialog.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/import_pipeline.hpp"
+#include "patches/import_pipeline.hpp"
 #include "platform/web/web_folder_import.hpp"
 #include "system/path_service.hpp"
 #else
@@ -140,7 +140,7 @@ void add_imported_folder(AppContext &ctx,
     return;
   }
   ctx.services.patch_session.sync_workspace();
-  megatoy::status::success(platform::import_pipeline::import_summary(
+  megatoy::status::success(patches::import_pipeline::import_summary(
       result.folder_name, result.file_count,
       result.filtered_count + result.validation_failures.size()));
 }

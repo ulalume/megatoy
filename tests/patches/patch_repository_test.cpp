@@ -59,7 +59,7 @@ TEST_CASE("container parse cache invalidates on change") {
   const auto save_version = [&](const std::string &name) {
     ym2612::Patch patch;
     patch.name = name;
-    CHECK(formats::ginpkg::save_patch(folder, patch, "versions") == package);
+    CHECK(formats::ginpkg::save_patch(package, patch));
   };
   save_version("first");
   save_version("second");
@@ -179,9 +179,10 @@ TEST_CASE("unlisted files") {
 
   const auto repository = library.open();
   const auto entry = entry_at(repository, folder);
-  CHECK(repository.unlisted_files(entry) == std::optional<std::size_t>(2));
+  CHECK(patches::unlisted_files(entry.full_path) ==
+        std::optional<std::size_t>(2));
   // Too many to look at all of.
-  CHECK(!repository.unlisted_files(entry, 3));
+  CHECK(!patches::unlisted_files(entry.full_path, 3));
 }
 
 } // namespace

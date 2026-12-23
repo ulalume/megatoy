@@ -44,14 +44,12 @@ void scan_and_warm(const std::filesystem::path &folder,
                    ScanProgress &progress) {
   FilesystemPatchStorage storage(folder, std::string(root_label),
                                  /*writable=*/true, cache);
-  FilesystemPatchStorage::ScanObserver observer;
-  observer.on_file = [&progress, &storage](const std::filesystem::path &) {
+  storage.set_scan_observer([&progress, &storage](const auto &) {
     progress.files_seen.fetch_add(1, std::memory_order_relaxed);
     progress.containers_parsed.store(
         storage.container_parse_count_for_testing(), std::memory_order_relaxed);
     return !progress.cancel.load(std::memory_order_relaxed);
-  };
-  storage.set_scan_observer(std::move(observer));
+  });
 
   // The tree is thrown away: walking it is what fills the cache, and the
   // workspace builds its own tree from scratch afterwards.

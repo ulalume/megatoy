@@ -1,4 +1,4 @@
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_metadata.hpp"
 #include "support/session_test_environment.hpp"
 
@@ -90,9 +90,9 @@ TEST_CASE("ginpkg versions appear as container items") {
   auto patch = env.session.current_patch();
   patch.name = "package patch";
   const auto package_path = env.folder / "versions.ginpkg";
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
   patch.instrument.algorithm = 6;
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
 
   env.session.repository().refresh();
   const auto *container =
@@ -148,8 +148,7 @@ TEST_CASE("save in place rules") {
   // So does one instrument taken out of a bank: rewriting the file would
   // discard every other instrument in it.
   const auto bank = env.folder / "bank.mml";
-  CHECK(formats::PatchRegistry::instance().write_text(
-      ".mml", env.session.current_patch(), bank));
+  CHECK(formats::write_patch(env.session.current_patch(), bank));
   repository.refresh();
   env.session.set_current_patch_path(bank);
   CHECK(!env.session.can_save_in_place(env.session.active_document()));

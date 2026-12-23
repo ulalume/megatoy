@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace platform::import_pipeline {
+namespace patches::import_pipeline {
 
 inline constexpr std::size_t kConfirmationFileThreshold = 20;
 inline constexpr std::uint64_t kConfirmationByteThreshold = 2 * 1024 * 1024;
@@ -21,7 +21,7 @@ inline constexpr double kQuotaSafetyFraction = 0.10;
 inline constexpr std::uint64_t kQuotaSafetyMinimum = 16 * 1024 * 1024;
 
 struct WarmedContainer {
-  std::optional<formats::ginpkg::GinPackage> package;
+  std::optional<formats::ginpkg::Package> package;
   std::vector<ym2612::Patch> instruments;
 };
 
@@ -36,9 +36,6 @@ struct ValidationFailure {
   std::string reason;
 };
 
-/// The one supported-extension set used by repositories and web imports.
-const std::vector<std::string> &supported_extensions();
-bool supports_extension(std::string_view extension);
 bool needs_confirmation(std::size_t file_count, std::uint64_t byte_count);
 /// What an import tells the user once it is done. `skipped` counts the files
 /// it could not use, for whatever reason.
@@ -102,4 +99,4 @@ private:
   bool committed_ = false;
 };
 
-} // namespace platform::import_pipeline
+} // namespace patches::import_pipeline

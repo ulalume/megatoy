@@ -1,7 +1,7 @@
 #pragma once
 
 #include "document_disk_versions.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "patch_document.hpp"
 #include "patch_repository.hpp"
 #include "patches/filename_utils.hpp"

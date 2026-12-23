@@ -3,7 +3,7 @@
 // What the Save As dialog starts with. Kept apart from the dialog itself so
 // the choices can be checked without an ImGui frame.
 
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>

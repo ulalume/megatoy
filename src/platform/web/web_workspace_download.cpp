@@ -3,8 +3,8 @@
 #if defined(MEGATOY_PLATFORM_WEB)
 
 #include "core/files.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/filename_utils.hpp"
-#include "patches/patch_write.hpp"
 #include "platform/file_system.hpp"
 #include "platform/web/web_download.hpp"
 #include <algorithm>
@@ -111,15 +111,13 @@ bool download_patch(const ym2612::Patch &patch, std::string_view extension,
     stem = "patch";
   }
 
-  // The extension names the format: write_patch() dispatches on it through
-  // the same registry writers Save As uses.
   const std::string suffix(extension);
   const auto temporary = std::filesystem::temp_directory_path() /
                          ("megatoy-patch-download" + suffix);
   std::error_code cleanup_error;
   auto patch_to_write = patch;
   patch_to_write.name = stem;
-  if (!patches::write_patch(patch_to_write, temporary)) {
+  if (!formats::write_patch(patch_to_write, temporary)) {
     std::filesystem::remove(temporary, cleanup_error);
     return false;
   }

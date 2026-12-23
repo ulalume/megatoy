@@ -16,9 +16,10 @@ SaveControls save_controls(const PatchSession &session,
     return controls;
   }
   // Saving a .ginpkg adds a version rather than replacing the file.
-  controls.save_label = lowercase_extension(document.path()) == ".ginpkg"
-                            ? "Save Version"
-                            : "Overwrite";
+  controls.save_label =
+      formats::lowercase_extension(document.path()) == ".ginpkg"
+          ? "Save Version"
+          : "Overwrite";
   if (!document.is_modified()) {
     controls.save_tooltip = "Patch is not modified";
   }

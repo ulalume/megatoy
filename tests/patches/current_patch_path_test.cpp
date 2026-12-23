@@ -1,5 +1,5 @@
 #include "core/status.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <filesystem>
@@ -14,7 +14,7 @@ TEST_CASE("current patch rename preserves clean identity") {
   auto patch = env.session.current_patch();
   patch.name = "embedded old name";
   const auto source_path = env.folder / "session-old.dmp";
-  CHECK(patches::write_patch(patch, source_path));
+  CHECK(formats::write_patch(patch, source_path));
   env.session.repository().refresh();
 
   const auto entry = env.entry_at(source_path);
@@ -95,10 +95,8 @@ TEST_CASE("move follows the current patch") {
   const auto shelf = env.folder / "shelf";
   add_patch(crate / "strings" / "violin.dmp");
   add_patch(shelf / "filler.dmp");
-  CHECK(formats::PatchRegistry::instance()
-            .save_package(".ginpkg", crate / "strings", "cello",
-                          env.session.current_patch())
-            .has_value());
+  CHECK(formats::write_patch(env.session.current_patch(),
+                             crate / "strings" / "cello.ginpkg"));
   repository.refresh();
 
   CHECK(env.session.open_or_activate(
@@ -208,7 +206,7 @@ TEST_CASE("restore last patch") {
   patch.name = "embedded name";
   patch.instrument.algorithm = 6;
   const auto source_path = env.folder / "restored.dmp";
-  CHECK(patches::write_patch(patch, source_path));
+  CHECK(formats::write_patch(patch, source_path));
   env.session.repository().refresh();
 
   const auto relative = env.relative(source_path);
@@ -221,7 +219,7 @@ TEST_CASE("restore last patch") {
   CHECK(!env.session.is_modified());
 
   const auto package_path = env.folder / "restored-package.ginpkg";
-  CHECK(patches::write_patch(patch, package_path));
+  CHECK(formats::write_patch(patch, package_path));
   env.session.repository().refresh();
   const auto package_relative = env.relative(package_path);
   env.preferences.set_last_patch_path(package_relative);

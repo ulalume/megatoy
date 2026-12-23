@@ -1,6 +1,6 @@
 #pragma once
 
-#include "platform/import_pipeline.hpp"
+#include "patches/import_pipeline.hpp"
 #include "platform/platform_config.hpp"
 
 #if defined(MEGATOY_PLATFORM_WEB)
@@ -23,7 +23,7 @@ struct FolderImportResult {
   std::filesystem::path path;
   std::size_t file_count = 0;
   std::size_t filtered_count = 0;
-  std::vector<platform::import_pipeline::ValidationFailure> validation_failures;
+  std::vector<patches::import_pipeline::ValidationFailure> validation_failures;
   std::string error;
 };
 

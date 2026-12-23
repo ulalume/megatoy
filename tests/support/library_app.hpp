@@ -3,7 +3,7 @@
 #include "app/document_actions.hpp"
 #include "core/status.hpp"
 #include "formats/ginpkg.hpp"
-#include "formats/patch_loader.hpp"
+#include "formats/patch_io.hpp"
 #include "support/app.hpp"
 #include "support/fake_desktop.hpp"
 #include "support/files.hpp"
@@ -51,7 +51,7 @@ struct LibraryApp : App {
     auto patch = make_patch(algorithm);
     patch.name = std::filesystem::path(path).stem().string();
     std::filesystem::create_directories((root / path).parent_path());
-    CHECK(patches::write_patch(patch, root / path));
+    CHECK(formats::write_patch(patch, root / path));
     repository.refresh();
   }
 
@@ -260,9 +260,9 @@ private:
     std::string text;
     if (file.extension() == ".ginpkg") {
       const auto package = formats::ginpkg::load_package(file).value();
-      for (const auto &version : package.history()) {
-        text += algorithm_of(
-            formats::ginpkg::read_version(package, version.uuid).value());
+      for (const auto &version : package.versions) {
+        text +=
+            algorithm_of(formats::ginpkg::read_patch(version.snapshot).value());
       }
     }
     for (const auto &patch : formats::load_patch_from_file(file).patches) {
