@@ -5,13 +5,9 @@
 
 namespace platform {
 
-/**
- * Chooses how long the event loop may wait before drawing again.
- *
- * VSync already paces interactive and animated frames, so those must not add
- * another delay. Static UI is refreshed periodically for cursor blinking,
- * toasts and background state changes, while SDL input wakes the wait early.
- */
+/// Chooses how long the event loop may wait before drawing again. Not at all
+/// while something moves, as VSync paces those frames; otherwise input ends the
+/// wait.
 class FrameScheduler {
 public:
   using Clock = std::chrono::steady_clock;

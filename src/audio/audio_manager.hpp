@@ -16,13 +16,9 @@
 #include "audio/audio_engine.hpp"
 #endif
 
-/**
- * On the desktop the engine runs here, rendered by the transport's audio
- * thread. On the web it runs in an audio worklet on the browser's audio
- * thread (src/audio/web_audio_worklet.cpp), out of the page's reach:
- * commands are posted to it, and what the UI reads -- the scope, the load,
- * the notes and voices -- is a copy it reports back every few milliseconds.
- */
+/// On the desktop the engine runs here, rendered by the transport's audio
+/// thread. On the web it runs in an audio worklet (web_audio_worklet.cpp):
+/// commands are posted to it, and what the UI reads is a copy it reports back.
 class AudioManager {
 public:
   /// `transport` is unused on the web and never null elsewhere.
@@ -36,23 +32,10 @@ public:
 
   bool initialize(uint32_t sample_rate, int buffer_frames = 0);
 
-  /**
-   * Reopen the device on a different buffer size.
-   *
-   * A device cannot be reopened from inside its own callback, so this closes
-   * the transport and does the work on the calling thread rather than through
-   * the command queue, which that callback drains. The patch is carried
-   * across; sounding notes are released and the load history, whose entries
-   * would otherwise no longer all cover the same span of audio, is dropped. A
-   * gap in the output while the device is closed is expected.
-   *
-   * `buffer_frames` is the preference, 0 meaning the platform default; only a
-   * change in the frames it resolves to reopens anything. Does nothing while
-   * no device is open: the preference is read again when one is.
-   *
-   * @return false if the device would not reopen. The previous size is put
-   * back if it still works; is_running() says whether it did.
-   */
+  /// Reopen the device where `buffer_frames`, 0 being the platform's default,
+  /// comes to another size. Sounding notes are released. Does nothing while no
+  /// device is open. False if the device would not reopen; the previous size is
+  /// then put back if it still works, which is_running() tells.
   bool set_buffer_frames(int buffer_frames);
 
   /// Frames per callback the open device was asked for.

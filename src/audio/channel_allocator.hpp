@@ -42,16 +42,9 @@ struct VoiceActivityFrame {
   uint32_t sample_rate = 44100;
 };
 
-/**
- * Decides which of the chip's six channels a note plays on.
- *
- * A note is held by every source that has its key down -- the app's own
- * keyboards are one, each MIDI input another -- and comes up when the last of
- * them lets go, or stays until the sustain pedal does while one is down.
- *
- * Only the audio thread touches the allocation state; other threads read the
- * published copy of each voice.
- */
+/// Decides which of the chip's six channels a note plays on. A note sounds
+/// until every source that holds it, and the sustain pedal, has let go. Only
+/// the audio thread allocates; other threads read each voice's published copy.
 class ChannelAllocator {
 public:
   struct ChannelClaim {

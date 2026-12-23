@@ -6,22 +6,9 @@
 #include <string>
 #include <vector>
 
-/**
- * The one place user-facing notifications go.
- *
- * Anything the user should see -- a failed import, a completed save, audio
- * refusing to start -- is post()ed here and shown as a toast by the UI.
- * Nobody running a windowed app (let alone the web build) sees stderr.
- *
- * A process-wide service rather than something threaded through AppServices,
- * deliberately: the call sites include MIDI driver threads, browser
- * callbacks and platform code, too many to plumb a reference to each.
- * post() is thread-safe and buffers, so messages posted before the UI exists
- * (e.g. during storage bootstrap) appear once the first frame renders.
- *
- * The audio callback must NOT post -- this takes a lock and allocates.
- * Failures there are developer diagnostics and stay on stderr.
- */
+/// Notifications for the user, shown as toasts. post() can be called from any
+/// thread but the audio callback, as it locks and allocates, and keeps what
+/// comes before the first frame.
 namespace megatoy::status {
 
 enum class Severity {

@@ -78,13 +78,9 @@ inline constexpr ImGuiCol kClearTabBarColors[] = {
 inline constexpr int kClearTabBarColorCount =
     static_cast<int>(std::size(kClearTabBarColors));
 
-/**
- * Makes ImGui's own drawing of a dock's tab bar clear while pushed: its
- * background, the tabs' fills and the line under them. megatoy draws them
- * itself, under ImGui's labels (tab_bar_lines). ImGui draws a dock's tab bar
- * as the dock space is laid out and as its windows begin, so both are called
- * with this pushed. Popped with ImGui::PopStyleColor(kClearTabBarColorCount).
- */
+/// Makes what ImGui draws of a dock's tab bar clear, as tab_bar_lines draws it.
+/// To be pushed as the dock space is laid out and as its windows begin; popped
+/// with ImGui::PopStyleColor(kClearTabBarColorCount).
 inline void push_clear_tab_bar_colors() {
   for (const ImGuiCol col : kClearTabBarColors) {
     ImGui::PushStyleColor(col, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));

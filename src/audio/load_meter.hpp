@@ -8,14 +8,8 @@
 
 namespace audio {
 
-/**
- * Fraction of one block's deadline that rendering it consumed.
- *
- * `elapsed_ns` is how long the render call took; `frames` at `sample_rate`
- * is how much audio it produced. 1.0 means rendering a block took exactly as
- * long as that block will play for, which is the point where the device runs
- * out of buffered audio and drops out.
- */
+/// How much of the time that `frames` play for went into rendering them. At 1.0
+/// the device runs out of audio.
 constexpr float load_ratio(std::int64_t elapsed_ns, std::uint32_t frames,
                            std::uint32_t sample_rate) {
   if (elapsed_ns <= 0 || frames == 0 || sample_rate == 0) {
@@ -26,24 +20,12 @@ constexpr float load_ratio(std::int64_t elapsed_ns, std::uint32_t frames,
   return static_cast<float>(static_cast<double>(elapsed_ns) / deadline_ns);
 }
 
-/**
- * Whether a block that cost this share of its deadline missed it.
- *
- * At 1.0 a block took as long to render as it takes to play, which is the
- * point where rendering stops keeping pace with the device and the audio it
- * is playing runs out.
- */
+/// Whether a block of this load_ratio() missed its deadline.
 constexpr bool is_dropout(float ratio) { return ratio >= 1.0f; }
 
-/**
- * The recent render load, written by the audio thread and read by the UI.
- *
- * record() does a division and two stores into a fixed array. It allocates
- * nothing, takes no lock, and never blocks; the static_asserts below hold the
- * lock-free part to the compiler. A reader that the writer laps mid-read gets
- * one stale value in a graph of many, which is the price of never making the
- * audio thread wait for it.
- */
+/// The recent render load, written by the audio thread and read by the UI.
+/// record() never allocates, locks or blocks; a reader that the writer laps
+/// gets a stale value.
 class LoadMeter {
 public:
   // Ten seconds of history at the shortest buffer megatoy offers.

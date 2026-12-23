@@ -6,16 +6,9 @@
 
 namespace ui {
 
-/**
- * The name of the key at a place, to show on a small key: the character it
- * types on the keyboard layout in use, so the key right of "P" on a Japanese
- * keyboard is "@". Only printable ASCII, which the font has; another
- * character's key has the name a US keyboard gives its place.
- *
- * Where the layout is not known yet a letter's key or a digit's has that
- * name too, as most layouts leave those where they are, and a sign's key has
- * none: it is empty until the key's character is learned.
- */
+/// The name of the key at a place, to show on a small key: the printable ASCII
+/// character it types, or else what a US keyboard has there. Empty for a sign's
+/// key while the keyboard layout is not known.
 inline std::string
 place_name(SDL_Scancode place,
            TypedCharacters &characters = typed_characters()) {

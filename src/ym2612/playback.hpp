@@ -7,13 +7,9 @@
 
 namespace ym2612 {
 
-/**
- * How a patch is played rather than the patch itself: the LFO's switch and
- * rate and which operators sound. One set serves whichever patch is current;
- * none of it is saved with a patch, which keeps these fields at their
- * defaults, and it is laid over the patch on its way to the chip. Both
- * speakers stay on, and the DAC off, since it would take channel 6 from FM.
- */
+/// How a patch is played, laid over it on its way to the chip and never saved
+/// with it: the LFO's switch and rate, and which operators sound. The DAC stays
+/// off, as it would take channel 6 from FM.
 struct PlaybackSettings {
   bool lfo_enable = true;
   /// 6.02 Hz, the rate the mod wheel's vibrato takes with the LFO off.

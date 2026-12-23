@@ -8,13 +8,8 @@
 #include <utility>
 #include <vector>
 
-/**
- * Persisted application settings.
- *
- * The workspace folder list lives here because every change to it has to be
- * written back immediately -- a folder the user added should still be there
- * after a crash.
- */
+/// The settings, and the workspace's folders, whose every change is saved at
+/// once.
 class PreferenceManager {
 public:
   using UIPreferences = ::UIPreferences;

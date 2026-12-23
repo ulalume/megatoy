@@ -6,13 +6,8 @@
 
 namespace ym2612 {
 
-/**
- * Nuked-OPN2.
- *
- * The core advances one internal clock at a time and latches bus writes
- * through a pipeline that needs clocking, so the chip instance and the queue
- * of writes waiting for their turn live behind a pimpl.
- */
+/// Nuked-OPN2, which advances one internal clock at a time and takes a bus
+/// write only while clocked.
 class NukedChip final : public Chip {
 public:
   explicit NukedChip(uint32_t clock);

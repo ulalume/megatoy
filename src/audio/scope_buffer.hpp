@@ -7,16 +7,9 @@
 
 namespace audio {
 
-/**
- * Ring buffer of recent stereo output, written by the audio thread and read
- * by the UI.
- *
- * Single producer, single consumer. Reads are not synchronized against
- * concurrent writes: a snapshot taken while the producer wraps around can mix
- * samples from two passes. That is acceptable for a scope display -- the cost
- * of a lock on the audio thread is not -- and the buffer is large enough that
- * it takes an unusually stalled UI frame to happen at all.
- */
+/// Ring buffer of recent stereo output, written by the audio thread and read by
+/// the UI. Without a lock: a snapshot taken as the writer wraps around can mix
+/// two passes.
 class ScopeBuffer {
 public:
   /// Must be a power of two.

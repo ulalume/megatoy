@@ -86,13 +86,9 @@ std::vector<std::filesystem::path> roots_of(const std::filesystem::path &file);
 /// Remove the sidecar folders the file `file`'s sidecars leave empty.
 void prune_folders_of(const std::filesystem::path &file);
 
-/**
- * Split the single-file metadata at `<folder>/.ym2612/patches.json` and
- * `<folder>/.megatoy/patches.json` into per-patch sidecars, then remove
- * them. A field a sidecar already has is kept, `category` is dropped, and an
- * entry whose patch file is gone is dropped. A file that cannot be read is
- * left as it is.
- */
+/// Splits `patches.json` in the folder's `.ym2612` and `.megatoy` into a
+/// sidecar for each patch and removes it. What a sidecar already has is kept,
+/// and the entries of missing patches are dropped. An unreadable file is left.
 void migrate_folder(const std::filesystem::path &folder);
 
 } // namespace sidecar

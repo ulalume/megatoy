@@ -4,15 +4,9 @@
 
 #include <AudioToolbox/AudioToolbox.h>
 
-/**
- * macOS audio output, straight to Core Audio's default output unit.
- *
- * SDL's macOS backend goes through Audio Queue Services, which keeps at
- * least 15 ms of buffers queued ahead of the device; this renders into the
- * device's own I/O cycle instead, so a note is as late as one buffer and the
- * device itself. The unit follows the default output device as it changes,
- * and converts the sample rate to the device's.
- */
+/// macOS audio output, straight to Core Audio's default output unit: SDL's
+/// backend keeps at least 15 ms of buffers queued. The unit follows the default
+/// device as it changes, and converts the sample rate to the device's.
 class CoreAudioTransport : public AudioTransport {
 public:
   /// The device's I/O buffer when the preference is left at 0.

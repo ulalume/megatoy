@@ -4,14 +4,8 @@
 
 namespace platform {
 
-/**
- * The few paths megatoy owns.
- *
- * Patches live in whatever folders the user adds to the workspace (see
- * megatoy::workspace::Workspace), not in a directory the application
- * manages. What is here is configuration, which belongs to the app, and the
- * read-only presets shipped inside the bundle.
- */
+/// The paths of the app's own: its settings and the presets it ships with. The
+/// patches are in the workspace's folders.
 struct DirectoryPaths {
   std::filesystem::path builtin_presets_root;
   /// The user's ratings and icons for the built-in presets, laid over the

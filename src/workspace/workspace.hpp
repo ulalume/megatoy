@@ -20,29 +20,16 @@ struct Folder {
   bool writable = false;
 };
 
-/**
- * The set of patch folders the user is working with, in the order they should
- * appear in the browser.
- *
- * Folders live wherever the user keeps them, several can be open at once,
- * and the list persists across sessions.
- *
- * The built-in presets are deliberately *not* part of this list. They ship
- * inside the application bundle and are replaced on update, so a stored path
- * to them would go stale as soon as the app moved.
- */
+/// The folders the user keeps patches in, in the order the library lists them.
+/// Without the built-in presets, whose path changes with the app's.
 class Workspace {
 public:
   const std::vector<Folder> &folders() const { return folders_; }
   bool empty() const { return folders_.empty(); }
 
-  /**
-   * Add a folder. Returns false if the path is not a directory, is already
-   * present, or lies inside a folder that is -- comparison is on the resolved
-   * path, so the same folder reached by different routes is not added twice.
-   * A folder holding registered ones is added beside them; folding those in
-   * is the caller's.
-   */
+  /// Adds a folder. False if it is not a directory, or is registered already,
+  /// itself or a folder above it, compared by resolved path. Folders registered
+  /// inside it stay; folding them in is the caller's.
   bool add(const std::filesystem::path &path);
 
   /**

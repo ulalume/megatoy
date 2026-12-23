@@ -7,13 +7,8 @@
 
 namespace audio {
 
-/**
- * Windowed real FFT producing a magnitude spectrum in dBFS.
- *
- * The FFT plan and all scratch buffers are allocated once, so analyze() does
- * no allocation. 0 dBFS corresponds to a full-scale sine wave, which makes
- * the vertical axis meaningful rather than decorative.
- */
+/// Windowed real FFT producing a magnitude spectrum in dBFS, 0 being a
+/// full-scale sine wave. analyze() does not allocate.
 class SpectrumAnalyzer {
 public:
   /// `fft_size` must be even; it is rounded up to the next power of two.
@@ -27,14 +22,8 @@ public:
 
   float bin_frequency(std::size_t bin, uint32_t sample_rate) const;
 
-  /**
-   * Analyze the newest `count` samples of `samples` (the last fft_size are
-   * used; shorter input is zero-padded).
-   *
-   * `smoothing` in [0, 1) blends with the previous result to steady the
-   * display: 0 disables it, higher values decay more slowly. Rising levels
-   * are always taken immediately so transients are not blunted.
-   */
+  /// Analyzes the last fft_size of `samples`, zero-padded when there are fewer.
+  /// `smoothing` in [0, 1) slows how levels fall; they rise at once.
   void analyze(const float *samples, std::size_t count, float smoothing);
 
   void reset();

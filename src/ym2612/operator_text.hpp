@@ -6,14 +6,9 @@
 #include <string_view>
 #include <vector>
 
-/**
- * Operators as ctrmml MML text, one row per operator:
- *
- *   AR DR SR RR SL TL KS ML DT SSG
- *
- * DT is the register value. SSG packs the envelope type (0-7), +8 when SSG-EG
- * is on and +100 when AM is on. Display slots as in operator_edit.hpp.
- */
+/// Operators as ctrmml MML text, a row for each: AR DR SR RR SL TL KS ML DT
+/// SSG. DT is the register's value; SSG is the envelope type, +8 when SSG-EG is
+/// on and +100 when AM is on. Slots as in operator_edit.hpp.
 namespace ym2612 {
 
 /// "   31  12   0   7   2  28   0   1   3   0 ; OP1", newline-terminated.

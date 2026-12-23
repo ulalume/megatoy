@@ -35,13 +35,9 @@ inline void begin_side_list_rows() {
 
 inline void end_side_list_rows() { ImGui::PopStyleVar(); }
 
-/**
- * The pages of a panel, listed down its left with rows spaced like the patch
- * tree's, and a line between them and the page. Every panel's list is as
- * wide. The chosen page is kept in the window's state; `select` chooses one
- * from outside. Leaves the cursor beside the list and returns the page to
- * show.
- */
+/// The pages of a panel, listed down its left; returns the one to show and
+/// leaves the cursor beside the list. The window's state keeps the choice, and
+/// `select` makes one from outside.
 inline int side_list(const char *id, std::span<const char *const> labels,
                      int select = -1) {
   ImGuiStorage *storage = ImGui::GetStateStorage();
