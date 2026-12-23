@@ -8,8 +8,9 @@
 #include "patches/save_as_dialog.hpp"
 
 #include <algorithm>
-#include <cstring>
+#include <filesystem>
 #include <imgui.h>
+#include <vector>
 
 namespace ui {
 namespace {
@@ -24,156 +25,111 @@ std::string filename_error(const std::string &stem) {
   return {};
 }
 
+/// The format combo is as wide as its longest name, so none is cut short.
+float format_combo_width(const std::vector<formats::SaveFormatInfo> &formats) {
+  float width = 0.0f;
+  for (const auto &format : formats) {
+    width =
+        std::max(width, ImGui::CalcTextSize(format.display_name().c_str()).x);
+  }
+  return width + ImGui::GetFrameHeight() +
+         ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+/// Beside the name.
+void format_combo(const char *label, float width, std::string &extension,
+                  const std::vector<formats::SaveFormatInfo> &formats) {
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(width);
+  choice_combo(label, extension, formats,
+               &formats::SaveFormatInfo::display_name,
+               &formats::SaveFormatInfo::extension);
+}
+
 /// Both rows, each starting at the left edge so the labels ImGui puts to
 /// their right line up too.
 float fields_width() {
-  float label_width = 0.0f;
-  for (const char *label : {"Filename", "Folder"}) {
-    label_width = std::max(label_width, ImGui::CalcTextSize(label).x);
-  }
-  return ImGui::GetContentRegionAvail().x - label_width -
+  return ImGui::GetContentRegionAvail().x -
+         std::max(ImGui::CalcTextSize("Filename").x,
+                  ImGui::CalcTextSize("Folder").x) -
          ImGui::GetStyle().ItemInnerSpacing.x;
 }
 
 } // namespace
 
-bool render_patch_save_dialog(const char *title, const char *primary_label,
-                              AppState::PatchSaveDialogState &state,
-                              const patches::PatchSession &session) {
-  if (state.requested) {
-    state.requested = false;
-    state.open = true;
-    ImGui::OpenPopup(title);
+void render_new_patch_prompt(std::optional<AppState::NewPatchPrompt> &prompt) {
+  const auto modal = begin_request(prompt, "New Patch", ModalDismiss::Escape);
+  if (!modal.visible) {
+    return;
   }
-  if (!state.open) {
-    return false;
+  const float format_width = format_combo_width(prompt->formats);
+  name_field("##NewPatchName", "Name", prompt->name,
+             ImGui::GetContentRegionAvail().x - format_width -
+                 ImGui::GetStyle().ItemSpacing.x);
+  format_combo("##NewPatchFormat", format_width, prompt->extension,
+               prompt->formats);
+  const std::string error = patches::new_patch_name_error(
+      prompt->name, prompt->extension, prompt->folder);
+  // The empty field the dialog opens with is not a mistake yet; its hint says
+  // what belongs there.
+  warning_line(prompt->name.empty() ? std::string_view()
+                                    : std::string_view(error));
+  if (const auto answer = end_request(prompt, modal, "Create", error.empty())) {
+    answer->on_confirm(answer->name, answer->extension);
   }
+}
 
-  // Escape cancels, but only once the text field has let go of it -- see
-  // escape_pressed() in modal.cpp.
+std::optional<AppState::PatchSaveRequest>
+render_patch_save_dialog(const char *title, const char *primary_label,
+                         std::optional<AppState::PatchSaveRequest> &request,
+                         const patches::PatchSession &session) {
   // Wider than the other dialogs: the name shares its row with the format.
-  auto modal = begin_modal(title, ModalDismiss::Escape, kDialogWidth * 1.25f);
-  bool cancelled = modal.dismissed;
-  bool save = false;
-  if (modal.visible) {
-    const auto formats = session.save_formats();
-    const float row_width = fields_width() - ImGui::GetStyle().ItemSpacing.x;
-    // The format combo is as wide as its longest name, so none is cut short;
-    // the name field takes what is left.
-    float format_width = 0.0f;
-    for (const auto &format : formats) {
-      format_width = std::max(
-          format_width, ImGui::CalcTextSize(format.display_name().c_str()).x);
-    }
-    format_width +=
-        ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
-    const float name_width =
-        std::max(row_width - format_width, row_width * 0.3f);
+  const auto modal =
+      begin_request(request, title, ModalDismiss::Escape, kDialogWidth * 1.25f);
+  if (!modal.visible) {
+    return std::nullopt;
+  }
+  const auto formats = session.save_formats();
+  const float width = fields_width();
+  const float row_width = width - ImGui::GetStyle().ItemSpacing.x;
+  const float name_width =
+      std::max(row_width - format_combo_width(formats), row_width * 0.3f);
+  const bool entered = name_field(
+      "##patch_save_stem", nullptr, request->stem, name_width,
+      ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+  // The label belongs to the row, so it rides on the last field in it.
+  format_combo("Filename", row_width - name_width, request->extension, formats);
 
-    char input[512];
-    std::strncpy(input, state.stem.c_str(), sizeof(input) - 1);
-    input[sizeof(input) - 1] = '\0';
-    if (ImGui::IsWindowAppearing()) {
-      ImGui::SetKeyboardFocusHere();
-    }
-    ImGui::SetNextItemWidth(name_width);
-    const bool entered =
-        ImGui::InputText("##patch_save_stem", input, sizeof(input),
-                         ImGuiInputTextFlags_EnterReturnsTrue |
-                             ImGuiInputTextFlags_AutoSelectAll);
-    state.stem = input;
-
-    std::string format_preview = state.extension;
-    for (const auto &format : formats) {
-      if (format.extension == state.extension) {
-        format_preview = format.display_name();
-        break;
-      }
-    }
-    // The label belongs to the row, so it rides on the last field in it.
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(row_width - name_width);
-    if (ui::begin_combo("Filename", format_preview.c_str())) {
-      for (const auto &format : formats) {
-        const bool selected = format.extension == state.extension;
-        if (ImGui::Selectable(format.display_name().c_str(), selected)) {
-          state.extension = format.extension;
-        }
-        if (selected) {
-          ImGui::SetItemDefaultFocus();
-        }
-      }
-      ui::end_combo();
-    }
-
-    const auto &workspace = session.repository().workspace();
-    const auto choices = patches::save_as_folder_choices(workspace.folders());
-    if (patches::save_as_shows_folder_choice(choices)) {
-      std::string folder_preview = state.folder.filename().string();
-      for (const auto &folder : choices) {
-        if (folder.path == state.folder) {
-          folder_preview = workspace.display_name(folder);
-          break;
-        }
-      }
-      ImGui::SetNextItemWidth(fields_width());
-      if (ui::begin_combo("Folder", folder_preview.c_str())) {
-        for (const auto &folder : choices) {
-          // Two folders can carry the same display name.
-          ImGui::PushID(folder.path.string().c_str());
-          const bool selected = folder.path == state.folder;
-          if (ImGui::Selectable(workspace.display_name(folder).c_str(),
-                                selected)) {
-            state.folder = folder.path;
-          }
-          if (selected) {
-            ImGui::SetItemDefaultFocus();
-          }
-          ImGui::PopID();
-        }
-        ui::end_combo();
-      }
-    }
-
-    const std::string error = filename_error(state.stem);
-    state.overwrites = error.empty() && !state.folder.empty() &&
-                       std::filesystem::exists(patches::save_as_target_path(
-                           state.folder, state.stem, state.extension));
-    warning_line(!error.empty() ? std::string_view(error)
-                 : state.overwrites
-                     ? "A patch with this name exists and will be overwritten."
-                     : std::string_view());
-    save = entered && error.empty();
-
-    ImGui::Spacing();
-    const float width = dialog_button_width();
-    align_buttons_right({width, width});
-    if (ImGui::Button("Cancel", ImVec2(width, 0))) {
-      cancelled = true;
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!error.empty());
-    if (ImGui::Button(state.overwrites ? "Overwrite" : primary_label,
-                      ImVec2(width, 0))) {
-      save = true;
-    }
-    ImGui::EndDisabled();
-
-    if (save || (cancelled && !modal.dismissed)) {
-      ImGui::CloseCurrentPopup();
-    }
-    end_modal();
+  const auto &workspace = session.repository().workspace();
+  const auto folders = patches::save_as_folder_choices(workspace.folders());
+  if (patches::save_as_shows_folder_choice(folders)) {
+    ImGui::SetNextItemWidth(width);
+    choice_combo(
+        "Folder", request->folder, folders,
+        [&workspace](const auto &folder) {
+          return workspace.display_name(folder);
+        },
+        &megatoy::workspace::Folder::path);
   }
 
-  state.open = !save && !cancelled;
-  return save && !cancelled;
+  const std::string error = filename_error(request->stem);
+  request->overwrites =
+      error.empty() && !request->folder.empty() &&
+      std::filesystem::exists(patches::save_as_target_path(
+          request->folder, request->stem, request->extension));
+  warning_line(request->overwrites
+                   ? "A patch with this name exists and will be overwritten."
+                   : error);
+  return end_request(request, modal,
+                     request->overwrites ? "Overwrite" : primary_label,
+                     error.empty(), entered);
 }
 
 void render_patch_duplicate_dialog(AppContext &ctx) {
-  if (render_patch_save_dialog("Duplicate", "Duplicate",
-                               ctx.state.patch_duplicate_state.dialog,
-                               ctx.services.patch_session)) {
-    app::save_patch_duplicate(ctx);
+  if (const auto answer = render_patch_save_dialog(
+          "Duplicate", "Duplicate", ctx.state.patch_duplicate_state.dialog,
+          ctx.services.patch_session)) {
+    app::save_patch_duplicate(ctx, *answer);
   }
 }
 

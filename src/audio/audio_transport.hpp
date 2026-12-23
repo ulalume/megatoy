@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 
 class AudioTransport {
 public:
@@ -11,7 +12,6 @@ public:
 
   virtual bool start(std::uint32_t sample_rate, RenderCallback callback) = 0;
   virtual void stop() = 0;
-  virtual bool is_active() const = 0;
 
   /**
    * Frames per callback to ask the device for; 0 keeps the platform default.
@@ -24,3 +24,7 @@ public:
   /// Frames the device uses when set_buffer_frames() is left at 0.
   virtual int default_buffer_frames() const { return 0; }
 };
+
+/// The output of the system; none on the web, where the engine plays in an
+/// audio worklet (src/audio/web_audio_worklet.cpp).
+std::unique_ptr<AudioTransport> make_audio_transport();

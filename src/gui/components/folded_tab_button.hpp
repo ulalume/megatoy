@@ -20,13 +20,9 @@ struct FoldedTabButton {
   ImVec2 max;
 };
 
-/**
- * Keeps the buttons at the left of `bar` in the order they are drawn: a
- * dock's tab bar keeps its tabs in the order they first came, so a button
- * that came before one drawn ahead of it this frame moves after that one.
- * Called right after the button is drawn, which the bar keeps as its last
- * tab drawn, moved with it.
- */
+/// Keeps the buttons at the left of `bar` in the order they are drawn, not the
+/// one they first came in. Called right after the button is drawn, which the
+/// bar keeps as its last tab drawn, moved with it.
 inline void keep_leading_order(ImGuiTabBar &bar, ImGuiID id) {
   ImGuiTabItem *tab = ImGui::TabBarFindTabByID(&bar, id);
   if (tab == nullptr) {
@@ -47,14 +43,32 @@ inline void keep_leading_order(ImGuiTabBar &bar, ImGuiID id) {
   bar.LastTabItemIdx = static_cast<ImS16>(bar.Tabs.index_from_ptr(after));
 }
 
-/**
- * Draws a button with `icon` among `node`'s tabs, its title as a tooltip,
- * `width` wide, with a fill of its own unless not `filled`: at their left with
- * ImGuiTabItemFlags_Leading, at the bar's right end with
- * ImGuiTabItemFlags_Trailing. A button added to a dock's tab bar does not take
- * clicks itself, so the caller reads them from what this returns. Nothing when
- * the node has no tab bar to add to.
- */
+/// ImGui::TabItemButton() in a dock's tab bar, begun to be added to: `width`
+/// wide, at its left with ImGuiTabItemFlags_Leading or at its right end with
+/// ImGuiTabItemFlags_Trailing.
+inline void add_tab_button(ImGuiTabBar &bar, const char *id,
+                           ImGuiTabItemFlags placement, float width) {
+  const ImGuiID tab_id = ImGui::GetID(id);
+  if ((placement & ImGuiTabItemFlags_Trailing) != 0) {
+    if (ImGuiTabItem *tab = ImGui::TabBarFindTabByID(&bar, tab_id)) {
+      tab->Offset = trailing_tab_offset(bar, *tab);
+    }
+  }
+  push_window_tab_padding();
+  push_clear_tab_bar_colors();
+  ImGui::SetNextItemWidth(width);
+  ImGui::TabItemButton(id, placement | ImGuiTabItemFlags_NoTooltip);
+  ImGui::PopStyleColor(kClearTabBarColorCount);
+  ImGui::PopStyleVar();
+  if ((placement & ImGuiTabItemFlags_Leading) != 0) {
+    keep_leading_order(bar, tab_id);
+  }
+}
+
+/// Draws a button with `icon` among `node`'s tabs, placed as by
+/// add_tab_button(), its title as a tooltip, with a fill of its own unless not
+/// `filled`. It does not take clicks itself: the caller reads them from what
+/// this returns. Nothing when the node has no tab bar to add to.
 inline std::optional<FoldedTabButton>
 tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
                const char *title, ImGuiTabItemFlags placement, float width,
@@ -62,38 +76,19 @@ tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
   if (node == nullptr || !ImGui::DockNodeBeginAmendTabBar(node)) {
     return std::nullopt;
   }
-  ImGuiTabBar *bar = node->TabBar;
-  if ((placement & ImGuiTabItemFlags_Trailing) != 0) {
-    if (ImGuiTabItem *tab = ImGui::TabBarFindTabByID(bar, ImGui::GetID(id))) {
-      tab->Offset = trailing_tab_offset(*bar, *tab);
-    }
-  }
   if (!filled) {
     leave_button_unfilled(ImGui::GetID(id));
   }
-  push_window_tab_padding();
-  push_clear_tab_bar_colors();
-  ImGui::SetNextItemWidth(width);
-  ImGui::TabItemButton(id, placement | ImGuiTabItemFlags_NoTooltip);
-  ImGui::PopStyleColor(kClearTabBarColorCount);
-  ImGui::PopStyleVar();
-  const ImRect item(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-  const bool hovered = ImGui::IsItemHovered();
-  const bool under_pointer =
-      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
-  if ((placement & ImGuiTabItemFlags_Leading) != 0) {
-    keep_leading_order(*bar, ImGui::GetID(id));
-  }
+  add_tab_button(*node->TabBar, id, placement, width);
+  const FoldedTabButton button{
+      ImGui::IsItemHovered(),
+      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup),
+      ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
   // The icon in the middle of the fill, which stops as far above the line
   // as the tabs not shown do.
-  const TabSpan span = unshown_tab_span(bar->BarRect);
-  draw_centred_glyph(icon, ImVec2(item.Min.x, span.top),
-                     ImVec2(item.Max.x, span.bottom));
-  FoldedTabButton button;
-  button.hovered = hovered;
-  button.under_pointer = under_pointer;
-  button.min = item.Min;
-  button.max = item.Max;
+  const TabSpan span = unshown_tab_span(node->TabBar->BarRect);
+  draw_centred_glyph(icon, ImVec2(button.min.x, span.top),
+                     ImVec2(button.max.x, span.bottom));
   ImGui::DockNodeEndAmendTabBar();
   if (button.hovered) {
     ImGui::SetTooltip("%s", title);
@@ -101,38 +96,20 @@ tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
   return button;
 }
 
-/**
- * Room `width` wide among `node`'s tabs, at their left with
- * ImGuiTabItemFlags_Leading or at the bar's right end with
- * ImGuiTabItemFlags_Trailing, after the tabs without either, with nothing
- * drawn in it or taking the pointer. Returns its tab's ID, 0 when there is
- * no tab bar to add to.
- */
+/// Room `width` wide among `node`'s tabs, placed as by add_tab_button() or
+/// after the tabs, with nothing drawn in it or taking the pointer. Returns its
+/// tab's ID, 0 when there is no tab bar to add to.
 inline ImGuiID tab_bar_spacer(ImGuiDockNode *node, const char *id,
                               ImGuiTabItemFlags placement, float width) {
   if (node == nullptr || width <= 0.0f ||
       !ImGui::DockNodeBeginAmendTabBar(node)) {
     return 0;
   }
-  ImGuiTabBar *bar = node->TabBar;
   const ImGuiID tab_id = ImGui::GetID(id);
-  if ((placement & ImGuiTabItemFlags_Trailing) != 0) {
-    if (ImGuiTabItem *tab = ImGui::TabBarFindTabByID(bar, tab_id)) {
-      tab->Offset = trailing_tab_offset(*bar, *tab);
-    }
-  }
   leave_button_undrawn(tab_id);
-  push_window_tab_padding();
-  push_clear_tab_bar_colors();
-  ImGui::SetNextItemWidth(width);
   ImGui::BeginDisabled();
-  ImGui::TabItemButton(id, placement | ImGuiTabItemFlags_NoTooltip);
+  add_tab_button(*node->TabBar, id, placement, width);
   ImGui::EndDisabled();
-  ImGui::PopStyleColor(kClearTabBarColorCount);
-  ImGui::PopStyleVar();
-  if ((placement & ImGuiTabItemFlags_Leading) != 0) {
-    keep_leading_order(*bar, tab_id);
-  }
   ImGui::DockNodeEndAmendTabBar();
   return tab_id;
 }
@@ -146,10 +123,8 @@ folded_tab_button(ImGuiDockNode *node, const char *id, const char *icon,
                         unshown_tab_height(), filled);
 }
 
-/**
- * Whether a press on the button has just been let go over it. `pressed`
- * keeps, from one frame to the next, that the press began on it.
- */
+/// Whether a press on the button has just been let go over it. `pressed`
+/// keeps, from one frame to the next, that the press began on it.
 inline bool
 folded_tab_button_clicked(const std::optional<FoldedTabButton> &button,
                           bool &pressed) {
@@ -165,11 +140,9 @@ folded_tab_button_clicked(const std::optional<FoldedTabButton> &button,
   return clicked;
 }
 
-/**
- * Opens the popup `popup_id` when a press on the button is let go, unless
- * the popup was open when the press began: that press closed it, as a press
- * outside it does. `open_at_press` keeps that from one frame to the next.
- */
+/// Opens the popup `popup_id` when a press on the button is let go, unless it
+/// was open when the press began: that press closed it. `open_at_press` keeps
+/// that from one frame to the next.
 inline void open_popup_from(const FoldedTabButton &button, ImGuiID popup_id,
                             bool &open_at_press) {
   // Also through the open popup, so a press here while it is open is known

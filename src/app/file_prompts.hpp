@@ -3,15 +3,14 @@
 // The native dialogs that ask the user for a path.
 
 #include "patches/patch_write.hpp"
-#include "platform/platform_config.hpp"
 #include <filesystem>
 #include <functional>
 #include <string>
 
 struct AppContext;
-#if defined(MEGATOY_PLATFORM_WEB)
-namespace platform::web {
-struct FolderImportResult;
+#if defined(__EMSCRIPTEN__)
+namespace web {
+struct ImportedFolder;
 }
 #endif
 
@@ -30,12 +29,9 @@ void request_add_workspace_folder(AppContext &ctx);
 void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
                           std::function<void()> added);
 
-#if defined(MEGATOY_PLATFORM_WEB)
-/// Adds the folder an import left in browser storage to the workspace and
-/// says how it went; `failure` begins the words when the import failed.
-void add_imported_folder(AppContext &ctx,
-                         const platform::web::FolderImportResult &result,
-                         const std::string &failure);
+#if defined(__EMSCRIPTEN__)
+/// Adds a folder copied into browser storage to the workspace.
+void add_imported_folder(AppContext &ctx, const web::ImportedFolder &folder);
 #endif
 
 } // namespace app

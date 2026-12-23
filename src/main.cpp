@@ -1,5 +1,3 @@
-#include "platform/platform_config.hpp"
-
 #include "app/document_actions.hpp"
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
@@ -11,15 +9,14 @@
 #include "midi/midi_backend.hpp"
 #include "midi/midi_commands.hpp"
 #include "platform/frame_scheduler.hpp"
-#include "platform/host.hpp"
 #include "platform/run_loop.hpp"
 #include "ym2612/envelope_curve.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
-#include "platform/web/web_files.hpp"
-#include "platform/web/web_folder_import.hpp"
-#include "system/path_service.hpp"
+#include "platform/path_service.hpp"
+#include "web/files.hpp"
+#include "web/folder_import.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #else
@@ -39,7 +36,7 @@ struct MainLoop {
 
 void draw_frame(ui::UiContext &ctx);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Set as the page shows again; the next frame looks at the sound.
 bool page_shown_again = false;
 
@@ -84,7 +81,7 @@ bool run_frame(MainLoop &loop) {
            ui::drawing_wanted();
   };
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // The browser calls this at every display refresh. A frame not due yet is
   // skipped, and the canvas keeps showing the last one.
   const bool received_event = ctx.gui.poll_events();
@@ -115,7 +112,7 @@ bool run_frame(MainLoop &loop) {
   return true;
 }
 
-#if !defined(MEGATOY_PLATFORM_WEB)
+#if !defined(__EMSCRIPTEN__)
 /// Draws a frame while the window is being resized. macOS keeps the main loop
 /// waiting in its own until the resize ends, and SDL calls this from there,
 /// on the main thread, for each step of it.
@@ -157,7 +154,7 @@ void draw_frame(ui::UiContext &ctx) {
 
 } // namespace
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 // The web build returns from main() with the loop still registered, so
 // everything the frames touch must outlive main: page lifetime, never
 // destroyed.
@@ -167,30 +164,28 @@ void draw_frame(ui::UiContext &ctx) {
 #endif
 
 int main(int argc, char *argv[]) {
-  MEGATOY_APP_STORAGE AppServices services(
-      platform::host::make_audio_transport());
+  MEGATOY_APP_STORAGE AppServices services(make_audio_transport());
   MEGATOY_APP_STORAGE AppState state;
   services.initialize_app(state);
 
   MEGATOY_APP_STORAGE GuiManager gui(services.preference_manager);
-  if (gui.initialize("megatoy", 1000, 700)) {
-    gui.sync_imgui_ini();
-  } else {
+  if (!gui.initialize("megatoy", 1000, 700)) {
     std::cerr << "GUI manager failed to start; shutting down" << std::endl;
   }
   MEGATOY_APP_STORAGE ui::ViewState view;
   MEGATOY_APP_STORAGE ui::UiContext context{{services, state}, gui, view};
   app::announce_version_change(context);
 
-#if defined(MEGATOY_PLATFORM_WEB)
-  // Folders dragged onto the page are imported into persistent storage.
-  platform::web::set_drop_import_handler(
-      [&ctx = context](platform::web::FolderImportResult result) {
-        app::add_imported_folder(ctx, result, "Folder drop failed: ");
+#if defined(__EMSCRIPTEN__)
+  web::install_web_files();
+  web::install_folder_import(
+      platform::PathService::web_storage_root(),
+      [&ctx = context](const web::ImportedFolder &folder) {
+        app::add_imported_folder(ctx, folder);
       });
   // Files dropped onto the page reach the places under the pointer as the
   // window's own drop events do.
-  platform::web::set_file_drop_handler(
+  web::set_file_drop_handler(
       {[] { ui::os_file_drop::moved(); },
        [](const std::vector<std::filesystem::path> &files) {
          for (const auto &file : files) {
@@ -198,13 +193,11 @@ int main(int argc, char *argv[]) {
          }
          ui::os_file_drop::complete();
        }});
-  platform::web::install_drop_import(
-      megatoy::system::PathService::web_storage_root());
   emscripten_set_visibilitychange_callback(nullptr, true, on_visibility_change);
 #endif
 
   MEGATOY_APP_STORAGE const std::unique_ptr<MidiBackend> midi =
-      platform::host::make_midi_backend();
+      make_midi_backend();
   // Performance messages go straight from the driver's thread to the audio
   // thread, so their timing does not depend on how fast the UI is drawing.
   midi->set_note_sink(
@@ -218,11 +211,11 @@ int main(int argc, char *argv[]) {
 
   MEGATOY_APP_STORAGE MainLoop loop{context, {}};
 
-#if !defined(MEGATOY_PLATFORM_WEB)
+#if !defined(__EMSCRIPTEN__)
   SDL_AddEventWatch(draw_while_resizing, &context);
 #endif
   platform::run_main_loop(loop, run_frame);
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // The loop is registered and the app lives in static storage; the page
   // closing is the only shutdown.
   return 0;

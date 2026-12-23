@@ -5,10 +5,10 @@
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/save_as_dialog.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "patches/filename_utils.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_workspace_download.hpp"
+#include "web/download.hpp"
+#include "workspace/stored_folders.hpp"
 #endif
 
 namespace app {
@@ -31,7 +31,7 @@ std::string suggested_extension(const patches::PatchSession &session) {
       session.save_formats());
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 std::string suggested_stem(const patches::PatchSession &session) {
   // An instrument of a bank has a name of its own; a package is one patch.
   const auto &[file, item] = session.active_document().source();
@@ -57,10 +57,10 @@ void save_in_place(patches::PatchSession &session) {
   announce_save(session, session.save_current_patch());
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
                        const std::string &stem) {
-  if (platform::web::download_patch(patch, extension, stem)) {
+  if (web::download_patch(patch, extension, stem)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare " + extension + " download.");
@@ -74,19 +74,17 @@ void download_current_patch(patches::PatchSession &session,
 }
 
 void ask_save_to_storage(const patches::PatchSession &session,
-                         AppState::PatchSaveDialogState &dialog) {
-  dialog.stem = suggested_stem(session);
-  dialog.extension = suggested_extension(session);
-  dialog.folder = patches::save_as_initial_folder(
-      patches::save_as_folder_choices(
-          session.repository().workspace().folders()),
-      session.writable_source_folder(session.active_document())
-          .value_or(platform::web::default_workspace_folder()));
-  dialog.requested = true;
+                         AppState::SaveAsState &state) {
+  state.dialog = {suggested_stem(session), suggested_extension(session),
+                  patches::save_as_initial_folder(
+                      patches::save_as_folder_choices(
+                          session.repository().workspace().folders()),
+                      session.writable_source_folder(session.active_document())
+                          .value_or(megatoy::workspace::my_patches_folder()))};
 }
 
 void save_to_storage(patches::PatchSession &session,
-                     const AppState::PatchSaveDialogState &answer) {
+                     const AppState::PatchSaveRequest &answer) {
   announce_save(session, session.save_as({answer.folder, answer.extension,
                                           answer.stem, answer.overwrites}));
 }

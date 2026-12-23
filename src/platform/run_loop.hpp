@@ -1,7 +1,6 @@
 #pragma once
 
-#include "platform/platform_config.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 #endif
 
@@ -10,7 +9,7 @@ namespace platform {
 /// Calls `run_frame` with `app` until it returns false. The browser does so
 /// after this returns, so there `app` must have static storage.
 template <typename App> void run_main_loop(App &app, bool (*run_frame)(App &)) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   static bool (*frame)(App &);
   frame = run_frame;
   const auto trampoline = [](void *arg) {

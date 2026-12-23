@@ -1,7 +1,5 @@
 #include "folder_scan_dialog.hpp"
 
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 #include "common.hpp"
 #include "modal.hpp"
 #include "patches/background_folder_scan.hpp"
@@ -79,5 +77,3 @@ void render_folder_scan_dialog() {
 }
 
 } // namespace ui
-
-#endif

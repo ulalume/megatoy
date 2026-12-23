@@ -21,9 +21,12 @@ public:
     return true;
   }
   void stop() override { callback_ = {}; }
-  bool is_active() const override { return static_cast<bool>(callback_); }
   void set_buffer_frames(int frames) override { buffer_frames_ = frames; }
 
+  int default_buffer_frames() const override { return default_frames; }
+
+  /// What the device uses when it is asked for no size; 0 for none.
+  int default_frames = 0;
   int buffer_frames() const { return buffer_frames_; }
   int start_count() const { return start_count_; }
 

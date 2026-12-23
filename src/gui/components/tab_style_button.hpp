@@ -7,16 +7,12 @@
 
 namespace ui {
 
-/**
- * A button a frame high and square at the cursor, drawn as a tab: rounded,
- * filled as the shown tab while `shown`, lit under the pointer otherwise,
- * with `icon` in its middle in `icon_color`, the text's by default. While
- * `held` it is filled in the selected colour and takes no presses. Taken as
- * it goes down, as a tab is. Returns whether it was pressed.
- */
+/// A button a frame high and square, drawn as a tab, the shown one's while
+/// `shown`; taken as it goes down, as a tab is. While `held` it is filled in
+/// the selected colour and takes no presses. Returns whether it was pressed.
 inline bool tab_style_button(const char *id, const char *icon,
-                             bool shown = false, bool held = false,
-                             ImU32 icon_color = 0) {
+                             const char *tooltip, bool shown = false,
+                             bool held = false, ImU32 icon_color = 0) {
   const float size = ImGui::GetFrameHeight();
   const ImVec2 extent(size, size);
   bool pressed = false;
@@ -38,6 +34,9 @@ inline bool tab_style_button(const char *id, const char *icon,
   draw_centred_glyph(icon, min, max,
                      icon_color != 0 ? icon_color
                                      : ImGui::GetColorU32(ImGuiCol_Text));
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("%s", tooltip);
+  }
   return pressed;
 }
 

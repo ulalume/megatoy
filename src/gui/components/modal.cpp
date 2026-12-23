@@ -4,6 +4,7 @@
 #include "gui/ui_scale.hpp"
 
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -88,6 +89,17 @@ ModalScope begin_modal(const char *title, ModalDismiss dismiss, float width,
 
 void end_modal() { ImGui::EndPopup(); }
 
+void close_modal(const char *title) {
+  const ImGuiID id = ImGui::GetID(title);
+  const auto &open = ImGui::GetCurrentContext()->OpenPopupStack;
+  for (int level = 0; level < open.Size; ++level) {
+    if (open[level].PopupId == id) {
+      ImGui::ClosePopupToLevel(level, true);
+      return;
+    }
+  }
+}
+
 void dialog_text(std::string_view text) {
   ImFont *font = ImGui::GetFont();
   const float size = ImGui::GetFontSize();
@@ -148,6 +160,35 @@ void align_buttons_right(std::initializer_list<float> widths) {
   }
 }
 
+Answer answer_buttons(const char *confirm_label, bool can_confirm) {
+  const float confirm_width =
+      std::max(dialog_button_width(), button_width(confirm_label));
+  align_buttons_right({dialog_button_width(), confirm_width});
+  Answer answer = Answer::None;
+  if (ImGui::Button("Cancel", ImVec2(dialog_button_width(), 0))) {
+    answer = Answer::Cancel;
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!can_confirm);
+  if (ImGui::Button(confirm_label, ImVec2(confirm_width, 0))) {
+    answer = Answer::Confirm;
+  }
+  ImGui::EndDisabled();
+  if (answer != Answer::None) {
+    ImGui::CloseCurrentPopup();
+  }
+  return answer;
+}
+
+bool name_field(const char *label, const char *hint, std::string &name,
+                float width, ImGuiInputTextFlags flags) {
+  if (ImGui::IsWindowAppearing()) {
+    ImGui::SetKeyboardFocusHere();
+  }
+  ImGui::SetNextItemWidth(width);
+  return ImGui::InputTextWithHint(label, hint, &name, flags);
+}
+
 void warning_line(std::string_view message) {
   if (message.empty()) {
     ImGui::Dummy(ImVec2(0.0f, ImGui::GetTextLineHeight()));
@@ -157,30 +198,6 @@ void warning_line(std::string_view message) {
                         styles::color(styles::MegatoyCol::StatusWarning));
   ImGui::TextUnformatted(message.data(), message.data() + message.size());
   ImGui::PopStyleColor();
-}
-
-void progress_modal(const char *popup_id, bool finished, bool active,
-                    const char *title, const char *detail) {
-  if (finished && ImGui::IsPopupOpen(popup_id) &&
-      begin_modal(popup_id, ModalDismiss::None).visible) {
-    ImGui::CloseCurrentPopup();
-    end_modal();
-  }
-  if (!active) {
-    return;
-  }
-  // Open on the edge only: re-opening an already-open popup every frame
-  // resets popup state and can swallow clicks.
-  if (!ImGui::IsPopupOpen(popup_id)) {
-    ImGui::OpenPopup(popup_id);
-  }
-  if (begin_modal(popup_id, ModalDismiss::None).visible) {
-    ImGui::TextUnformatted(title);
-    ImGui::TextDisabled("%s", detail);
-    ImGui::ProgressBar(static_cast<float>(-1.0 * ImGui::GetTime()),
-                       ImVec2(-FLT_MIN, 0));
-    end_modal();
-  }
 }
 
 } // namespace ui

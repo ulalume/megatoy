@@ -3,13 +3,13 @@
 #include "app/patch_player.hpp"
 #include "audio/audio_manager.hpp"
 #include "patches/patch_session.hpp"
+#include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/library.hpp"
 #include "support/patches.hpp"
 #include "support/silent_transport.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include "system/path_service.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -55,7 +55,7 @@ namespace session_tests {
 struct Environment {
   TempDir root;
   std::filesystem::path folder = root / "patches";
-  megatoy::system::PathService directories{root / "config", own_presets()};
+  platform::PathService directories{root / "config", own_presets()};
   PreferenceManager preferences{directories};
   patches::PatchSession session{directories, preferences};
 

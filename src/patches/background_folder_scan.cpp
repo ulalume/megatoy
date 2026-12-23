@@ -1,7 +1,5 @@
 #include "patches/background_folder_scan.hpp"
 
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_repository.hpp"
 
@@ -133,5 +131,3 @@ void shutdown() {
 }
 
 } // namespace patches::background_folder_scan
-
-#endif

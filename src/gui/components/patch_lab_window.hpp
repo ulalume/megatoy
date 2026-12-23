@@ -1,5 +1,6 @@
 #pragma once
 
+#include "patches/patch_lab.hpp"
 #include "patches/patch_lab_sources.hpp"
 #include "ym2612/patch.hpp"
 #include <cstdint>
@@ -30,20 +31,12 @@ struct PatchLabState {
   /// The pages, in the order the list down the left shows them.
   enum class Page { Random, Mutate, Mix };
 
-  /// Mutate's settings.
-  struct MutateSettings {
-    int amount = 2;
-    float probability = 0.35f;
-    bool allow_algorithm_change = true;
-  };
-
   /// Mix's settings.
   struct MixSettings {
     PatchLabSource source_a;
     PatchLabSource source_b;
     MixMode mode = MixMode::Pick;
-    float blend = 0.5f;
-    bool interpolate_algorithm = true;
+    patch_lab::MorphOptions blend{.interpolate_algorithm = true};
   };
 
   struct SessionResult {
@@ -56,7 +49,7 @@ struct PatchLabState {
     ym2612::Patch patch;
     // The pages' settings it was made with, its own page's put back when it
     // is chosen.
-    MutateSettings mutate;
+    patch_lab::MutateOptions mutate;
     MixSettings mix;
   };
 
@@ -69,22 +62,20 @@ struct PatchLabState {
   /// The result last made or chosen, while its page is shown.
   std::optional<std::uint64_t> chosen_result;
 
-  // Randomize
-  int random_template_iterations = 4;
-
   // Mix
   MixSettings mix;
   /// The patches a source can be picked from, as of `entries_revision` of the
   /// repository. They point into its tree, which only changes with it.
   std::vector<EntryDisplay> entries;
   std::uint64_t entries_revision = 0;
-  std::string mix_error;
+  /// A source could not be read when Mix was last asked for.
+  bool mix_failed = false;
 
   // Mutate
-  MutateSettings mutate;
+  patch_lab::MutateOptions mutate;
 
   // Search text of the open source list; one list is open at a time.
-  std::string picker_filter;
+  char picker_filter[256] = "";
 };
 
 void render_patch_lab(const char *title, UiContext &ctx);

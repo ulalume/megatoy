@@ -12,27 +12,25 @@
 namespace ui {
 namespace {
 
+using Ids = std::vector<ImGuiID>;
+
 /// The nodes kept lit this frame, and those kept lit the frame before, which
 /// the tab bars are drawn from: they are drawn before the windows say.
-std::vector<ImGuiID> &lit_now() {
-  static std::vector<ImGuiID> nodes;
-  return nodes;
-}
-std::vector<ImGuiID> &lit_before() {
-  static std::vector<ImGuiID> nodes;
-  return nodes;
-}
-
+Ids lit_now;
+Ids lit_before;
 /// The buttons among the tabs that show a fill only under the pointer.
-std::vector<ImGuiID> &unfilled_buttons() {
-  static std::vector<ImGuiID> buttons;
-  return buttons;
+Ids unfilled_buttons;
+/// The buttons among the tabs that only keep room.
+Ids undrawn_buttons;
+
+bool contains(const Ids &ids, ImGuiID id) {
+  return std::find(ids.begin(), ids.end(), id) != ids.end();
 }
 
-/// The buttons among the tabs that only keep room.
-std::vector<ImGuiID> &undrawn_buttons() {
-  static std::vector<ImGuiID> buttons;
-  return buttons;
+void add(Ids &ids, ImGuiID id) {
+  if (!contains(ids, id)) {
+    ids.push_back(id);
+  }
 }
 
 bool is_pointed_at(ImGuiID id) {
@@ -84,9 +82,7 @@ void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
   const float shown_bottom = bar.BarRect.Max.y - line;
   draw_list->PushClipRect(bar.BarRect.Min, bar.BarRect.Max, true);
   for (const ImGuiTabItem &tab : bar.Tabs) {
-    if (tab.Width <= 0.0f ||
-        std::find(undrawn_buttons().begin(), undrawn_buttons().end(),
-                  tab.ID) != undrawn_buttons().end()) {
+    if (tab.Width <= 0.0f || contains(undrawn_buttons, tab.ID)) {
       continue;
     }
     // The shown tab keeps its colour under the pointer; its close button
@@ -97,10 +93,8 @@ void draw_tab_bar(ImDrawList *draw_list, const ImGuiDockNode &node,
     // view's at the left; one at the right, an action's, and one left
     // unfilled show one only under the pointer.
     const bool button = (tab.Flags & ImGuiTabItemFlags_Button) != 0;
-    const bool unfilled =
-        (tab.Flags & ImGuiTabItemFlags_Trailing) != 0 ||
-        std::find(unfilled_buttons().begin(), unfilled_buttons().end(),
-                  tab.ID) != unfilled_buttons().end();
+    const bool unfilled = (tab.Flags & ImGuiTabItemFlags_Trailing) != 0 ||
+                          contains(unfilled_buttons, tab.ID);
     if (button && !pointed && unfilled) {
       continue;
     }
@@ -168,28 +162,17 @@ ImGuiID dock_space_over_viewport(ImGuiID dockspace_id,
   return dockspace_id;
 }
 
-void leave_button_unfilled(ImGuiID tab_id) {
-  auto &buttons = unfilled_buttons();
-  if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
-    buttons.push_back(tab_id);
-  }
-}
+void leave_button_unfilled(ImGuiID tab_id) { add(unfilled_buttons, tab_id); }
 
-void leave_button_undrawn(ImGuiID tab_id) {
-  auto &buttons = undrawn_buttons();
-  if (std::find(buttons.begin(), buttons.end(), tab_id) == buttons.end()) {
-    buttons.push_back(tab_id);
-  }
-}
+void leave_button_undrawn(ImGuiID tab_id) { add(undrawn_buttons, tab_id); }
 
 bool tab_bar_lit(const ImGuiDockNode &node) {
-  return node.IsFocused || std::find(lit_before().begin(), lit_before().end(),
-                                     node.ID) != lit_before().end();
+  return node.IsFocused || contains(lit_before, node.ID);
 }
 
 void keep_tab_bar_lit() {
   if (const ImGuiDockNode *node = ImGui::GetCurrentWindow()->DockNode) {
-    lit_now().push_back(node->ID);
+    lit_now.push_back(node->ID);
   }
 }
 
@@ -236,8 +219,8 @@ void finish_tab_bars() {
       }
     }
   });
-  lit_before().swap(lit_now());
-  lit_now().clear();
+  lit_before.swap(lit_now);
+  lit_now.clear();
 }
 
 } // namespace ui

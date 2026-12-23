@@ -1,7 +1,6 @@
 #pragma once
 
 #include "app/state.hpp"
-#include "platform/platform_config.hpp"
 #include <filesystem>
 #include <string>
 
@@ -18,7 +17,7 @@ std::string saved_path_label(const patches::PatchSession &session,
 /// Save a patch the session can save in place.
 void save_in_place(patches::PatchSession &session);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Hand `patch` to the browser as a download named `stem`, and say how it
 /// went.
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
@@ -30,10 +29,10 @@ void download_current_patch(patches::PatchSession &session,
 /// Opens the browser storage dialog on the name, format and folder that suit
 /// the editor's patch.
 void ask_save_to_storage(const patches::PatchSession &session,
-                         AppState::PatchSaveDialogState &dialog);
+                         AppState::SaveAsState &state);
 /// Save the editor's patch as that dialog was answered.
 void save_to_storage(patches::PatchSession &session,
-                     const AppState::PatchSaveDialogState &answer);
+                     const AppState::PatchSaveRequest &answer);
 #else
 /// Save the editor's patch where the native dialog says. It asks for the
 /// format too, starting on the patch's own.

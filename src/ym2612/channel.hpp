@@ -5,13 +5,10 @@
 namespace ym2612 {
 
 class Device;
-class Operator;
 
 class Channel {
 public:
   Channel(Device &device, ChannelIndex index) : device(device), index(index) {}
-
-  Operator op(OperatorIndex idx);
 
   void write_settings(const ChannelSettings &settings);
   void write_instrument(const ChannelInstrument &instrument);
@@ -20,6 +17,9 @@ public:
   void write_key_off();
 
 private:
+  void write_operator(OperatorIndex op, const OperatorSettings &settings);
+  void write_keys(int operators);
+
   Device &device;
   ChannelIndex index;
 };

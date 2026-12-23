@@ -47,12 +47,8 @@ Chip *Device::active_chip() {
   return core_type_ == CoreType::Nuked ? nuked_chip_.get() : ymfm_chip_.get();
 }
 
-uint32_t Device::native_sample_rate() const {
-  return chip_ ? chip_->native_sample_rate() : 0;
-}
-
 void Device::set_chip_type(ChipType type) {
-  if (chip_ && chip_->chip_type() != type) {
+  if (chip_ && chip_type_ != type) {
     // An inactive chip must not retain keyed envelopes that can resume when
     // it is selected again.
     chip_->reset();

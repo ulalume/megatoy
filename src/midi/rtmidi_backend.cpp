@@ -233,3 +233,7 @@ void RtMidiBackend::handle_message(double, std::vector<unsigned char> *message,
     connection->backend->emit(event);
   }
 }
+
+std::unique_ptr<MidiBackend> make_midi_backend() {
+  return std::make_unique<RtMidiBackend>();
+}

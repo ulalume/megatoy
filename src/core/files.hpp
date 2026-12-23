@@ -9,6 +9,12 @@
 
 namespace megatoy::files {
 
+/// Resolves the part of `path` that exists; the rest by name alone.
+std::filesystem::path normalize_path(const std::filesystem::path &path);
+/// Whether both name the same place on the disk.
+bool paths_equal(const std::filesystem::path &lhs,
+                 const std::filesystem::path &rhs);
+
 /// Whether `path` is `folder` or lies inside it, by name alone.
 bool within(const std::filesystem::path &path,
             const std::filesystem::path &folder);

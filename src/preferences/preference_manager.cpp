@@ -1,19 +1,23 @@
 #include "preference_manager.hpp"
 
-#include "platform/host.hpp"
+#include "core/files.hpp"
 #include "preference_storage.hpp"
-#include "workspace/path_policy.hpp"
+#if defined(__EMSCRIPTEN__)
+#include "workspace/stored_folders.hpp"
+#endif
 #include <system_error>
 #include <utility>
 
-PreferenceManager::PreferenceManager(megatoy::system::PathService &paths)
+PreferenceManager::PreferenceManager(platform::PathService &paths)
     : paths_(paths) {
   paths_.ensure_directories();
   load_preferences();
 
-  if (platform::host::seed_workspace(workspace_)) {
+#if defined(__EMSCRIPTEN__)
+  if (megatoy::workspace::add_stored_folders(workspace_)) {
     save_preferences();
   }
+#endif
 }
 
 bool PreferenceManager::add_workspace_folder(
@@ -45,8 +49,13 @@ bool PreferenceManager::rename_workspace_folder(
 
 bool PreferenceManager::workspace_folder_is_protected(
     const std::filesystem::path &path) const {
-  const auto required = platform::host::required_workspace_folder();
-  return !required.empty() && megatoy::workspace::paths_equal(path, required);
+#if defined(__EMSCRIPTEN__)
+  return megatoy::files::paths_equal(path,
+                                     megatoy::workspace::my_patches_folder());
+#else
+  (void)path;
+  return false;
+#endif
 }
 
 bool PreferenceManager::reorder_workspace_folder(std::size_t from,
@@ -70,7 +79,7 @@ std::filesystem::path PreferenceManager::last_save_directory() const {
   if (auto folder = workspace_.default_save_folder()) {
     return *folder;
   }
-  return megatoy::system::PathService::default_documents_directory();
+  return platform::PathService::default_documents_directory();
 }
 
 void PreferenceManager::set_last_save_directory(

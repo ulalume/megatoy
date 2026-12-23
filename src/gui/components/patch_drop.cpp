@@ -1,16 +1,14 @@
 #include "patch_drop.hpp"
 #include "app/drop_actions.hpp"
-#include "common.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/ui_context.hpp"
 #include "modal.hpp"
-#include <algorithm>
 #include <imgui.h>
+#include <ranges>
 
 namespace ui {
 namespace {
 constexpr const char *kInstrumentPopupTitle = "Select Instrument";
-constexpr const char *kFallbackErrorMessage = "Unsupported file format.";
 } // namespace
 
 // Load failures are announced as status toasts; only the instrument picker
@@ -25,60 +23,36 @@ void render_patch_drop_feedback(UiContext &ctx) {
 
   // Escape or a click outside cancels: picking nothing means the dropped file
   // is not loaded, which is what Cancel does.
-  auto picker =
+  const auto picker =
       begin_modal(kInstrumentPopupTitle, ModalDismiss::EscapeOrOutsideClick);
-  if (picker.dismissed) {
-    app::cancel_drop(ctx);
-  }
-  if (picker.visible) {
-    if (!drop.instruments.empty()) {
-      drop.selected_instrument =
-          std::clamp(drop.selected_instrument, 0,
-                     static_cast<int>(drop.instruments.size() - 1));
-      const auto &current =
-          drop.instruments[static_cast<size_t>(drop.selected_instrument)];
-      const char *preview =
-          current.name.empty() ? "(No name)" : current.name.c_str();
-      if (ui::begin_combo("Instrument", preview)) {
-        for (size_t i = 0; i < drop.instruments.size(); ++i) {
-          bool selected = (drop.selected_instrument == static_cast<int>(i));
-          const char *label = drop.instruments[i].name.empty()
-                                  ? "(No name)"
-                                  : drop.instruments[i].name.c_str();
-          if (ImGui::Selectable(label, selected)) {
-            drop.selected_instrument = static_cast<int>(i);
-          }
-          if (selected) {
-            ImGui::SetItemDefaultFocus();
-          }
-        }
-        ui::end_combo();
-      }
-
-      align_buttons_right({dialog_button_width(), dialog_button_width()});
-      if (ImGui::Button("Cancel", ImVec2(dialog_button_width(), 0))) {
-        app::cancel_drop(ctx);
-        ImGui::CloseCurrentPopup();
-      }
-      ImGui::SameLine();
-      if (ImGui::Button("Load", ImVec2(dialog_button_width(), 0))) {
-        app::apply_dropped_patch(ctx,
-                                 static_cast<size_t>(drop.selected_instrument));
-        ImGui::CloseCurrentPopup();
-      }
-    } else {
-      ImGui::TextUnformatted(kFallbackErrorMessage);
-      align_buttons_right({dialog_button_width()});
-      if (ImGui::Button("OK", ImVec2(dialog_button_width(), 0))) {
-        app::cancel_drop(ctx);
-        ImGui::CloseCurrentPopup();
-      }
+  if (!picker.visible) {
+    if (!drop.instruments.empty() &&
+        !ImGui::IsPopupOpen(kInstrumentPopupTitle)) {
+      app::cancel_drop(ctx);
     }
+    return;
+  }
+  Answer answer = Answer::None;
+  if (drop.instruments.empty()) {
+    // Another file dropped meanwhile took the place of this one.
+    ImGui::CloseCurrentPopup();
+  } else {
+    choice_combo("Instrument", drop.selected_instrument,
+                 std::views::iota(0, static_cast<int>(drop.instruments.size())),
+                 [&drop](int index) {
+                   const auto &name =
+                       drop.instruments[static_cast<std::size_t>(index)].name;
+                   return name.empty() ? "(No name)" : name.c_str();
+                 });
+    answer = answer_buttons("Load");
+  }
+  end_modal();
 
-    end_modal();
-  } else if (!drop.instruments.empty() &&
-             !ImGui::IsPopupOpen(kInstrumentPopupTitle)) {
+  if (picker.dismissed || answer == Answer::Cancel) {
     app::cancel_drop(ctx);
+  } else if (answer == Answer::Confirm) {
+    app::apply_dropped_patch(
+        ctx, static_cast<std::size_t>(drop.selected_instrument));
   }
 }
 

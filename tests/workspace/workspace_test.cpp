@@ -1,6 +1,6 @@
+#include "core/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include "workspace/path_policy.hpp"
 #include "workspace/workspace.hpp"
 
 #include <filesystem>
@@ -166,9 +166,9 @@ TEST_CASE("revision tracks changes") {
 TEST_CASE("path comparison policy") {
   const Folders root;
   const auto alpha = root / "alpha";
-  CHECK(megatoy::workspace::paths_equal(alpha, alpha.string() + "/"));
-  CHECK(megatoy::workspace::paths_equal(alpha, alpha / "nested" / ".."));
-  CHECK(!megatoy::workspace::paths_equal(alpha, root / "beta"));
+  CHECK(megatoy::files::paths_equal(alpha, alpha.string() + "/"));
+  CHECK(megatoy::files::paths_equal(alpha, alpha / "nested" / ".."));
+  CHECK(!megatoy::files::paths_equal(alpha, root / "beta"));
 }
 
 TEST_CASE("workspace rename keeps position and refuses collisions") {

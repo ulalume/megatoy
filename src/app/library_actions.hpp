@@ -1,7 +1,7 @@
 #pragma once
 
+#include "app/state.hpp"
 #include "patches/patch_repository.hpp"
-#include "platform/platform_config.hpp"
 
 #include <filesystem>
 #include <string>
@@ -28,12 +28,13 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent);
 void request_patch_duplicate(AppContext &ctx, const patches::PatchEntry &entry);
 /// Write the copy waiting in AppState::patch_duplicate_state as its dialog was
 /// answered, and open it.
-void save_patch_duplicate(AppContext &ctx);
-#if defined(MEGATOY_PLATFORM_WEB)
+void save_patch_duplicate(AppContext &ctx,
+                          const AppState::PatchSaveRequest &answer);
+#if defined(__EMSCRIPTEN__)
 /// Asks for files and copies them into My Patches as request_files_copy does.
 void request_files_import(AppContext &ctx);
 /// Hand a folder and what is in it to the browser as a download.
-void download_folder(const patches::PatchEntry &entry);
+void download_folder(const std::filesystem::path &folder);
 void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
                           const std::string &extension);
 #endif

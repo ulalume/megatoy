@@ -11,6 +11,7 @@ namespace patch_lab {
 namespace {
 
 using ym2612::ChannelInstrument;
+using ym2612::OperatorField;
 using ym2612::OperatorSettings;
 
 // Below this an attack takes seconds, and at 0 the operator never sounds.
@@ -83,9 +84,8 @@ bool moved_by_volume(const ChannelInstrument &instrument, std::size_t i,
 void shift_volume(ChannelInstrument &instrument, int shift) {
   const bool any_audible = any_carrier_audible(instrument);
   // Carriers stay in balance: all of them stop when the first one reaches an
-  // end, since the mix between them is part of the sound. One that sounds
-  // stops short of silence, so turning the volume down and up again never
-  // wakes a carrier that was silent on purpose.
+  // end, one that sounds short of silence, so that turning the volume back up
+  // never wakes one silent on purpose.
   const int floor = any_audible ? kSilentTotalLevel - 1 : kSilentTotalLevel;
   int quietest = 0;
   int loudest = kSilentTotalLevel;
@@ -229,24 +229,27 @@ std::array<TweakFields, 4> tweak_fields(const ChannelInstrument &instrument,
     if (!op.enable) {
       continue;
     }
-    auto &field = fields[i];
+    const auto move = [&](OperatorField field, bool moved = true) {
+      fields[i][ym2612::field_index(field)] = moved;
+    };
     switch (tweak) {
     case Tweak::Volume:
-      field.total_level = moved_by_volume(instrument, i, any_audible);
+      move(OperatorField::TotalLevel,
+           moved_by_volume(instrument, i, any_audible));
       break;
     case Tweak::Brightness:
-      field.total_level = !is_carrier(instrument, i);
+      move(OperatorField::TotalLevel, !is_carrier(instrument, i));
       break;
     case Tweak::Attack:
-      field.attack_rate = true;
+      move(OperatorField::AttackRate);
       break;
     case Tweak::Decay:
-      field.decay_rate = true;
-      field.sustain_level = true;
+      move(OperatorField::DecayRate);
+      move(OperatorField::SustainLevel);
       break;
     case Tweak::Release:
-      field.release_rate = true;
-      field.sustain_rate = op.sustain_rate != 0;
+      move(OperatorField::ReleaseRate);
+      move(OperatorField::SustainRate, op.sustain_rate != 0);
       break;
     }
   }

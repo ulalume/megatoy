@@ -21,7 +21,7 @@ ym2612_eg::NotePitch reference_pitch() {
 }
 
 uint8_t packed_ssg(const OperatorSettings &op) {
-  // As Operator::write_settings() writes $90-$9F: the shape bits stay while the
+  // As Channel::write_operator() writes $90-$9F: the shape bits stay while the
   // enable bit is clear, where they do nothing.
   return static_cast<uint8_t>((op.ssg_enable ? 0x08 : 0x00) |
                               (op.ssg_type_envelope_control & 0x07));
@@ -38,17 +38,6 @@ ym2612_eg::OperatorParams to_operator_params(const OperatorSettings &op) {
   params.ks = static_cast<uint8_t>(op.key_scale & 0x03);
   params.ssg = packed_ssg(op);
   return params;
-}
-
-EnvelopeCurve build_envelope_curve(const OperatorSettings &op) {
-  return build_envelope_curve(op, reference_pitch());
-}
-
-EnvelopeCurve build_envelope_curve(const OperatorSettings &op,
-                                   ym2612_eg::NotePitch pitch,
-                                   double min_span_ms) {
-  return ym2612_eg::graph::build_envelope_curve(to_operator_params(op), pitch,
-                                                min_span_ms);
 }
 
 } // namespace ym2612

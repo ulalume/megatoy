@@ -148,13 +148,9 @@ find_by_relative_path(const std::vector<patches::PatchEntry> &entries,
 /// What letting go of what is dragged does over a folder.
 enum class DropAction { None, Move, Copy };
 
-/**
- * What dropping `source` into `folder` does. An entry megatoy can move goes
- * there, or is copied while Option/Alt is held; one it cannot, from the
- * built-in presets, a read-only folder or inside a bank, is always copied.
- * Moves stay inside one workspace folder, so into another it is copied too,
- * but back into its own folder it is only with Option/Alt.
- */
+/// What dropping `source` into `folder` does. What megatoy can move is moved
+/// within its workspace folder, or copied while Option/Alt is held; the rest
+/// is always copied.
 DropAction drop_action(const AppContext &ctx, const patches::PatchEntry &source,
                        const patches::PatchEntry &folder) {
   const auto &session = ctx.services.patch_session;
@@ -170,10 +166,9 @@ DropAction drop_action(const AppContext &ctx, const patches::PatchEntry &source,
                                                              : DropAction::None;
 }
 
-/// Lets the last drawn item be dragged onto a folder, which moves or copies
-/// it (see drop_action). Workspace folders stay put. Only a folder that takes
-/// the entry answers it, opening when it is held over (see spring_open), so
-/// ImGui's own hold-to-open is off.
+/// Lets the last drawn item be dragged onto a folder (see drop_action), except
+/// a workspace folder. ImGui's own hold-to-open is off: only a folder that
+/// takes the entry opens under it (see spring_open).
 void entry_drag_source(const patches::PatchEntry &entry, int depth) {
   if (depth == 0 || !ImGui::IsItemActive()) {
     return;
@@ -332,13 +327,9 @@ void draw_name_and_note(ImDrawList *draw_list, ImVec2 pos, float limit,
   draw_list->PopClipRect();
 }
 
-/**
- * A patch's row, one selectable spanning it: the instrument icon, larger
- * than the text, the name and the dimmed format, and the rating at the
- * right end. A rating whose stars leave the name and format no room is one
- * star with the count in it, and a name that still does not fit is cut
- * short.
- */
+/// A patch's row, one selectable spanning it. A rating whose stars leave the
+/// name and format no room is one star with the count in it, and a name that
+/// still does not fit is cut short.
 bool patch_row_selectable(const patches::PatchEntry &item, bool selected) {
   const std::string_view icon_id = patches::icon_of(&item);
   const int stars =
@@ -394,12 +385,9 @@ bool is_heading(const patches::TreeRow &row) {
   return row.is_directory && row.depth == 0;
 }
 
-/**
- * How far a row is indented. The rows under a top folder's heading start at
- * its left edge, and every level below them kDepthIndent in from the level
- * above. A folder's arrow sits the frame padding in from where its row
- * starts, and a patch's icon is set in as far, so the two line up.
- */
+/// How far a row is indented: kDepthIndent for each level below a top folder's
+/// own. A folder's arrow sits the frame padding in from where its row starts,
+/// and a patch's icon is set in as far, so the two line up.
 float row_indent(const patches::TreeRow &row) {
   const int level = std::max(row.depth - 1, 0);
   const float indent = ui::scale::px(kDepthIndent) * static_cast<float>(level);
@@ -481,7 +469,7 @@ void render_directory_row(UiContext &ctx, const patches::TreeRow &row,
     draw_list->ChannelsMerge();
   }
   // On the desktop a top folder is a place on disk, named in full.
-  if (heading && !megatoy::platform::is_web() &&
+  if (heading && !platform::is_web() &&
       ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
     ImGui::SetTooltip("%s", item.full_path.string().c_str());
   }
@@ -547,23 +535,13 @@ void spring_open(PatchTreeCache &cache, const patches::TreeRow *held) {
   }
 }
 
-/// The entry at `relative_path` in the tree as it is when the drop runs,
-/// copied: the change it is passed to rebuilds the tree.
-std::optional<patches::PatchEntry>
-listed(const patches::PatchRepository &repository,
-       const std::string &relative_path) {
-  const auto *entry = find_by_relative_path(repository.tree(), relative_path);
-  return entry != nullptr ? std::optional(*entry) : std::nullopt;
-}
-
 /// What letting go of the tree's entry at `from` over the folder at `to`
 /// does, carried out once the tree is no longer being drawn.
 std::function<void()> entry_drop(AppContext &ctx, std::string from,
                                  std::string to, DropAction action) {
   return [&ctx, from = std::move(from), to = std::move(to), action]() {
-    const auto &repository = ctx.services.patch_session.repository();
-    const auto entry = listed(repository, from);
-    const auto folder = listed(repository, to);
+    const auto entry = listed_entry(ctx, from);
+    const auto folder = listed_entry(ctx, to);
     if (!entry || !folder) {
       return;
     }
@@ -583,19 +561,15 @@ std::function<void()> entry_drop(AppContext &ctx, std::string from,
 /// The same for the files let go of over the folder at `to`.
 std::function<void()> files_drop(AppContext &ctx, std::string to) {
   return [&ctx, files = os_file_drop::take(), to = std::move(to)]() {
-    if (const auto folder =
-            listed(ctx.services.patch_session.repository(), to)) {
+    if (const auto folder = listed_entry(ctx, to)) {
       app::request_files_copy(ctx, files, *folder);
     }
   };
 }
 
-/**
- * Makes row `index`, across the whole width, take what is dragged for its
- * folder: an entry of the tree, moved or copied (see drop_action), or files
- * from outside, copied. What letting go would do while it is held over the
- * row; nothing otherwise, and for the rows the pointer is not over.
- */
+/// Makes row `index`, across the whole width, take what is dragged for its
+/// folder: an entry of the tree (see drop_action), or files from outside,
+/// copied. Returns what letting go now would do.
 DropAction row_drop_target(UiContext &ctx,
                            const std::vector<patches::TreeRow> &rows,
                            std::size_t index, std::size_t folder_index,
@@ -658,6 +632,13 @@ void draw_drop_frame(const ImVec2 &min, const ImVec2 &max) {
 }
 
 } // namespace
+
+std::optional<patches::PatchEntry>
+listed_entry(const AppContext &ctx, const std::string &relative_path) {
+  const auto *entry = find_by_relative_path(
+      ctx.services.patch_session.repository().tree(), relative_path);
+  return entry != nullptr ? std::optional(*entry) : std::nullopt;
+}
 
 /// Scrolls the row at `row_top` into view: only as far as it takes for a row
 /// partly in view, otherwise to the middle.

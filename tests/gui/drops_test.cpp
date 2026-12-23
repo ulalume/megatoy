@@ -7,6 +7,7 @@
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
 
+#include <imgui_internal.h>
 #include <thread>
 
 namespace {
@@ -60,6 +61,34 @@ disk/solo.dmp 4
 patches/
 open "solo" 5 modified /disk/solo.dmp
 active "v6" 6 /disk/bank.opm
+)");
+}
+
+TEST_CASE("a file dropped while the picker is open takes its place") {
+  LibraryApp app;
+  add_patch(app.root / "disk/solo.dmp", 4);
+  app.add_bank("disk/bank.opm", {1, 2});
+  AppUi window(app);
+  const HeadlessImGui gui;
+  const auto open_popups = [&] {
+    for (int frame = 0; frame < 3; ++frame) {
+      ImGui::NewFrame();
+      ui::render_patch_drop_feedback(window.context);
+      ImGui::EndFrame();
+    }
+    return GImGui->OpenPopupStack.Size;
+  };
+  drop(app, app.root / "disk/bank.opm");
+  CHECK(open_popups() == 1);
+  drop(app, app.root / "disk/bank.opm");
+  CHECK(open_popups() == 1);
+  drop(app, app.root / "disk/solo.dmp");
+  CHECK(open_popups() == 0);
+  app.expect(R"(
+disk/bank.opm 1 2
+disk/solo.dmp 4
+patches/
+active "solo" 4 /disk/solo.dmp
 )");
 }
 
@@ -152,7 +181,7 @@ TEST_CASE("adding a chosen folder asks before merging") {
   CHECK(app.question().find("\"bass\"") != std::string::npos);
   // Nothing changes until the answer.
   CHECK(workspace.paths() == std::vector<fs::path>{bass});
-  app.state.danger_confirmation_state.clear();
+  app.state.danger_confirmation.reset();
 
   // A folder inside one already there is turned away without asking.
   workspace.set_paths({app.folder});

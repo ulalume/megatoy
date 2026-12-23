@@ -1,32 +1,28 @@
-# Each directory below src/gui, then those it may include. None of them may
-# include src/gui or ImGui, and only src/app is above the others. One listed
-# inside another follows its own line alone.
+# Each directory below src/gui, then those it may include, which all come
+# before it here. None of them may include src/gui or ImGui, and only src/app
+# is above the others.
 
 cmake_minimum_required(VERSION 3.24)
 
 set(layers
-  "app: audio core formats patches platform preferences system update workspace ym2612"
-  "audio: platform ym2612"
   "core:"
+  "ym2612: core"
+  "platform: core"
+  "workspace: core platform"
   "formats: core ym2612"
-  "midi: audio core ym2612"
-  "patches: core formats platform preferences system workspace ym2612"
-  "platform: audio core midi ym2612"
-  "platform/web: audio core formats midi patches platform system workspace ym2612"
-  "preferences: core platform system workspace ym2612"
-  "system: core platform workspace"
-  "update: platform"
-  "workspace: core"
-  "ym2612: audio core")
+  "audio: platform ym2612"
+  "midi: audio core platform ym2612"
+  "preferences: core platform workspace ym2612"
+  "patches: core formats platform preferences workspace ym2612"
+  "update:"
+  "web: core formats patches platform"
+  "app: audio core formats patches platform preferences update web workspace ym2612")
 
 set(offenders "")
 foreach(layer IN LISTS layers)
   string(REGEX MATCHALL "[a-z0-9/]+" allowed "${layer}")
   list(GET allowed 0 directory)
   file(GLOB_RECURSE sources "${MEGATOY_SOURCE_DIR}/src/${directory}/*")
-  if(directory STREQUAL "platform")
-    list(FILTER sources EXCLUDE REGEX "/src/platform/web/")
-  endif()
   foreach(source IN LISTS sources)
     file(READ "${source}" text)
     string(REGEX MATCHALL "#[ \t]*include[ \t]*[<\"][^>\"\n]+" includes

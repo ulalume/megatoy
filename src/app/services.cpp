@@ -3,13 +3,11 @@
 #include "app/context.hpp"
 #include "app/file_prompts.hpp"
 #include "core/status.hpp"
+#include "formats/patch_url.hpp"
 #include "patches/background_folder_scan.hpp"
-#include "platform/platform_config.hpp"
+#include "platform/host.hpp"
 #include "project_info.hpp"
 #include "update/changelog_gate.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_patch_url.hpp"
-#endif
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -19,13 +17,11 @@ namespace {
 
 std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
   auto cache = std::make_unique<patches::PersistentParseCache>();
-#if defined(MEGATOY_PLATFORM_WEB)
-  cache->load(megatoy::system::PathService::web_storage_root() /
-              ".parse-cache.json");
+#if defined(__EMSCRIPTEN__)
+  cache->load(platform::PathService::web_storage_root() / ".parse-cache.json");
 #else
-  cache->load(
-      megatoy::system::PathService::preferences_file_path().parent_path() /
-      "parse_cache.json");
+  cache->load(platform::PathService::preferences_file_path().parent_path() /
+              "parse_cache.json");
 #endif
   return cache;
 }
@@ -38,9 +34,9 @@ AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
       patch_session(path_service, preference_manager,
                     persistent_parse_cache.get()),
       patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
-  if (megatoy::platform::is_desktop()) {
-    patch_session.set_save_path_prompt(app::ask_save_path);
-  }
+#if !defined(__EMSCRIPTEN__)
+  patch_session.set_save_path_prompt(app::ask_save_path);
+#endif
 }
 
 namespace app {
@@ -99,18 +95,13 @@ void apply_audio_preferences(AudioManager &audio,
 
 void AppServices::initialize_app(AppState &state) {
   path_service.ensure_directories();
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   patches::background_folder_scan::configure(persistent_parse_cache.get());
 #endif
   patch_session.initialize_patch_defaults();
-  std::optional<ym2612::Patch> url_patch;
-#if defined(MEGATOY_PLATFORM_WEB)
   // Read against the defaults, before anything else is opened.
-  if (auto patch = platform::web::patch_url::load_patch_from_current_url(
-          patch_session.current_patch())) {
-    url_patch = std::move(*patch);
-  }
-#endif
+  const auto url_patch = formats::patch_url::parse_query(
+      platform::host::page_query(), patch_session.current_patch());
   bool opened = patch_session.restore_open_documents();
   if (!opened && !url_patch) {
     opened = patch_session.restore_patch(preference_manager.last_patch_path());
@@ -143,23 +134,6 @@ void AppServices::initialize_app(AppState &state) {
 
   state.prefs = preference_manager.ui_preferences();
   app::apply_audio_preferences(audio_manager, state.prefs);
-
-  const auto &prefs = state.prefs;
-  auto &input = state.input_state;
-  const auto clamp_scale = [](int value) {
-    value = std::clamp(value, 0, kScaleCount - 1);
-    return static_cast<Scale>(value);
-  };
-  const auto clamp_key = [](int value) {
-    value = std::clamp(value, 0, static_cast<int>(Key::B));
-    return static_cast<Key>(value);
-  };
-  input.midi_keyboard_settings.scale = clamp_scale(prefs.midi_keyboard_scale);
-  input.midi_keyboard_settings.key = clamp_key(prefs.midi_keyboard_key);
-  input.keyboard_typing_octave =
-      static_cast<uint8_t>(std::clamp(prefs.midi_keyboard_typing_octave, 0, 7));
-  input.keyboard_typing_upper_octave = static_cast<uint8_t>(
-      std::clamp(prefs.midi_keyboard_typing_upper_octave, 0, 7));
 }
 
 app::History &AppServices::history() {
@@ -168,7 +142,7 @@ app::History &AppServices::history() {
 
 void AppServices::shutdown_app() {
   audio_manager.submit(audio::AudioCommand::all_notes_off());
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   // Join first: a scan still running writes into the same cache.
   patches::background_folder_scan::shutdown();
   if (persistent_parse_cache && persistent_parse_cache->dirty()) {

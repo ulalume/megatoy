@@ -5,7 +5,10 @@
 #include <imgui.h>
 
 #include <initializer_list>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace ui {
 
@@ -57,18 +60,60 @@ begin_modal(const char *title, ModalDismiss dismiss, float width = kDialogWidth,
 /// Only when the scope was visible.
 void end_modal();
 
+/// Closes a modal from outside it, if it is open.
+void close_modal(const char *title);
+
+/// A field for a name, with the keyboard once the dialog is there. As
+/// ImGui::InputText, with `hint` while it is empty unless that is null.
+bool name_field(const char *label, const char *hint, std::string &name,
+                float width, ImGuiInputTextFlags flags = 0);
+
 /// A dialog's warning under its fields. The line is there when there is
 /// nothing to say too, so the dialog keeps its height as a warning comes and
 /// goes.
 void warning_line(std::string_view message);
 
-/**
- * A modal for work that cannot be stopped and reports only its end: `title`
- * and `detail` over a bar that keeps moving. Closed on the frame `finished`
- * is true, shown while `active`.
- */
-void progress_modal(const char *popup_id, bool finished, bool active,
-                    const char *title, const char *detail);
+enum class Answer { None, Cancel, Confirm };
+
+/// Cancel and the confirming button at a dialog's right edge, the popup closed
+/// by either. The confirming one widens with its label.
+Answer answer_buttons(const char *confirm_label, bool can_confirm = true);
+
+/// begin_modal() for what `request` asks, if it asks anything: opened anew for
+/// each request, also while the dialog is shown for another.
+template <typename Request>
+ModalScope begin_request(std::optional<Request> &request, const char *title,
+                         ModalDismiss dismiss, float width = kDialogWidth) {
+  if (!request) {
+    return {};
+  }
+  if (!std::exchange(request->shown, true)) {
+    ImGui::OpenPopup(title);
+  }
+  return begin_modal(title, dismiss, width);
+}
+
+/// The answer buttons and end_modal(). `confirmed` stands in for the confirming
+/// button. An answered request is taken out, and returned when confirmed: what
+/// it leads to may make the next one.
+template <typename Request>
+std::optional<Request>
+end_request(std::optional<Request> &request, const ModalScope &modal,
+            const char *confirm_label, bool can_confirm = true,
+            bool confirmed = false) {
+  ImGui::Spacing();
+  Answer answer = answer_buttons(confirm_label, can_confirm);
+  if (answer == Answer::None && confirmed && can_confirm) {
+    answer = Answer::Confirm;
+    ImGui::CloseCurrentPopup();
+  }
+  end_modal();
+  if (modal.dismissed || answer == Answer::Cancel) {
+    request.reset();
+  }
+  return answer == Answer::Confirm ? std::exchange(request, std::nullopt)
+                                   : std::nullopt;
+}
 
 /// A dialog's prose: wrapped to the space left on the line, each wrapped line
 /// starting where the first did, and the lines spaced further apart than

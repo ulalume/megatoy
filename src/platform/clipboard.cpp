@@ -1,8 +1,7 @@
 #include "platform/clipboard.hpp"
-#include "platform/platform_config.hpp"
 
 #include <string>
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include <emscripten/em_js.h>
 
 EM_JS(void, megatoy_copy_text, (const char *data), {
@@ -91,7 +90,7 @@ EM_JS(void, megatoy_copy_text, (const char *data), {
 namespace platform::clipboard {
 
 void copy_text(std::string_view text) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   std::string owned(text);
   megatoy_copy_text(owned.c_str());
 #else

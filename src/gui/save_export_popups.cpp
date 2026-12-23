@@ -2,79 +2,62 @@
 
 #include "app/save_actions.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "platform/platform_config.hpp"
 #include <imgui.h>
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "gui/patch_save_dialog.hpp"
 #include <utility>
+#if defined(__EMSCRIPTEN__)
+#include "gui/patch_save_dialog.hpp"
 #endif
 
 namespace ui {
 
-#if defined(MEGATOY_PLATFORM_WEB)
-namespace {
-
-constexpr const char *kSaveAsMenuId = "##save_as_menu";
-
-/// The two ways out of the editor, under the button that asked for them.
-void render_save_as_menu(patches::PatchSession &session,
-                         AppState::SaveAsState &state,
-                         const std::optional<ImVec2> &anchor) {
-  if (anchor) {
-    ImGui::SetNextWindowPos(*anchor);
+#if defined(__EMSCRIPTEN__)
+MenuRow download_row(const patches::PatchSession &session,
+                     std::function<void(const std::string &)> download) {
+  MenuRow menu{"Download"};
+  menu.submenu = true;
+  for (const auto &format : session.save_formats()) {
+    menu.rows.push_back(
+        {format.display_name(),
+         [download, extension = format.extension] { download(extension); }});
   }
-  if (!ui::begin_popup(kSaveAsMenuId)) {
-    return;
-  }
-
-  if (const auto extension = download_format_menu(session)) {
-    app::download_current_patch(session, *extension);
-  }
-  if (ImGui::MenuItem("Save to Browser Storage...")) {
-    app::ask_save_to_storage(session, state.dialog);
-  }
-  ui::end_popup();
+  return menu;
 }
 
-} // namespace
+MenuRows save_as_rows(patches::PatchSession &session,
+                      AppState::SaveAsState &state) {
+  return {download_row(session,
+                       [&session](const std::string &extension) {
+                         app::download_current_patch(session, extension);
+                       }),
+          {"Save to Browser Storage...",
+           [&session, &state] { app::ask_save_to_storage(session, state); }}};
+}
 #endif
-
-std::optional<std::string>
-download_format_menu(const patches::PatchSession &session) {
-  std::optional<std::string> extension;
-  if (ui::begin_menu("Download")) {
-    for (const auto &format : session.save_formats()) {
-      if (ImGui::MenuItem(format.display_name().c_str())) {
-        extension = format.extension;
-      }
-    }
-    ui::end_menu();
-  }
-  return extension;
-}
 
 void render_save_export_popups(patches::PatchSession &session,
                                AppState::SaveAsState &state,
                                SaveAsMenuPlace &menu) {
-#if defined(MEGATOY_PLATFORM_WEB)
-  if (state.to_storage_requested) {
-    state.to_storage_requested = false;
-    app::ask_save_to_storage(session, state.dialog);
-  }
-  if (state.requested) {
-    ImGui::OpenPopup(kSaveAsMenuId);
-    state.requested = false;
+#if defined(__EMSCRIPTEN__)
+  constexpr const char *kSaveAsMenu = "##save_as_menu";
+  if (std::exchange(state.requested, false)) {
+    ImGui::OpenPopup(kSaveAsMenu);
     menu.anchor = std::exchange(menu.clicked, std::nullopt);
   }
-  render_save_as_menu(session, state, menu.anchor);
-  if (render_patch_save_dialog("Save to Browser Storage", "Save", state.dialog,
-                               session)) {
-    app::save_to_storage(session, state.dialog);
+  // Under the button that asked for it.
+  if (menu.anchor) {
+    ImGui::SetNextWindowPos(*menu.anchor);
+  }
+  if (ui::begin_popup(kSaveAsMenu)) {
+    draw_menu_rows(save_as_rows(session, state));
+    ui::end_popup();
+  }
+  if (const auto answer = render_patch_save_dialog(
+          "Save to Browser Storage", "Save", state.dialog, session)) {
+    app::save_to_storage(session, *answer);
   }
 #else
   (void)menu;
-  if (state.requested) {
-    state.requested = false;
+  if (std::exchange(state.requested, false)) {
     app::save_as(session);
   }
 #endif

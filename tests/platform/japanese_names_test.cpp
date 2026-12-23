@@ -2,13 +2,13 @@
 #include "formats/ginpkg.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "patches/persistent_parse_cache.hpp"
+#include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/files.hpp"
 #include "support/library.hpp"
 #include "support/patches.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include "system/path_service.hpp"
 
 #include <filesystem>
 #include <string>
@@ -68,7 +68,7 @@ TEST_CASE("preferences keep Japanese folders") {
   const TempDir root;
   const auto folder = root / kFolder;
   fs::create_directories(folder);
-  megatoy::system::PathService directories(folder / "config");
+  platform::PathService directories(folder / "config");
   const auto last_patch = from_path(kFolder) + "/" + from_path(kPatch);
 
   PreferenceManager preferences(directories);

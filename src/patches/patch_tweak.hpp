@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 #include <array>
 #include <optional>
@@ -37,15 +38,9 @@ TweakRange tweak_range(const ym2612::ChannelInstrument &instrument,
 ym2612::ChannelInstrument with_tweak(const ym2612::ChannelInstrument &base,
                                      Tweak tweak, int value);
 
-/// The envelope fields of one operator that a tweak moves.
-struct TweakFields {
-  bool total_level = false;
-  bool attack_rate = false;
-  bool decay_rate = false;
-  bool sustain_level = false;
-  bool sustain_rate = false;
-  bool release_rate = false;
-};
+/// The envelope fields of one operator that a tweak moves, by
+/// ym2612::OperatorField.
+using TweakFields = std::array<bool, ym2612::envelope_field_count>;
 
 /// What moving `tweak` changes on each operator, in storage order; nothing
 /// when the tweak has no value.

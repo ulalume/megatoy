@@ -1,7 +1,9 @@
 #include "gui/components/operator_commands.hpp"
 #include "app/operator_commands.hpp"
+#include "app/services.hpp"
 #include <imgui.h>
 #include <string>
+#include <utility>
 
 namespace ui {
 namespace {
@@ -23,32 +25,53 @@ void paste_operators(AppContext &ctx, patches::PatchDocument &document) {
   app::paste_operators(ctx, document, clipboard_text());
 }
 
-void operator_command_items(MenuBuilder &menu, AppContext &ctx,
-                            patches::PatchDocument &document) {
-  const auto &selection = app::operator_edit(ctx, document).selection;
-  const bool mac_behavior = ImGui::GetIO().ConfigMacOSXBehaviors;
-
-  if (menu.item(app::copy_operators_label(selection).c_str(),
-                mac_behavior ? "Cmd+C" : "Ctrl+C", false, !selection.empty())) {
-    copy_operators(ctx, document);
-  }
-  menu.disabled_hint("Click an operator to select it.");
-
+MenuRows operator_rows(AppContext &ctx,
+                       const patches::PatchDocument &document) {
+  using patches::PatchDocument;
+  const auto selection_of = [](AppContext &app, const PatchDocument &edited) {
+    return app::operator_edit(app, edited).selection;
+  };
+  const auto row = [&ctx, &document](std::string label, const char *keys,
+                                     const char *hint, auto possible,
+                                     auto act) {
+    const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
+    return MenuRow{std::move(label),
+                   [&ctx, id = document.id(), possible, act] {
+                     auto *found = ctx.services.patch_session.find_document(id);
+                     if (found != nullptr && possible(ctx, *found)) {
+                       act(ctx, *found);
+                     }
+                   },
+                   (mac ? "Cmd+" : "Ctrl+") + std::string(keys),
+                   nullptr,
+                   hint,
+                   possible(ctx, document)};
+  };
+  const auto selection = selection_of(ctx, document);
   const auto paste = app::operator_paste(ctx, document, clipboard_text());
-  if (menu.item(paste.label.c_str(), mac_behavior ? "Cmd+V" : "Ctrl+V", false,
-                paste.possible())) {
-    paste_operators(ctx, document);
-  }
-  menu.disabled_hint(paste.rows.empty()
-                         ? "Copy an operator first."
-                         : "Select the operators to paste into.");
-
-  if (menu.item(app::swap_operators_label(selection).c_str(),
-                mac_behavior ? "Cmd+Shift+X" : "Ctrl+Shift+X", false,
-                app::can_swap_operators(selection))) {
-    app::swap_operators(ctx, document);
-  }
-  menu.disabled_hint("Shift-click to select exactly two operators.");
+  return {row(
+              app::copy_operators_label(selection), "C",
+              "Click an operator to select it.",
+              [selection_of](AppContext &app, const PatchDocument &edited) {
+                return !selection_of(app, edited).empty();
+              },
+              copy_operators),
+          row(
+              paste.label, "V",
+              paste.rows.empty() ? "Copy an operator first."
+                                 : "Select the operators to paste into.",
+              [](AppContext &app, const PatchDocument &edited) {
+                return app::operator_paste(app, edited, clipboard_text())
+                    .possible();
+              },
+              paste_operators),
+          row(
+              app::swap_operators_label(selection), "Shift+X",
+              "Shift-click to select exactly two operators.",
+              [selection_of](AppContext &app, const PatchDocument &edited) {
+                return app::can_swap_operators(selection_of(app, edited));
+              },
+              app::swap_operators)};
 }
 
 } // namespace ui

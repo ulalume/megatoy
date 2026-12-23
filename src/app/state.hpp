@@ -14,7 +14,6 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 /// What the app keeps besides its services: the settings, what it was asked
@@ -33,9 +32,10 @@ struct AppState {
   /// Raised to bring up Preferences on its Sound tab.
   bool open_sound_preferences = false;
   bool open_preferences = false;
+  bool open_about = false;
   bool open_change_log = false;
 
-  /// The patch platform::host::current_patch_changed() last had.
+  /// The patch the page's address last had.
   std::optional<ym2612::Patch> told_patch;
   /// The document whose editor window is brought to the front next frame.
   std::optional<patches::DocumentId> reveal_document;
@@ -71,115 +71,58 @@ struct AppState {
     patches::DocumentId pending_document = 0;
   } confirmation_state;
 
-  struct DangerConfirmationState {
-    bool requested = false;
+  // Each of the questions below is asked by assigning it. Its dialog takes it
+  // out once it is answered; `shown` is for the dialog alone.
+
+  /// Something to confirm before it is done.
+  struct DangerConfirmation {
     std::string title;
     std::string message;
     std::string confirm_label;
     std::function<void()> on_confirm;
+    bool shown = false;
+  };
+  std::optional<DangerConfirmation> danger_confirmation;
 
-    void request(std::string dialog_title, std::string dialog_message,
-                 std::string button_label,
-                 std::function<void()> confirm_action) {
-      requested = true;
-      title = std::move(dialog_title);
-      message = std::move(dialog_message);
-      confirm_label = std::move(button_label);
-      on_confirm = std::move(confirm_action);
-    }
-
-    void clear() {
-      requested = false;
-      title.clear();
-      message.clear();
-      confirm_label.clear();
-      on_confirm = {};
-    }
-  } danger_confirmation_state;
-
-  struct TextPromptState {
-    bool requested = false;
+  struct TextPrompt {
     std::string title;
     std::string label;
-    std::string buffer;
+    std::string text;
     std::string confirm_label;
     std::function<void(const std::string &)> on_confirm;
+    /// Says what is wrong with a text; empty when nothing is.
     std::function<std::string(const std::string &)> validator;
-
-    void
-    request(std::string dialog_title, std::string input_label,
-            std::string initial_value, std::string button_label,
-            std::function<void(const std::string &)> confirm_action,
-            std::function<std::string(const std::string &)> validate = {}) {
-      requested = true;
-      title = std::move(dialog_title);
-      label = std::move(input_label);
-      buffer = std::move(initial_value);
-      confirm_label = std::move(button_label);
-      on_confirm = std::move(confirm_action);
-      validator = std::move(validate);
-    }
-
-    void clear() {
-      requested = false;
-      title.clear();
-      label.clear();
-      buffer.clear();
-      confirm_label.clear();
-      on_confirm = {};
-      validator = {};
-    }
-  } text_prompt_state;
+    bool shown = false;
+  };
+  std::optional<TextPrompt> text_prompt;
 
   /// The "New Patch" prompt: a name and the format to write it in.
-  struct NewPatchPromptState {
-    bool requested = false;
+  struct NewPatchPrompt {
     std::filesystem::path folder;
-    std::string name;
-    std::string extension;
     std::vector<formats::SaveFormatInfo> formats;
+    std::string extension;
     std::function<void(const std::string &name, const std::string &extension)>
         on_confirm;
-
-    void request(std::filesystem::path target_folder,
-                 std::vector<formats::SaveFormatInfo> save_formats,
-                 std::function<void(const std::string &, const std::string &)>
-                     confirm_action) {
-      requested = true;
-      folder = std::move(target_folder);
-      name.clear();
-      formats = std::move(save_formats);
-      extension = formats.empty() ? std::string{} : formats.front().extension;
-      on_confirm = std::move(confirm_action);
-    }
-
-    void clear() {
-      requested = false;
-      folder.clear();
-      name.clear();
-      extension.clear();
-      formats.clear();
-      on_confirm = {};
-    }
-  } new_patch_prompt_state;
+    std::string name;
+    bool shown = false;
+  };
+  std::optional<NewPatchPrompt> new_patch_prompt;
 
   /// The name, format and folder a patch is saved with, asked for in a dialog
   /// where the system has none.
-  struct PatchSaveDialogState {
-    /// Raised to open the dialog; the renderer takes it from there.
-    bool requested = false;
-    bool open = false;
+  struct PatchSaveRequest {
     std::string stem;
     std::string extension;
     std::filesystem::path folder;
     /// A file of that name is there and gives way to the patch.
     bool overwrites = false;
+    bool shown = false;
   };
 
   /// The tree's "Duplicate": the copy waits here for the dialog that names it,
   /// where the system has none. It is the patch as it was when clicked.
   struct PatchDuplicateState {
-    PatchSaveDialogState dialog;
+    std::optional<PatchSaveRequest> dialog;
     ym2612::Patch patch;
     std::optional<patches::PatchMetadata> metadata;
   } patch_duplicate_state;
@@ -188,8 +131,6 @@ struct AppState {
   /// that leads to `dialog` or a download.
   struct SaveAsState {
     bool requested = false;
-    /// The web's dialog without its menu.
-    bool to_storage_requested = false;
-    PatchSaveDialogState dialog;
+    std::optional<PatchSaveRequest> dialog;
   } save_as_state;
 };

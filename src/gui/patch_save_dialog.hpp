@@ -5,6 +5,8 @@
 
 #include "app/state.hpp"
 
+#include <optional>
+
 struct AppContext;
 namespace patches {
 class PatchSession;
@@ -12,12 +14,14 @@ class PatchSession;
 
 namespace ui {
 
-/// Draw the dialog while its state asks for it. `primary_label` names the
-/// confirm button until it turns into Overwrite. True once it is confirmed,
-/// with the answer in `state`.
-bool render_patch_save_dialog(const char *title, const char *primary_label,
-                              AppState::PatchSaveDialogState &state,
-                              const patches::PatchSession &session);
+void render_new_patch_prompt(std::optional<AppState::NewPatchPrompt> &prompt);
+
+/// Draw the dialog `request` asks for, and return it once it is confirmed.
+/// `primary_label` names the confirm button until it turns into Overwrite.
+std::optional<AppState::PatchSaveRequest>
+render_patch_save_dialog(const char *title, const char *primary_label,
+                         std::optional<AppState::PatchSaveRequest> &request,
+                         const patches::PatchSession &session);
 
 /// The name, format and folder of a copy, asked for outside the browser
 /// window the menu item was clicked in.

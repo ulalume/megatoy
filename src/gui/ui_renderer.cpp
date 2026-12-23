@@ -1,5 +1,4 @@
 #include "ui_renderer.hpp"
-#include "platform/platform_config.hpp"
 
 #include "app/document_actions.hpp"
 #include "app/drop_actions.hpp"
@@ -29,8 +28,8 @@
 #include "gui/web_storage_dialogs.hpp"
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_files.hpp"
+#if defined(__EMSCRIPTEN__)
+#include "web/files.hpp"
 #endif
 #include <imgui.h>
 #include <string>
@@ -60,8 +59,8 @@ void render_all(UiContext &ctx) {
     return ctx.services.patch_session.find_document(id) != nullptr;
   });
 
-#if defined(MEGATOY_PLATFORM_WEB)
-  platform::web::deliver_staged_files();
+#if defined(__EMSCRIPTEN__)
+  web::deliver_staged_files();
 #endif
   os_file_drop::submit_source();
   render_main_menu(ctx);
@@ -69,9 +68,8 @@ void render_all(UiContext &ctx) {
   render_patch_drop_feedback(ctx);
   render_confirmation_dialog(ctx);
   render_patch_duplicate_dialog(ctx);
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   render_folder_import_ui();
-  render_folder_delete_ui();
   render_awaited_flush_ui();
 #else
   render_folder_scan_dialog();

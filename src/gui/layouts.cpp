@@ -21,10 +21,7 @@ constexpr float kBrowserCloseWidth = 120.0f;
 
 /// Set as the library's divider is let go narrow enough to close it, until
 /// take_library_dragged_shut.
-bool &library_dragged_shut() {
-  static bool shut = false;
-  return shut;
-}
+bool library_dragged_shut = false;
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
@@ -46,9 +43,14 @@ struct SidebarWidths {
   bool narrowing = false;
 } sidebar;
 
-} // namespace
-
-namespace {
+/// The group `node` is the part `side` of; null when there is none.
+ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
+  ImGuiDockNode *split = node != nullptr ? node->ParentNode : nullptr;
+  return split != nullptr && split->IsSplitNode() &&
+                 split->ChildNodes[side] == node
+             ? split
+             : nullptr;
+}
 
 void collect_top_nodes(ImGuiDockNode *node, float top,
                        std::vector<ImGuiDockNode *> &nodes) {
@@ -121,17 +123,13 @@ void build_default_layout(unsigned int dockspace_id) {
 
   // This ImGui version clears DockOrder in DockBuilderDockWindow; render_all
   // submits these windows in the same editor-then-Preferences tab order.
-  const auto patch_editor_title = std::string(ui::PATCH_EDITOR_TITLE) + "###" +
-                                  std::string(ui::PATCH_EDITOR_TITLE);
-  ImGui::DockBuilderDockWindow(patch_editor_title.c_str(), dock_main_id);
+  ImGui::DockBuilderDockWindow(
+      patch_editor_window_title(PATCH_EDITOR_TITLE, 1).c_str(), dock_main_id);
   // The other documents' editor windows join the first as tabs, those only
   // remembered from before too, so none comes back where it used to be.
   const auto is_other_editor = [](std::string_view name) {
-    if (const auto at = name.find("###"); at != std::string_view::npos) {
-      name.remove_prefix(at + 3);
-    }
-    return ui::areas::is_editor_window(name) &&
-           name != ui::PATCH_EDITOR_TITLE;
+    return areas::is_editor_window(name) &&
+           window_id(name) != PATCH_EDITOR_TITLE;
   };
   for (const ImGuiWindow *window : GImGui->Windows) {
     if (is_other_editor(window->Name)) {
@@ -156,16 +154,13 @@ void build_default_layout(unsigned int dockspace_id) {
 
 void fit_footer_to_width() {
   const ImGuiWindow *waveform = ImGui::FindWindowByName(ui::WAVEFORM_TITLE);
-  if (waveform == nullptr || !waveform->WasActive ||
-      waveform->DockNode == nullptr) {
+  if (waveform == nullptr || !waveform->WasActive) {
     return;
   }
-  ImGuiDockNode *footer = waveform->DockNode->ParentNode;
-  if (footer == nullptr || !footer->IsSplitNode() ||
-      footer->ChildNodes[0] != waveform->DockNode) {
+  ImGuiDockNode *footer = split_of(waveform->DockNode, 0);
+  if (footer == nullptr) {
     return;
   }
-
   const ImGuiAxis was = footer->SplitAxis;
   const ImGuiAxis axis = window_is_narrow() ? ImGuiAxis_Y : ImGuiAxis_X;
   if (axis == was) {
@@ -177,10 +172,9 @@ void fit_footer_to_width() {
   }
   // The keyboard's area keeps its height: the footer grows by the
   // waveform's when stacking it on top, and gives that back after.
-  ImGuiDockNode *frame = footer->ParentNode;
+  const ImGuiDockNode *frame = split_of(footer, 1);
   ImVec2 size = footer->Size;
-  if (frame != nullptr && frame->IsSplitNode() &&
-      frame->SplitAxis == ImGuiAxis_Y && frame->ChildNodes[1] == footer) {
+  if (frame != nullptr && frame->SplitAxis == ImGuiAxis_Y) {
     const float keyboard_share = 1.0f - waveform_share[ImGuiAxis_Y];
     size.y = ImMin(axis == ImGuiAxis_Y ? size.y / keyboard_share
                                        : size.y * keyboard_share,
@@ -212,19 +206,13 @@ void fit_footer_to_waveform(bool now) {
       waveform != nullptr && waveform->DockId != 0
           ? ImGui::DockContextFindNodeByID(GImGui, waveform->DockId)
           : nullptr;
-  if (node == nullptr) {
+  ImGuiDockNode *footer = split_of(node, 0);
+  if (footer == nullptr) {
     return;
   }
-  ImGuiDockNode *footer = node->ParentNode;
-  if (footer == nullptr || !footer->IsSplitNode() ||
-      footer->ChildNodes[0] != node) {
-    return;
-  }
-  ImGuiDockNode *frame = footer->ParentNode;
+  const ImGuiDockNode *frame = split_of(footer, 1);
   const bool stacked = footer->SplitAxis == ImGuiAxis_Y && frame != nullptr &&
-                       frame->IsSplitNode() &&
-                       frame->SplitAxis == ImGuiAxis_Y &&
-                       frame->ChildNodes[1] == footer;
+                       frame->SplitAxis == ImGuiAxis_Y;
 
   // `now` is the preference, so the footer changes in the frame the
   // waveform first goes or comes, before the dockspace moves anything.
@@ -268,14 +256,12 @@ void fit_sidebar_to_width() {
     return;
   }
   const ImGuiWindow *browser = ImGui::FindWindowByName(ui::LIBRARY_ID);
-  if (browser == nullptr || !browser->WasActive ||
-      browser->DockNode == nullptr) {
+  if (browser == nullptr || !browser->WasActive) {
     return;
   }
   ImGuiDockNode *node = browser->DockNode;
-  ImGuiDockNode *top = node->ParentNode;
-  if (top == nullptr || !top->IsSplitNode() || top->SplitAxis != ImGuiAxis_X ||
-      top->ChildNodes[0] != node || top->Size.x <= 0.0f) {
+  const ImGuiDockNode *top = split_of(node, 0);
+  if (top == nullptr || top->SplitAxis != ImGuiAxis_X || top->Size.x <= 0.0f) {
     return;
   }
 
@@ -298,7 +284,7 @@ void fit_sidebar_to_width() {
     sidebar.narrowing = false;
     dragged = true;
     if (!held && node->SizeRef.x < ui::scale::px(kBrowserCloseWidth)) {
-      library_dragged_shut() = true;
+      library_dragged_shut = true;
       sidebar.browser = browser_min;
       sidebar.editor = top->Size.x - browser_min;
       node->SizeRef.x = browser_min;
@@ -321,7 +307,7 @@ void fit_sidebar_to_width() {
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }
 
 bool take_library_dragged_shut() {
-  return std::exchange(library_dragged_shut(), false);
+  return std::exchange(library_dragged_shut, false);
 }
 
 } // namespace ui::layouts

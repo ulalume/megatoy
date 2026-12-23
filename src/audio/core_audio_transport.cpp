@@ -166,3 +166,7 @@ void CoreAudioTransport::use_buffer_frames() const {
               << " ms to the device\n";
   }
 }
+
+std::unique_ptr<AudioTransport> make_audio_transport() {
+  return std::make_unique<CoreAudioTransport>();
+}

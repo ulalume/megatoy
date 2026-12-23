@@ -1,7 +1,6 @@
 #include "texture_utils.hpp"
 
-#include "platform/platform_config.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include <GLES3/gl3.h>
 #else
 #include <imgui_impl_opengl3_loader.h>

@@ -13,17 +13,20 @@ namespace ui {
 /// Quick Edit sketch alike, before the interface's scale.
 inline constexpr float kEnvelopeHandleRadius = 11.9f;
 
+/// How the last item, a slider or a handle, is touched.
+SliderState last_item_state();
+
+/// Colours the frame of the slider drawn next as `lit` by something else that
+/// sets its value. Closed by ImGui::PopStyleColor().
+void push_lit_frame(SliderState lit);
+
 /// A lit level, such as TL or SL: a dashed rule across at `y`, on the
 /// operator graphs and the Quick Edit sketch alike.
 void draw_level_rule(ImDrawList *draw_list, float y, float left, float right);
 
-/**
- * The notes the chip is sounding, as the envelope graph draws them: newest
- * first, timed against the audio thread's own clock.
- *
- * Gathered once a frame and handed to every operator, so all four graphs
- * agree about what instant they are drawing.
- */
+/// The notes the chip is sounding, newest first, timed against the audio
+/// thread's own clock. Gathered once a frame, so all four graphs draw the same
+/// instant.
 struct EnvelopeVoices {
   struct Voice {
     /// The allocator's own key-on counter, which is what tells one note from
@@ -45,25 +48,19 @@ struct EnvelopeVoices {
 EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame);
 
 /**
- * The graph, and where the drag handles on it belong. The window it is drawn
- * in is left open so the editor can put those handles inside it -- an item in
- * another window could not be hovered over the graph -- so every call is
- * closed by end_envelope_image().
- *
- * No handle is placed unless the pointer is over the graph, its operator is
- * `selected`, or `state` says a handle is being dragged, and the axis holds
- * still while one is. A `carrier`'s graph takes the carrier colours for its
- * background and frame.
+ * The graph, and where the drag handles on it belong: nowhere unless the
+ * pointer is over it, its operator is `selected` or `state` says one is held,
+ * which also holds the axis still. Its window is left open for the handles,
+ * as they could not be hovered in another: end_envelope_image() closes it.
  */
-ui::envelope::EnvelopeHandles render_envelope_image(
+envelope::EnvelopeHandles render_envelope_image(
     const ym2612::OperatorSettings &op, const EnvelopeState &state, ImVec2 size,
     const EnvelopeVoices &voices, bool carrier, bool selected);
 
 /// One handle, in the colour of the stretch it belongs to and brighter under
 /// the pointer, exactly as that stretch itself lights up.
-void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
-                          ui::envelope::HandleIndex handle,
-                          EnvelopeState::SliderState state);
+void draw_envelope_handle(const envelope::EnvelopeHandles &handles,
+                          envelope::HandleIndex handle, SliderState state);
 
 void end_envelope_image();
 } // namespace ui

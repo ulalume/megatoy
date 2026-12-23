@@ -31,11 +31,6 @@ struct ValidationResult {
   std::shared_ptr<const WarmedContainer> warmed_container;
 };
 
-struct ValidationFailure {
-  std::filesystem::path relative_path;
-  std::string reason;
-};
-
 bool needs_confirmation(std::size_t file_count, std::uint64_t byte_count);
 /// What an import tells the user once it is done. `skipped` counts the files
 /// it could not use, for whatever reason.

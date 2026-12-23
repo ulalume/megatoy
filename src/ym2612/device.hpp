@@ -1,7 +1,7 @@
 #pragma once
 
-#include "audio/lowpass_filter.hpp"
 #include "ym2612/chip.hpp"
+#include "ym2612/lowpass_filter.hpp"
 #include "ym2612/types.hpp"
 #include <cstdint>
 #include <memory>
@@ -29,7 +29,6 @@ public:
   bool is_initialized() const { return chip_ != nullptr; }
 
   uint32_t sample_rate() const { return sample_rate_; }
-  uint32_t native_sample_rate() const;
   ChipType chip_type() const { return chip_type_; }
   CoreType core_type() const { return core_type_; }
 
@@ -56,7 +55,7 @@ private:
   uint32_t sample_rate_ = 0;
   ChipType chip_type_ = ChipType::Ym2612;
   CoreType core_type_ = CoreType::Ymfm;
-  audio::LowPassFilter lowpass_;
+  LowPassFilter lowpass_;
   std::unique_ptr<Chip> nuked_chip_;
   std::unique_ptr<Chip> ymfm_chip_;
   // The core currently rendering, owned by one of the pointers above.

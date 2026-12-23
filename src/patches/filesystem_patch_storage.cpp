@@ -144,7 +144,7 @@ list_items(const PatchEntry &file,
         version->comment.empty() ? version->timestamp : version->comment;
     const auto patch = formats::ginpkg::read_patch(version->snapshot);
     if (patch && !patch->name.empty()) {
-      name += " — " + patch->name;
+      name += " - " + patch->name;
     }
     add(std::move(name), "version_" + version->uuid).container_item_id =
         version->uuid;
