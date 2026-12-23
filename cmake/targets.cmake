@@ -129,6 +129,7 @@ add_library(megatoy_core
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
+  src/gui/components/custom_keys_editor.cpp
   src/gui/components/envelope_image.cpp
   src/gui/components/footer_bar.cpp
   src/gui/components/instrument_icon_picker.cpp
