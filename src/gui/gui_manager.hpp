@@ -36,6 +36,10 @@ public:
 
   void end_frame();
 
+  /// What a new frame and its end do in ImGui alone, without the window.
+  void begin_layout(bool waveform_shown);
+  void end_layout();
+
   /// Wait up to `timeout_ms` for an event, then drain the SDL queue. Returns
   /// as soon as input arrives.
   bool poll_events(int timeout_ms = 0);
