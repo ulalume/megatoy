@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <kiss_fftr.h>
+#include <numbers>
 
 namespace audio {
 
@@ -25,7 +26,7 @@ SpectrumAnalyzer::SpectrumAnalyzer(std::size_t fft_size)
   double window_sum = 0.0;
   for (std::size_t i = 0; i < fft_size_; ++i) {
     window_[i] = static_cast<float>(
-        0.5 * (1.0 - std::cos(2.0 * M_PI * static_cast<double>(i) /
+        0.5 * (1.0 - std::cos(2.0 * std::numbers::pi * static_cast<double>(i) /
                               static_cast<double>(fft_size_))));
     window_sum += window_[i];
   }

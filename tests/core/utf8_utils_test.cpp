@@ -5,6 +5,10 @@
 
 namespace {
 
+TEST_CASE("the compiler writes characters as UTF-8") {
+  CHECK(std::string("\u00d7") == "\xc3\x97");
+}
+
 TEST_CASE("truncation keeps whole characters") {
   using megatoy::utf8::truncate;
 
