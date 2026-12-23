@@ -64,6 +64,10 @@ set(RTMIDI_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(RTMIDI_BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(RTMIDI_TARGETNAME_UNINSTALL rtmidi_uninstall CACHE STRING "" FORCE)
 megatoy_fetch(rtmidi thestk/rtmidi 6.1.0)
+if(WIN32)
+  # The narrow API cuts a device's name to 31 bytes.
+  target_compile_definitions(rtmidi PRIVATE UNICODE)
+endif()
 
 # In a function, as the names of its options are not its own.
 function(megatoy_add_efsw)

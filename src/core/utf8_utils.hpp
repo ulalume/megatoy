@@ -7,12 +7,7 @@
 
 namespace megatoy::utf8 {
 
-/**
- * A path from UTF-8 and back, on every platform. Going through
- * std::u8string keeps it UTF-8; building a path straight from a narrow
- * string would decode it with the native narrow encoding (the ANSI codepage
- * on Windows) and mangle any non-ASCII path.
- */
+/// A path from UTF-8 and back, whatever the code page of the process is.
 inline std::filesystem::path to_path(std::string_view utf8) {
   return std::filesystem::path(std::u8string(
       reinterpret_cast<const char8_t *>(utf8.data()), utf8.size()));

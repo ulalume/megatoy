@@ -216,6 +216,10 @@ elseif(WIN32)
   target_sources(megatoy_core PRIVATE
     src/gui/native_menu.cpp
     src/gui/window_chrome_windows.cpp)
+  # Every executable gets it: path::string() and paths made of a std::string
+  # are UTF-8 with it, from Windows 10 1903 on.
+  target_sources(megatoy_logic INTERFACE
+    ${CMAKE_SOURCE_DIR}/cmake/windows_utf8.manifest)
   target_link_libraries(megatoy_logic PUBLIC shell32 ole32 uuid)
   target_link_libraries(megatoy_core PUBLIC comctl32)
 else()
