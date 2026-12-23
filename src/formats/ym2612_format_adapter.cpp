@@ -129,14 +129,6 @@ bool is_multi_patch(ym2612_format::Format format) {
   }
 }
 
-uint8_t detune_to_linear(uint8_t register_detune) {
-  return ym2612_format::detune_to_linear(register_detune);
-}
-
-uint8_t detune_from_linear(int linear) {
-  return ym2612_format::detune_from_linear(linear);
-}
-
 std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
                                      const std::filesystem::path &path) {
   const auto bytes = megatoy::files::read_bytes(path);

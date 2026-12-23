@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 #include <ym2612_format/converter.hpp>
-#include <ym2612_format/detune.hpp>
 #include <ym2612_format/format.hpp>
 #include <ym2612_format/patch.hpp>
 
@@ -45,17 +44,6 @@ const std::vector<std::string> &readable_extensions();
  * tree.
  */
 bool is_multi_patch(ym2612_format::Format format);
-
-/**
- * Detune conversion between the hardware register encoding (0-7) that
- * megatoy stores and the linear -3..+3 scale that editors and most file
- * formats present.
- *
- * Conversion delegates to the library, which decodes the linear zero point
- * as register 0, so a save/reload of a detune-0 patch stays a no-op.
- */
-uint8_t detune_to_linear(uint8_t register_detune);
-uint8_t detune_from_linear(int linear);
 
 /// Read a file and convert every patch it contains. Empty on failure.
 std::vector<ym2612::Patch> read_file(ym2612_format::Format format,

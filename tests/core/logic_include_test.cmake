@@ -15,7 +15,7 @@ set(layers
   "system: core platform workspace"
   "update: platform"
   "workspace: core"
-  "ym2612: audio core formats")
+  "ym2612: audio core")
 
 set(offenders "")
 foreach(layer IN LISTS layers)

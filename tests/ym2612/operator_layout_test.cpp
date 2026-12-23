@@ -1,5 +1,5 @@
-#include "formats/ym2612_format_adapter.hpp"
 #include "support/test.hpp"
+#include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 
 #include <array>
@@ -77,9 +77,8 @@ TEST_CASE("velocity scaling clamps at the register maximum") {
 // pitch; the slider and any delta work on the linear 0..6 instead.
 TEST_CASE("detune linear values round trip") {
   for (int linear = 0; linear <= 6; ++linear) {
-    const uint8_t register_value =
-        formats::adapter::detune_from_linear(linear);
-    CHECK(formats::adapter::detune_to_linear(register_value) == linear);
+    const uint8_t register_value = ym2612::detune_from_linear(linear);
+    CHECK(ym2612::detune_to_linear(register_value) == linear);
   }
 }
 
@@ -87,7 +86,7 @@ TEST_CASE("detune linear order is monotonic in pitch") {
   // -3 .. +3 in order; the register values behind them are not sorted.
   const std::array<uint8_t, 7> registers = {7, 6, 5, 0, 1, 2, 3};
   for (int linear = 0; linear <= 6; ++linear) {
-    CHECK(formats::adapter::detune_from_linear(linear) ==
+    CHECK(ym2612::detune_from_linear(linear) ==
           registers[static_cast<size_t>(linear)]);
   }
 }
@@ -95,8 +94,8 @@ TEST_CASE("detune linear order is monotonic in pitch") {
 TEST_CASE("detune negative zero alias normalizes") {
   // Register 4 is an equivalent encoding of "-0"; the editor collapses it
   // onto the canonical 0 as soon as the slider is touched.
-  CHECK(formats::adapter::detune_to_linear(4) == 3);
-  CHECK(formats::adapter::detune_from_linear(3) == 0);
+  CHECK(ym2612::detune_to_linear(4) == 3);
+  CHECK(ym2612::detune_from_linear(3) == 0);
 }
 
 } // namespace
