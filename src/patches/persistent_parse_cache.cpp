@@ -21,7 +21,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PersistentParseCache::Entry, path, label,
 
 namespace {
 
-constexpr int kSchemaVersion = 1;
+constexpr int kSchemaVersion = 2;
 
 std::string key_of(const std::string &label, const std::string &path) {
   return label + '\n' + path;

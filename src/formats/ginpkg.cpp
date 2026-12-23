@@ -8,12 +8,14 @@
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <miniz.h>
 #include <nlohmann/json.hpp>
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace formats::ginpkg {
@@ -21,9 +23,11 @@ namespace {
 
 constexpr const char *kCurrentFile = "current.gin";
 constexpr const char *kHistoryFile = "history.json";
+constexpr std::string_view kSnapshotExtension = ".gin";
+constexpr std::size_t kUuidDigits = 32;
 
 std::string snapshot_file(const Version &version) {
-  return version.uuid + ".gin";
+  return version.uuid + std::string(kSnapshotExtension);
 }
 
 /// What `action` returns or, noted in the log, an empty value when it throws.
@@ -38,7 +42,7 @@ auto logging_failure(const char *what, Action &&action) {
   }
 }
 
-/// A random (version 4) UUID as 32 hexadecimal digits.
+/// A random (version 4) UUID as kUuidDigits hexadecimal digits.
 std::string generate_uuid() {
   std::random_device device;
   std::mt19937_64 generator(device());
@@ -85,10 +89,37 @@ void read_history(Package &package, const std::string &text) {
                     text_at(entry, "timestamp"),
                     text_at(entry, "comment"),
                     {}};
-    if (!version.uuid.empty() && !version.timestamp.empty()) {
+    if (!version.uuid.empty()) {
       package.versions.push_back(std::move(version));
     }
   }
+}
+
+/// Puts the versions that the history lacks, which are named by a UUID, before
+/// those it has.
+void add_unlisted_versions(Package &package, mz_zip_archive &archive) {
+  std::vector<Version> versions;
+  for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&archive);
+       ++index) {
+    mz_zip_archive_file_stat stat;
+    if (!mz_zip_reader_file_stat(&archive, index, &stat)) {
+      continue;
+    }
+    std::string_view name = stat.m_filename;
+    if (!name.ends_with(kSnapshotExtension)) {
+      continue;
+    }
+    name.remove_suffix(kSnapshotExtension.size());
+    if (name.size() == kUuidDigits &&
+        name.find_first_not_of("0123456789abcdef") == name.npos &&
+        std::none_of(package.versions.begin(), package.versions.end(),
+                     [&](const auto &listed) { return listed.uuid == name; })) {
+      versions.push_back({.uuid = std::string(name)});
+    }
+  }
+  package.versions.insert(package.versions.begin(),
+                          std::make_move_iterator(versions.begin()),
+                          std::make_move_iterator(versions.end()));
 }
 
 std::string history_text(const Package &package) {
@@ -154,6 +185,7 @@ std::optional<Package> load_package(const std::filesystem::path &path) {
     package.current = std::move(*current);
     read_history(package,
                  read_entry(archive, kHistoryFile).value_or(std::string{}));
+    add_unlisted_versions(package, archive);
     for (auto &version : package.versions) {
       version.snapshot = read_entry(archive, snapshot_file(version));
     }

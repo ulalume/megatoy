@@ -164,11 +164,12 @@ bool PatchRepository::load_patch(const PatchEntry &entry,
     return false;
   }
   if (const auto &item = entry.container_item_id; !item.empty()) {
-    if (auto found = formats::ginpkg::load_patch(
-            entry.full_path, item == kCurrentItem ? std::string{} : item)) {
+    auto found = formats::ginpkg::load_patch(
+        entry.full_path, item == kCurrentItem ? std::string{} : item);
+    if (found) {
       patch = std::move(*found);
-      return true;
     }
+    return found.has_value();
   }
   auto result = formats::load_patch_from_file(entry.full_path);
   // A bank left with a single patch since it was listed gives that one.
