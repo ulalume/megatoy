@@ -119,7 +119,7 @@ void act(Caption caption) {
   SDL_Window *window = state().window;
   switch (caption) {
   case Caption::Minimize:
-    minimize(window);
+    SDL_MinimizeWindow(window);
     break;
   case Caption::Maximize:
     toggle_maximized(window);
@@ -308,10 +308,6 @@ void apply(SDL_Window *window, bool custom) {
                    SWP_NOOWNERZORDER | SWP_NOACTIVATE);
 }
 
-bool is_fullscreen(SDL_Window *window) {
-  return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-}
-
 float system_buttons_width(SDL_Window *) { return 0.0f; }
 
 bool draws_captions() { return true; }
@@ -357,20 +353,6 @@ void draw_caption_glyph(ImDrawList *draw_list, Caption caption,
   const ImVec2 at(std::round(rect.GetCenter().x - extent.x * 0.5f),
                   std::round(rect.GetCenter().y - extent.y * 0.5f));
   draw_list->AddText(font, size, at, color, glyph);
-}
-
-bool is_maximized(SDL_Window *window) {
-  return (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
-}
-
-void minimize(SDL_Window *window) { SDL_MinimizeWindow(window); }
-
-void toggle_maximized(SDL_Window *window) {
-  if (is_maximized(window)) {
-    SDL_RestoreWindow(window);
-  } else {
-    SDL_MaximizeWindow(window);
-  }
 }
 
 void close(SDL_Window *) {

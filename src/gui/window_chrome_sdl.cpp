@@ -90,10 +90,6 @@ void apply(SDL_Window *window, bool custom) {
   SDL_SetWindowHitTest(window, custom ? hit_test : nullptr, nullptr);
 }
 
-bool is_fullscreen(SDL_Window *window) {
-  return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
-}
-
 float system_buttons_width(SDL_Window *) { return 0.0f; }
 
 bool draws_captions() { return true; }
@@ -106,20 +102,6 @@ float caption_width(SDL_Window *) { return scale::px(46.0f); }
 void draw_caption_glyph(ImDrawList *draw_list, Caption caption,
                         bool maximized, const ImRect &rect, ImU32 color) {
   draw_drawn_caption_glyph(draw_list, caption, maximized, rect, color);
-}
-
-bool is_maximized(SDL_Window *window) {
-  return (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
-}
-
-void minimize(SDL_Window *window) { SDL_MinimizeWindow(window); }
-
-void toggle_maximized(SDL_Window *window) {
-  if (is_maximized(window)) {
-    SDL_RestoreWindow(window);
-  } else {
-    SDL_MaximizeWindow(window);
-  }
 }
 
 void close(SDL_Window *window) {
