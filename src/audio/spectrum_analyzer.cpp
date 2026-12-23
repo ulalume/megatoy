@@ -1,22 +1,11 @@
 #include "audio/spectrum_analyzer.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <kiss_fftr.h>
 
 namespace audio {
-
-namespace {
-
-std::size_t round_up_to_power_of_two(std::size_t value) {
-  std::size_t size = 64;
-  while (size < value) {
-    size *= 2;
-  }
-  return size;
-}
-
-} // namespace
 
 struct SpectrumAnalyzer::Plan {
   kiss_fftr_cfg cfg = nullptr;
@@ -26,7 +15,8 @@ struct SpectrumAnalyzer::Plan {
 };
 
 SpectrumAnalyzer::SpectrumAnalyzer(std::size_t fft_size)
-    : fft_size_(round_up_to_power_of_two(fft_size)), plan_(new Plan()) {
+    : fft_size_(std::bit_ceil(std::max<std::size_t>(fft_size, 64))),
+      plan_(std::make_unique<Plan>()) {
   window_.resize(fft_size_);
   input_.assign(fft_size_, 0.0f);
   magnitudes_db_.assign(fft_size_ / 2 + 1, kFloorDb);
@@ -50,7 +40,7 @@ SpectrumAnalyzer::SpectrumAnalyzer(std::size_t fft_size)
   plan_->output.resize(fft_size_ / 2 + 1);
 }
 
-SpectrumAnalyzer::~SpectrumAnalyzer() { delete plan_; }
+SpectrumAnalyzer::~SpectrumAnalyzer() = default;
 
 void SpectrumAnalyzer::reset() {
   std::fill(magnitudes_db_.begin(), magnitudes_db_.end(), kFloorDb);

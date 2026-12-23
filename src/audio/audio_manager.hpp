@@ -56,12 +56,6 @@ public:
    */
   bool set_buffer_frames(int buffer_frames);
 
-  /**
-   * Close the device and open it again at the same size, for a browser
-   * that stopped the old one for good.
-   */
-  bool reopen_device();
-
   /// Frames per callback the open device was asked for.
   int buffer_frames() const;
 
@@ -119,13 +113,15 @@ public:
   void receive_report(const float *scope, uint32_t frames,
                       uint32_t timed_frames, double elapsed_ms,
                       const web_audio::Snapshot &snapshot);
-  /// Sends the worklet started anew what the last one had been told.
-  void resend_state();
+  /// Starts a new worklet, for a browser that stopped the old one for good.
+  bool reopen_device();
 #endif
 
 private:
 #if defined(MEGATOY_PLATFORM_WEB)
   void post(const audio::AudioCommand &command);
+  /// Sends a worklet started anew what the last one had been told.
+  void resend_state();
 
   audio::ScopeBuffer scope_;
   audio::LoadMeter load_;

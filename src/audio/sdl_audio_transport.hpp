@@ -5,49 +5,32 @@
 #include <cstdint>
 #include <vector>
 
-/**
- * Desktop audio output.
- *
- * Pull model: SDL's device thread calls back whenever the stream needs more
- * data, and the render callback fills exactly that much. There is no feeder
- * thread of our own: one polling SDL_GetAudioStreamAvailable in a tight loop
- * would pin a full core for the lifetime of the app.
- */
+/// Desktop audio output: SDL's device thread calls back for exactly the audio
+/// it needs.
 class SdlAudioTransport : public AudioTransport {
 public:
   /// What the device is asked for when the preference is left at 0.
   static constexpr int kDefaultBufferFrames = 384;
 
-public:
-  SdlAudioTransport();
-  ~SdlAudioTransport() override;
+  SdlAudioTransport() = default;
+  ~SdlAudioTransport() override { stop(); }
 
   SdlAudioTransport(const SdlAudioTransport &) = delete;
   SdlAudioTransport &operator=(const SdlAudioTransport &) = delete;
-  SdlAudioTransport(SdlAudioTransport &&) = delete;
-  SdlAudioTransport &operator=(SdlAudioTransport &&) = delete;
 
   bool start(std::uint32_t sample_rate, RenderCallback callback) override;
   void stop() override;
-  bool is_active() const override { return initialized_; }
   void set_buffer_frames(int frames) override { buffer_frames_ = frames; }
   int default_buffer_frames() const override { return kDefaultBufferFrames; }
 
 private:
-  static void SDLCALL stream_callback(void *userdata, SDL_AudioStream *stream,
-                                      int additional_amount, int total_amount);
-  void handle_stream_callback(SDL_AudioStream *stream, int additional_amount,
-                              int total_amount);
+  bool open(std::uint32_t sample_rate);
+  static void SDLCALL render(void *self, SDL_AudioStream *stream,
+                             int additional_amount, int total_amount);
 
-  static std::uint32_t align_to_frame(std::uint32_t bytes,
-                                      std::uint32_t frame_size);
-
-  SDL_AudioStream *audio_stream_;
-  bool owns_audio_subsystem_;
-  std::vector<std::uint8_t> stream_buffer_;
-
+  bool subsystem_ = false;
+  SDL_AudioStream *stream_ = nullptr;
   RenderCallback callback_;
-  std::uint32_t frame_size_;
-  bool initialized_;
+  std::vector<std::uint8_t> buffer_;
   int buffer_frames_ = 0;
 };
