@@ -48,7 +48,6 @@ void derive_widget_colors() {
   set(MegatoyCol::EnvelopeBgCarrier, clear);
   set(MegatoyCol::EnvelopeFrameCarrier, imgui[ImGuiCol_FrameBgActive]);
   set(MegatoyCol::WaveformBg, imgui[ImGuiCol_FrameBg]);
-  set(MegatoyCol::WaveformBorder, imgui[ImGuiCol_Border]);
   set(MegatoyCol::WaveformGrid, faded(imgui[ImGuiCol_Border], 0.6f));
   set(MegatoyCol::WaveformLeft, imgui[ImGuiCol_PlotLines]);
   set(MegatoyCol::WaveformRight, faded(highlight, 0.75f));
