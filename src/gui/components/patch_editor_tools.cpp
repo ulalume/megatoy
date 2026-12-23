@@ -23,29 +23,20 @@
 namespace ui {
 namespace {
 
-using SliderState = EnvelopeState::SliderState;
-
 /// Lights on each operator the fields `tweak` moves, as its own slider would.
 void light_tweak_fields(DocumentUi &ui,
                         const ym2612::ChannelInstrument &instrument,
                         patch_lab::Tweak tweak, SliderState lit) {
   const auto fields = patch_lab::tweak_fields(instrument, tweak);
   for (int slot = 0; slot < 4; ++slot) {
-    auto &quick = ui.envelope_states[slot].quick_edit;
     // The fields come in register order; the editor's slots are OP1..OP4.
     const auto &moved =
         fields[static_cast<std::size_t>(ym2612::operator_register_index(slot))];
-    const auto raise = [lit](SliderState &field, bool on) {
-      if (on) {
-        field = EnvelopeState::stronger(field, lit);
-      }
-    };
-    raise(quick.total_level, moved.total_level);
-    raise(quick.attack_rate, moved.attack_rate);
-    raise(quick.decay_rate, moved.decay_rate);
-    raise(quick.sustain_level, moved.sustain_level);
-    raise(quick.sustain_rate, moved.sustain_rate);
-    raise(quick.release_rate, moved.release_rate);
+    EnvelopeLit quick{};
+    for (std::size_t i = 0; i < quick.size(); ++i) {
+      quick[i] = moved[i] ? lit : SliderState::None;
+    }
+    raise(ui.envelope_states[slot].quick_edit, quick);
   }
 }
 
@@ -70,29 +61,17 @@ SliderState render_quick_edit_slider(const DrawnDocument &drawn,
                             tweak == patch_lab::Tweak::Release;
   int shown = value.value_or(range.min);
   ImGui::BeginDisabled(!value);
-  if (from_handle != SliderState::None) {
-    ImGui::PushStyleColor(
-        ImGuiCol_FrameBg,
-        ImGui::GetStyleColorVec4(from_handle == SliderState::Active
-                                     ? ImGuiCol_FrameBgActive
-                                     : ImGuiCol_FrameBgHovered));
-  }
+  push_lit_frame(from_handle);
   // No typing: a slider that moves several registers has no one number to
   // type.
   const bool changed =
       named_slider_int(label, &shown, longer_first ? range.max : range.min,
                        longer_first ? range.min : range.max, text.c_str(),
                        ImGuiSliderFlags_NoInput);
-  if (from_handle != SliderState::None) {
-    ImGui::PopStyleColor();
-  }
+  ImGui::PopStyleColor();
   ImGui::EndDisabled();
 
-  const SliderState lit =
-      EnvelopeState::stronger(ImGui::IsItemActive()    ? SliderState::Active
-                              : ImGui::IsItemHovered() ? SliderState::Hover
-                                                       : SliderState::None,
-                              from_handle);
+  const SliderState lit = std::max(last_item_state(), from_handle);
   if (lit != SliderState::None) {
     light_tweak_fields(drawn.ui, instrument, tweak, lit);
   }

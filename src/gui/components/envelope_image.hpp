@@ -13,6 +13,13 @@ namespace ui {
 /// Quick Edit sketch alike, before the interface's scale.
 inline constexpr float kEnvelopeHandleRadius = 11.9f;
 
+/// How the last item, a slider or a handle, is touched.
+SliderState last_item_state();
+
+/// Colours the frame of the slider drawn next as `lit` by something else that
+/// sets its value. Closed by ImGui::PopStyleColor().
+void push_lit_frame(SliderState lit);
+
 /// A lit level, such as TL or SL: a dashed rule across at `y`, on the
 /// operator graphs and the Quick Edit sketch alike.
 void draw_level_rule(ImDrawList *draw_list, float y, float left, float right);
@@ -62,8 +69,7 @@ ui::envelope::EnvelopeHandles render_envelope_image(
 /// One handle, in the colour of the stretch it belongs to and brighter under
 /// the pointer, exactly as that stretch itself lights up.
 void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
-                          ui::envelope::HandleIndex handle,
-                          EnvelopeState::SliderState state);
+                          ui::envelope::HandleIndex handle, SliderState state);
 
 void end_envelope_image();
 } // namespace ui

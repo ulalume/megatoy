@@ -6,35 +6,14 @@
 
 namespace {
 
-using SliderState = ui::EnvelopeState::SliderState;
+using ui::SliderState;
 using ym2612::OperatorField;
 
-/// How `field` is lit in one of the sets of an operator's state.
-template <class Set> SliderState &lit(Set &set, OperatorField field) {
-  switch (field) {
-  case OperatorField::TotalLevel:
-    return set.total_level;
-  case OperatorField::AttackRate:
-    return set.attack_rate;
-  case OperatorField::DecayRate:
-    return set.decay_rate;
-  case OperatorField::SustainLevel:
-    return set.sustain_level;
-  case OperatorField::SustainRate:
-    return set.sustain_rate;
-  default:
-    return set.release_rate;
-  }
+SliderState &lit(ui::EnvelopeLit &set, OperatorField field) {
+  return set[ym2612::field_index(field)];
 }
 
-template <class Set> bool dark(Set &set) {
-  for (int field = 0; field < 6; ++field) {
-    if (lit(set, static_cast<OperatorField>(field)) != SliderState::None) {
-      return false;
-    }
-  }
-  return true;
-}
+bool dark(const ui::EnvelopeLit &set) { return set == ui::EnvelopeLit{}; }
 
 TEST_CASE("the operators selected light what one of them lights") {
   App app;
@@ -46,7 +25,7 @@ TEST_CASE("the operators selected light what one of them lights") {
                                 drawn_ui, edit};
   auto &states = drawn_ui.envelope_states;
   // By its slider, and by its handle.
-  lit(states[0], OperatorField::TotalLevel) = SliderState::Hover;
+  lit(states[0].own, OperatorField::TotalLevel) = SliderState::Hover;
   lit(states[1].handles, OperatorField::AttackRate) = SliderState::Active;
   ui::echo_selection_highlights(drawn);
   for (int slot = 0; slot < 4; ++slot) {
@@ -67,7 +46,7 @@ TEST_CASE("the operators selected light what one of them lights") {
         SliderState::Active);
 
   // The strongest counts, and what a slider lit stays its own.
-  lit(states[1], OperatorField::TotalLevel) = SliderState::Active;
+  lit(states[1].own, OperatorField::TotalLevel) = SliderState::Active;
   lit(states[3].handles, OperatorField::TotalLevel) = SliderState::Hover;
   ui::echo_selection_highlights(drawn);
   CHECK(lit(states[0].echoed, OperatorField::TotalLevel) ==
@@ -75,8 +54,8 @@ TEST_CASE("the operators selected light what one of them lights") {
   CHECK(lit(states[1].echoed, OperatorField::TotalLevel) == SliderState::Hover);
   CHECK(lit(states[3].echoed, OperatorField::TotalLevel) ==
         SliderState::Active);
-  CHECK(lit(states[0], OperatorField::TotalLevel) == SliderState::Hover);
-  CHECK(lit(states[1], OperatorField::TotalLevel) == SliderState::Active);
+  CHECK(lit(states[0].own, OperatorField::TotalLevel) == SliderState::Hover);
+  CHECK(lit(states[1].own, OperatorField::TotalLevel) == SliderState::Active);
 
   // What is let go of goes dark on the others.
   states[0] = states[1] = states[3] = {};
@@ -100,7 +79,7 @@ TEST_CASE("Quick Edit lights an operator for one frame, selected or not") {
 
   lit(states[0].quick_edit, OperatorField::DecayRate) = SliderState::Active;
   lit(states[2].quick_edit, OperatorField::SustainLevel) = SliderState::Hover;
-  lit(states[1], OperatorField::DecayRate) = SliderState::Hover;
+  lit(states[1].own, OperatorField::DecayRate) = SliderState::Hover;
   ui::echo_selection_highlights(drawn);
   CHECK(lit(states[0].echoed, OperatorField::DecayRate) == SliderState::Active);
   // It is not passed on to the rest of the selection.
