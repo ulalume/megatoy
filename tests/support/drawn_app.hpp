@@ -1,22 +1,14 @@
 #pragma once
 
-#include "gui/app_window.hpp"
-#include "gui/areas.hpp"
 #include "gui/fonts/icon_font.hpp"
 #include "gui/input/history_shortcuts.hpp"
-#include "gui/layouts.hpp"
-#include "gui/styles/megatoy_style.hpp"
-#include "gui/tab_bar_lines.hpp"
 #include "gui/ui_renderer.hpp"
-#include "gui/window_chrome.hpp"
-#include "gui/window_title.hpp"
 #include "support/app.hpp"
 #include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/imgui_items.hpp"
 
 #include <initializer_list>
-#include <utility>
 
 /// The app with its frames built but not shown, and a mouse and keys to use it
 /// with. One for each process: the system's menu bar keeps to the first app.
@@ -39,43 +31,15 @@ public:
   HeadlessImGui imgui;
 
   /// Docks the windows where they are at first, from the next frame.
-  void reset_layout() { lay_out_ = true; }
+  void reset_layout() { window.gui.reset_layout(); }
 
-  /// What GuiManager and the main loop do for a frame, but for the window.
+  /// A frame of the main loop, but for the window.
   void frame() {
     imgui_items().clear();
-    ImGui::NewFrame();
-    ui::layouts::fit_footer_to_width();
-    ui::layouts::fit_footer_to_waveform(app.state.prefs.show_waveform);
-    ui::layouts::fit_sidebar_to_width();
-    ui::areas::close_empty_main_group();
-    ui::window_chrome::begin_frame();
-    const ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ui::push_window_tab_padding();
-    ImGui::PushStyleColor(
-        ImGuiCol_Border,
-        ui::styles::color(ui::styles::MegatoyCol::AreaSplitter));
-    ui::dock_space_over_viewport(viewport->ID, viewport);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-    const bool lay_out = std::exchange(lay_out_, false);
-    if (lay_out) {
-      ImGui::DockBuilderRemoveNode(viewport->ID);
-      ImGui::DockBuilderAddNode(viewport->ID, ImGuiDockNodeFlags_DockSpace);
-      ImGui::DockBuilderSetNodeSize(viewport->ID, viewport->Size);
-      ui::layouts::build_default_layout(viewport->ID);
-      ImGui::DockBuilderFinish(viewport->ID);
-    }
-    ui::areas::refuse_outer_docking(viewport->ID);
-
+    window.gui.begin_layout(app.state.prefs.show_waveform);
     ui::handle_history_shortcuts(window.context);
     ui::render_all(window.context);
-    if (lay_out) {
-      ImGui::SetWindowFocus(
-          ui::panel_window_id(ui::PATCH_EDITOR_TITLE).c_str());
-    }
-    ui::finish_tab_bars();
-    ImGui::Render();
+    window.gui.end_layout();
   }
 
   void frames(int count) {
@@ -115,7 +79,4 @@ public:
     }
     frame();
   }
-
-private:
-  bool lay_out_ = true;
 };

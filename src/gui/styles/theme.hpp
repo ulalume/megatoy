@@ -4,8 +4,6 @@
 
 namespace ui::styles {
 
-ThemeId current_theme();
-
 /**
  * Rebuild the whole style: base metrics, then theme colours, then scale.
  *

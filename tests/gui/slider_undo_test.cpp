@@ -1,4 +1,5 @@
 #include "gui/components/envelope_image.hpp"
+#include "gui/window_title.hpp"
 #include "support/drawn_app.hpp"
 
 #include <map>

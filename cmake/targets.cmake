@@ -129,6 +129,7 @@ add_library(megatoy_core
   src/gui/components/about_dialog.cpp
   src/gui/components/changelog_dialog.cpp
   src/gui/components/confirmation_dialog.cpp
+  src/gui/components/custom_keys_editor.cpp
   src/gui/components/envelope_image.cpp
   src/gui/components/footer_bar.cpp
   src/gui/components/instrument_icon_picker.cpp
@@ -139,6 +140,8 @@ add_library(megatoy_core
   src/gui/components/operator_editor.cpp
   src/gui/components/patch_drop.cpp
   src/gui/components/patch_editor.cpp
+  src/gui/components/patch_editor_header.cpp
+  src/gui/components/patch_editor_tabs.cpp
   src/gui/components/patch_editor_tools.cpp
   src/gui/components/patch_lab_window.cpp
   src/gui/components/patch_selector.cpp

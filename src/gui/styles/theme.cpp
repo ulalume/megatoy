@@ -7,8 +7,6 @@
 namespace ui::styles {
 namespace {
 
-ThemeId g_current_theme = ThemeId::Megatoy;
-
 /// ImGui's own light or dark colors, and megatoy's to go with them.
 void apply_imgui_colors(bool light) {
   light ? ImGui::StyleColorsLight() : ImGui::StyleColorsDark();
@@ -47,7 +45,6 @@ void apply_imgui_colors(bool light) {
 } // namespace
 
 void apply_style(ThemeId id, float scale) {
-  g_current_theme = id;
   if (ImGui::GetCurrentContext() == nullptr) {
     return;
   }
@@ -78,7 +75,5 @@ void apply_style(ThemeId id, float scale) {
   style.ScaleAllSizes(scale);
   style.FontScaleMain = scale;
 }
-
-ThemeId current_theme() { return g_current_theme; }
 
 } // namespace ui::styles

@@ -226,6 +226,10 @@ void GuiManager::begin_frame(bool waveform_shown) {
 
   ImGui_ImplOpenGL3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
+  begin_layout(waveform_shown);
+}
+
+void GuiManager::begin_layout(bool waveform_shown) {
   ui::touch::before_new_frame();
   ImGui::NewFrame();
   // A finger lands without hovering first, so a tap meant to select a tab
@@ -279,21 +283,24 @@ void GuiManager::build_default_layout(unsigned int dockspace_id) {
   ImGui::MarkIniSettingsDirty();
 }
 
-void GuiManager::end_frame() {
+void GuiManager::end_layout() {
   if (std::exchange(focus_editor_, false)) {
     ImGui::SetWindowFocus(
         ui::patch_editor_window_title(ui::PATCH_EDITOR_TITLE, 1).c_str());
   }
-  if (window_ == nullptr) {
-    return;
-  }
-
 #if defined(__EMSCRIPTEN__)
   ui::save_web_layout();
 #endif
   ui::finish_tab_bars();
-
   ImGui::Render();
+}
+
+void GuiManager::end_frame() {
+  if (window_ == nullptr) {
+    return;
+  }
+
+  end_layout();
   int display_w = 0;
   int display_h = 0;
   SDL_GetWindowSizeInPixels(window_, &display_w, &display_h);
