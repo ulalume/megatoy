@@ -300,6 +300,10 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   if(WIN32)
     target_link_libraries(megatoy_logic PUBLIC shell32 ole32 uuid)
     target_link_libraries(megatoy_core PUBLIC comctl32)
+    # Every executable gets it: path::string() and paths made of a std::string
+    # are UTF-8 with it, from Windows 10 1903 on.
+    target_sources(megatoy_logic INTERFACE
+      ${CMAKE_SOURCE_DIR}/cmake/windows_utf8.manifest)
   endif()
 endif()
 
