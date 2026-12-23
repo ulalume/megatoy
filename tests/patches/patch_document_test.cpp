@@ -1070,6 +1070,28 @@ TEST_CASE("save as selects what it wrote") {
   }
 }
 
+TEST_CASE("save as copies the rating of the instrument, not of its bank") {
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto bank = env.folder / "bank.mml";
+  CHECK(formats::write_patch(make_patch(3), bank));
+  const auto text = read_text(bank);
+  auto second = text;
+  second.replace(second.find("@1"), 2, "@2");
+  write_text(bank, text + second);
+  session.repository().refresh();
+  const auto instruments = env.entry_at(bank).children;
+  CHECK(instruments.size() == 2);
+  CHECK(session.set_entry_rating(instruments[1], 4));
+
+  CHECK(session.open_or_activate(env.entry_at(bank).children[1], true));
+  const auto saved = session.save_as({.extension = ".dmp", .stem = "copy"});
+  CHECK(saved.is_success());
+  const auto copy = env.entry_at(saved.path);
+  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata->star_rating == 4);
+}
+
 TEST_CASE("save as with no one to ask writes into the workspace") {
   BrowserFixture env;
   auto &session = env.session;

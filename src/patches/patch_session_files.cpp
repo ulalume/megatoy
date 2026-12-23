@@ -59,8 +59,7 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
   // The copy takes the metadata of the patch it was opened from.
   std::optional<PatchMetadata> source_metadata;
   std::filesystem::path source_file;
-  if (const auto *source = repository_->find_entry(
-          PatchSource{active_document().source().file, {}})) {
+  if (const auto *source = document_entry(active_document())) {
     source_metadata = source->metadata;
     source_file = source->full_path;
   }
