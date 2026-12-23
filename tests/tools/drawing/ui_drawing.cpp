@@ -4,19 +4,25 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "app/document_actions.hpp"
 #include "core/status.hpp"
+#include "gui/components/star_rating.hpp"
 #include "gui/image/texture_utils.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/os_file_drop.hpp"
+#include "patches/background_folder_scan.hpp"
 #include "support/drawn_app.hpp"
+#include "support/fake_desktop.hpp"
 #include "support/files.hpp"
 #include "support/patches.hpp"
+#include "update/update_checker.hpp"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <map>
 #include <random>
 #include <regex>
+#include <thread>
 
 // What the program defines, the linker does not take from a library.
 
@@ -55,6 +61,31 @@ ImTextureID gfx::create_texture_from_rgba(const void *, int, int, bool) {
 /// The menus are the ones ImGui draws on every system.
 bool ui::native_menu::available() { return false; }
 void ui::native_menu::install(Hooks) {}
+
+namespace {
+/// A check for updates ends once this has its answer.
+std::atomic<const update::UpdateCheckResult *> update_answer{nullptr};
+/// What the scan of a folder has come to.
+patches::background_folder_scan::Status folder_scan;
+} // namespace
+
+update::UpdateCheckResult update::check_for_updates(std::string_view) {
+  while (update_answer == nullptr) {
+    std::this_thread::yield();
+  }
+  return *update_answer.exchange(nullptr);
+}
+
+namespace patches::background_folder_scan {
+void configure(PersistentParseCache *) {}
+bool begin(const std::filesystem::path &, std::function<void(bool)>) {
+  return false;
+}
+Status status() { return folder_scan; }
+void request_cancel() { folder_scan.active = false; }
+void poll_completion() {}
+void shutdown() {}
+} // namespace patches::background_folder_scan
 
 namespace {
 
@@ -196,8 +227,8 @@ public:
     write_patch_file(folder / "Bass" / "pluck.dmp", 2);
     write_patch_file(folder / "solo.ginpkg", 4);
     write_text(folder / "bank.opm", bank_of({5, 6, 7}));
-    CHECK(app.services.preference_manager.add_workspace_folder(folder));
-    session.sync_workspace();
+    fake_desktop.bin = app.root / "bin";
+    add_workspace_folder(folder);
     session.initialize_patch_defaults();
     CHECK(app.services.audio_manager.initialize(44100));
     open("patches/solo.ginpkg");
@@ -208,6 +239,11 @@ public:
 
   ym2612::ChannelInstrument &instrument() {
     return session.current_patch().instrument;
+  }
+
+  void add_workspace_folder(const std::filesystem::path &folder) {
+    CHECK(app.services.preference_manager.add_workspace_folder(folder));
+    session.sync_workspace();
   }
 
   /// Writes what is drawn once it is still.
@@ -422,6 +458,12 @@ void library(Stage &s) {
   s.click("##icon", kEditor);
   s.shot("icons");
   s.press(ImGuiKey_Escape);
+  s.press(ImGuiKey_Escape);
+  for (const char *button :
+       {"##add_folder", "##search_button", "##sidebar", "##waveform_switch"}) {
+    s.hover(button);
+    s.shot(button, 60);
+  }
   s.click("##sidebar");
   s.shot("hidden");
 }
@@ -444,16 +486,35 @@ void library_menus(Stage &s) {
   s.shot("patch's menu");
   s.hover("Rating", "##Popup");
   s.shot("rating menu", 30);
+  s.click(ui::kStarLabels[3], "##Menu");
+  s.shot("rated");
+  s.instrument().feedback = 5;
+  s.right_click("patches/solo.ginpkg/latest", kLibrary);
+  s.shot("changed patch's menu");
+  s.click("Save Version", "##Popup");
+  s.shot("saved");
+  s.right_click("patches/solo.ginpkg/latest", kLibrary);
+  s.click("Icon...", "##Popup");
+  s.shot("icons");
 }
 
 void library_prompts(Stage &s) {
   s.right_click("patches", kLibrary);
   s.click("New Patch...");
   s.shot("new patch");
+  s.type("a/b");
+  s.shot("new patch's name refused");
   s.click("##NewPatchFormat");
   s.shot("new patch's format");
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
+  s.right_click("patches", kLibrary);
+  s.click("New Patch...");
+  s.frames(3);
+  s.type("lead");
+  s.shot("new patch named");
+  s.click("Create");
+  s.shot("new patch created");
   s.right_click("patches", kLibrary);
   s.click("New Folder...");
   s.frames(3);
@@ -465,6 +526,19 @@ void library_prompts(Stage &s) {
   s.right_click("patches/solo.ginpkg", kLibrary);
   s.click("Rename...");
   s.shot("rename");
+  s.type("a/b");
+  s.shot("name refused");
+  s.click("Cancel");
+  s.right_click("patches/Bass", kLibrary);
+  s.click("Move to Bin...");
+  s.shot("folder deleted");
+  s.click("Move to Bin");
+  s.shot("folder in the bin");
+  s.right_click("patches/lead.dmp", kLibrary);
+  fake_desktop.trash = FakeDesktop::Trash::Missing;
+  s.frame();
+  s.click("Delete...");
+  s.shot("patch deleted for good");
 }
 
 void library_search(Stage &s) {
@@ -477,6 +551,14 @@ void library_search(Stage &s) {
   s.click(ICON_MEGATOY_XMARK "##clear_search");
   s.click("##stars");
   s.shot("rated");
+  s.type("bass");
+  s.shot("rated and named");
+  s.press(ImGuiKey_Escape);
+  s.shot("search left");
+  s.press(ImGuiKey_F, {ImGuiMod_Ctrl});
+  s.shot("search by key");
+  s.type("Bass");
+  s.shot("found by key");
 }
 
 void library_drag(Stage &s) {
@@ -535,6 +617,34 @@ void preferences(Stage &s) {
   s.shot("two keyboards");
 }
 
+/// Picks one of the choices in each of Preferences' lists.
+void preference_lists(Stage &s) {
+  s.app.transport->default_frames = 512;
+  s.app.state.open_preferences = true;
+  s.frames(3);
+  struct {
+    int page;
+    const char *list;
+    const char *choice;
+  } const picks[] = {
+      {2, "Multi-operator edit",
+       "Absolute (set every selected operator to the same value)"},
+      {3, "Core", "ymfm (fast)"},
+      {3, "Chip", "YM3438 (Model 2, clean)"},
+      {3, "Buffer size", "1024 frames"},
+      {5, "Layout", "Two Keyboards"},
+      {0, "Theme", "ImGui Light"},
+      {0, "Interface scale", "125%"},
+  };
+  for (const auto &pick : picks) {
+    s.click("##page", kPreferences, pick.page);
+    s.click(pick.list, kPreferences);
+    s.shot(pick.list);
+    s.click(pick.choice, "##Combo");
+    s.shot(pick.choice);
+  }
+}
+
 void keyboard(Stage &s) {
   s.click("##Key", kKeyboard);
   s.click("##Scale", kKeyboard);
@@ -585,6 +695,59 @@ void menus(Stage &s) {
     s.hover(menu, "##Popup");
     s.shot(menu, 30);
   }
+  s.hover("File", "##Popup");
+  s.frames(30);
+  s.hover("Remove Folder", "##Menu");
+  s.shot("folders", 30);
+}
+
+/// Opens one of the menu button's menus.
+void open_menu(Stage &s, const char *menu) {
+  s.click(s.prefs.show_patch_selector ? "##main_menu_button"
+                                      : "##main_menu_tab");
+  s.click(menu, "##Popup");
+  s.frames(3);
+}
+
+void menu_choices(Stage &s) {
+  open_menu(s, "Edit");
+  s.hover("Copy Operator", "##Menu");
+  s.shot("operator needed");
+  s.press(ImGuiKey_Escape);
+  s.press(ImGuiKey_Escape);
+  s.click_at(s.operator_frame(0));
+  s.click("SSG-EG", kEditor, 0);
+  open_menu(s, "Edit");
+  s.shot("one selected");
+  s.click("Copy OP1", "##Menu");
+  s.click_at(s.operator_frame(2));
+  open_menu(s, "Edit");
+  s.shot("one copied");
+  s.click("Paste to OP3", "##Menu");
+  s.shot("one pasted");
+  for (const char *item : {"Undo Paste to OP3", "Redo Paste to OP3"}) {
+    open_menu(s, "Edit");
+    s.shot(item);
+    s.click(item, "##Menu");
+    s.shot(item + std::string(" done"));
+  }
+  for (const char *item :
+       {ui::LIBRARY_TITLE, ui::PATCH_LAB_TITLE, ui::SOFT_KEYBOARD_TITLE,
+        ui::WAVEFORM_TITLE, "Reset to Default Layout"}) {
+    open_menu(s, "View");
+    s.click(item, "##Menu");
+    s.shot(item);
+  }
+  for (const char *item : {"Save Version", "New Patch", "Close Patch"}) {
+    open_menu(s, "File");
+    s.click(item, "##Menu");
+    s.shot(item);
+  }
+  open_menu(s, "File");
+  s.click("Remove Folder", "##Menu");
+  s.frames(3);
+  s.click((s.app.root / "patches").string(), "##Menu_01");
+  s.shot("folder removed");
 }
 
 void about(Stage &s) {
@@ -594,6 +757,19 @@ void about(Stage &s) {
   s.shot("about");
   s.click("SDL3");
   s.shot("license");
+  const update::UpdateCheckResult answers[] = {
+      {true, true, "v9.9.9", "https://example.com"},
+      {true, false},
+      {.error_message = "No answer."}};
+  for (const auto &answer : answers) {
+    s.click("Check for Updates");
+    s.shot("asked for updates");
+    update_answer = &answer;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    s.shot("updates");
+  }
+  s.click("Change Log");
+  s.shot("change log");
 }
 
 void change_log(Stage &s) {
@@ -628,17 +804,70 @@ void dialogs(Stage &s) {
             "exit?"};
   s.shot("quit with changes");
   s.click("Cancel");
-  s.app.state.danger_confirmation_state.request("Title", "Message", "Do It",
-                                                [] {});
+  const auto ask = [&s](const char *title, const char *confirm) {
+    s.app.state.danger_confirmation_state.request(title, "Message", confirm,
+                                                  [] {});
+  };
+  ask("Title", "Do It");
   s.shot("danger");
-  s.click("Cancel");
-  s.app.state.patch_duplicate_state.dialog.requested = true;
+  s.hover("Cancel");
+  ask("Title", "Do Something Else Entirely");
+  s.shot("asked again");
+  ask("Another", "Do It");
+  s.shot("asked another");
+  s.click("Do It");
+  s.shot("answered");
+
+  std::filesystem::create_directory(s.app.root / "other");
+  write_text(s.app.root / "other" / "solo.tfi", "");
+  s.add_workspace_folder(s.app.root / "other");
+  auto &duplicate = s.app.state.patch_duplicate_state;
+  duplicate.patch = make_patch(1);
+  duplicate.dialog = {.requested = true,
+                      .stem = "solo copy",
+                      .extension = ".dmp",
+                      .folder = s.app.root / "patches"};
   s.shot("duplicate");
+  s.type("solo");
+  s.click("Filename");
+  s.shot("formats");
+  s.click(formats::save_formats()[3].display_name(), "##Combo");
+  s.shot("other format");
+  s.click("Folder");
+  s.shot("folders");
+  s.click("other", "##Combo");
+  s.shot("duplicate would overwrite");
+  s.click("##patch_save_stem");
+  s.press(ImGuiKey_A, {ImGuiMod_Ctrl});
+  s.press(ImGuiKey_Backspace);
+  s.shot("name wanted");
+  s.type("a/b");
+  s.shot("name refused");
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
+  s.shot("not duplicated");
+  duplicate.dialog.requested = true;
+  duplicate.dialog.stem = "again";
+  s.frames(3);
+  s.press(ImGuiKey_Enter);
+  s.shot("duplicated");
+
   ui::os_file_drop::add(s.app.root / "patches" / "bank.opm");
   ui::os_file_drop::complete();
   s.shot("bank dropped");
+  s.click("Instrument");
+  s.shot("instruments");
+  s.click("voice 6", "##Combo");
+  s.shot("instrument picked");
+  s.click("Load");
+  s.shot("instrument loaded");
+
+  folder_scan = {true, 12, 0, "patches"};
+  s.shot("folder scanned", 20);
+  folder_scan.containers_parsed = 3;
+  s.shot("banks scanned");
+  s.click("Cancel");
+  s.shot("scan cancelled");
 }
 
 void toasts(Stage &s) {
@@ -719,10 +948,12 @@ const Scene kScenes[] = {
     {"library drag", library_drag},
     {"patch lab", patch_lab, {1600, 1400}},
     {"preferences", preferences},
+    {"preference lists", preference_lists},
     {"keyboard", keyboard},
     {"sound", sound},
     {"footer", footer},
     {"menus", menus},
+    {"menu choices", menu_choices},
     {"about", about},
     {"change log", change_log},
     {"documents", documents},
