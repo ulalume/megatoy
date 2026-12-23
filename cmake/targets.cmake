@@ -76,7 +76,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/audio/spectrum_analyzer.cpp
   src/audio/audio_manager.cpp
   src/core/files.cpp
-  src/core/random_utils.cpp
   src/core/status.cpp
   src/core/utc_time.cpp
   src/core/utf8_utils.cpp
