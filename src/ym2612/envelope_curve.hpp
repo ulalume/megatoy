@@ -20,6 +20,9 @@ void set_reference_midi_note(int midi_note);
 int reference_midi_note();
 ym2612_eg::NotePitch reference_pitch();
 
+/// What the chip is given to play the note.
+ym2612_eg::NotePitch pitch_of(int midi_note);
+
 /// megatoy stores the SSG-EG enable bit and the 3-bit shape separately; the
 /// chip register (and ym2612_eg) wants one nibble:
 /// bit3 enable, bit2 attack, bit1 alternate, bit0 hold.

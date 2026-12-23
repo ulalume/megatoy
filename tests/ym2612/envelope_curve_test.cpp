@@ -116,6 +116,13 @@ TEST_CASE("only envelope registers count as a change") {
 
 // -------------------------------------------------------- reference note
 
+TEST_CASE("a note's envelope is at the pitch it is played at") {
+  CHECK(pitch_of(60) == ym2612_eg::NotePitch::from_midi(60));
+  CHECK(pitch_of(107) == ym2612_eg::NotePitch::from_midi(107));
+  // C8 takes twice the F-number of C7, as the chip has no block for it.
+  CHECK(pitch_of(108) == ym2612_eg::NotePitch{1288, 7});
+}
+
 TEST_CASE("the reference note is a setting") {
   const auto middle_c = ym2612_eg::NotePitch::from_midi(60);
   CHECK(reference_midi_note() == kDefaultReferenceMidiNote);
