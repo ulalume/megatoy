@@ -14,7 +14,7 @@ set(layers
   "preferences: core platform system workspace ym2612"
   "system: core platform workspace"
   "update: platform"
-  "workspace:"
+  "workspace: core"
   "ym2612: audio core formats")
 
 set(offenders "")

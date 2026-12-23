@@ -7,56 +7,39 @@
 #include <cstddef>
 #include <iterator>
 #include <system_error>
-#include <vector>
+#include <utility>
 
 namespace megatoy::workspace {
 
 namespace fs = std::filesystem;
 
-bool Workspace::probe_writable(const fs::path &path) {
-  std::error_code ec;
-  const auto status = fs::status(path, ec);
-  if (ec || !fs::is_directory(status)) {
-    return false;
-  }
-  return (status.permissions() & fs::perms::owner_write) != fs::perms::none;
-}
-
 namespace {
 
-Folder make_folder(const fs::path &resolved) {
+void probe(Folder &folder) {
+  std::error_code ec;
+  const auto status = fs::status(folder.path, ec);
+  folder.available = fs::is_directory(status);
+  folder.writable =
+      folder.available &&
+      (status.permissions() & fs::perms::owner_write) != fs::perms::none;
+}
+
+Folder make_folder(const fs::path &path) {
   Folder folder;
-  folder.path = resolved;
-  folder.name = resolved.filename().string();
+  folder.path = normalize_path(path);
+  folder.name = folder.path.filename().string();
   if (folder.name.empty()) {
     // A root path such as "/" has no filename component.
-    folder.name = resolved.string();
+    folder.name = folder.path.string();
   }
+  probe(folder);
   return folder;
 }
 
 /// Whether `path` lies strictly inside `folder`; both resolved already.
 bool is_strictly_inside(const fs::path &path, const fs::path &folder) {
-  auto inner = path.begin();
-  for (auto outer = folder.begin(); outer != folder.end(); ++outer, ++inner) {
-    if (outer->empty()) {
-      continue;
-    }
-    if (inner == path.end() || *inner != *outer) {
-      return false;
-    }
-  }
-  for (; inner != path.end(); ++inner) {
-    if (!inner->empty()) {
-      return true;
-    }
-  }
-  return false;
+  return files::within(path, folder) && !files::within(folder, path);
 }
-
-} // namespace
-
-namespace {
 
 /// The last `depth` folders above `path`, outermost first, each with a slash.
 std::string folders_above(const fs::path &path, std::size_t depth) {
@@ -130,35 +113,22 @@ std::vector<const Folder *> Workspace::enclosed_by(const fs::path &path) const {
 }
 
 bool Workspace::add(const fs::path &path) {
-  const auto resolved = normalize_path(path);
-
-  std::error_code ec;
-  if (!fs::is_directory(resolved, ec) || ec) {
+  Folder folder = make_folder(path);
+  if (!folder.available || contains(folder.path) ||
+      enclosing(folder.path) != nullptr) {
     return false;
   }
-  if (contains(resolved) || enclosing(resolved) != nullptr) {
-    return false;
-  }
-
-  Folder folder = make_folder(resolved);
-  folder.available = true;
-  folder.writable = probe_writable(resolved);
-
   folders_.push_back(std::move(folder));
   ++revision_;
   return true;
 }
 
 bool Workspace::remove(const fs::path &path) {
-  const auto resolved = normalize_path(path);
-  const auto it =
-      std::find_if(folders_.begin(), folders_.end(), [&](const Folder &folder) {
-        return folder.path == resolved;
-      });
-  if (it == folders_.end()) {
+  const auto *folder = find(path);
+  if (folder == nullptr) {
     return false;
   }
-  folders_.erase(it);
+  folders_.erase(folders_.begin() + (folder - folders_.data()));
   ++revision_;
   return true;
 }
@@ -175,20 +145,14 @@ bool Workspace::reorder(std::size_t from, std::size_t to) {
   return true;
 }
 
-bool Workspace::contains(const fs::path &path) const {
-  const auto resolved = normalize_path(path);
-  return std::any_of(
-      folders_.begin(), folders_.end(),
-      [&](const Folder &folder) { return folder.path == resolved; });
-}
-
 const Folder *Workspace::find(const fs::path &path) const {
   const auto resolved = normalize_path(path);
-  const auto it =
-      std::find_if(folders_.begin(), folders_.end(), [&](const Folder &folder) {
-        return folder.path == resolved;
-      });
-  return it == folders_.end() ? nullptr : &*it;
+  for (const auto &folder : folders_) {
+    if (folder.path == resolved) {
+      return &folder;
+    }
+  }
+  return nullptr;
 }
 
 bool Workspace::rename(const fs::path &from, const fs::path &to) {
@@ -198,41 +162,30 @@ bool Workspace::rename(const fs::path &from, const fs::path &to) {
   if (it == folders_.end()) {
     return false;
   }
-
-  const auto resolved_to = normalize_path(to);
-  const bool taken =
-      std::any_of(folders_.begin(), folders_.end(), [&](const Folder &folder) {
-        return &folder != &*it && folder.path == resolved_to;
-      });
-  if (taken) {
+  if (const auto *taken = find(to); taken != nullptr && taken != &*it) {
     return false;
   }
 
-  const bool was_writable = it->writable;
-  *it = make_folder(resolved_to);
-  it->available = true;
-  it->writable = was_writable;
+  Folder renamed = make_folder(to);
+  renamed.available = true;
+  renamed.writable = it->writable;
+  *it = std::move(renamed);
   ++revision_;
   return true;
 }
 
 const Folder *Workspace::owner_of(const fs::path &path) const {
   const auto resolved = normalize_path(path);
-  const Folder *best = nullptr;
-  std::size_t best_length = 0;
-
+  const Folder *owner = nullptr;
   for (const auto &folder : folders_) {
-    if (!files::within(resolved, folder.path)) {
-      continue;
-    }
-    // Nested folders are allowed, so the deepest match wins.
-    const std::size_t length = folder.path.native().size();
-    if (best == nullptr || length > best_length) {
-      best = &folder;
-      best_length = length;
+    // Folders can be nested until the session folds them together.
+    if (files::within(resolved, folder.path) &&
+        (owner == nullptr ||
+         folder.path.native().size() > owner->path.native().size())) {
+      owner = &folder;
     }
   }
-  return best;
+  return owner;
 }
 
 std::optional<fs::path> Workspace::default_save_folder() const {
@@ -247,15 +200,9 @@ std::optional<fs::path> Workspace::default_save_folder() const {
 void Workspace::set_paths(const std::vector<fs::path> &paths) {
   folders_.clear();
   for (const auto &path : paths) {
-    const auto resolved = normalize_path(path);
-    if (contains(resolved)) {
-      continue;
+    if (Folder folder = make_folder(path); !contains(folder.path)) {
+      folders_.push_back(std::move(folder));
     }
-    Folder folder = make_folder(resolved);
-    std::error_code ec;
-    folder.available = fs::is_directory(resolved, ec) && !ec;
-    folder.writable = folder.available && probe_writable(resolved);
-    folders_.push_back(std::move(folder));
   }
   ++revision_;
 }
@@ -272,14 +219,9 @@ std::vector<fs::path> Workspace::paths() const {
 bool Workspace::refresh() {
   bool changed = false;
   for (auto &folder : folders_) {
-    std::error_code ec;
-    const bool available = fs::is_directory(folder.path, ec) && !ec;
-    const bool writable = available && probe_writable(folder.path);
-    if (available != folder.available || writable != folder.writable) {
-      folder.available = available;
-      folder.writable = writable;
-      changed = true;
-    }
+    const std::pair before(folder.available, folder.writable);
+    probe(folder);
+    changed |= before != std::pair(folder.available, folder.writable);
   }
   if (changed) {
     ++revision_;

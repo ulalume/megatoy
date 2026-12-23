@@ -65,10 +65,11 @@ public:
   /// Move the folder at `from` to index `to`, keeping the rest in order.
   bool reorder(std::size_t from, std::size_t to);
 
-  bool contains(const std::filesystem::path &path) const;
-
   /// The folder registered at exactly this path, if any.
   const Folder *find(const std::filesystem::path &path) const;
+  bool contains(const std::filesystem::path &path) const {
+    return find(path) != nullptr;
+  }
 
   /**
    * Point a registered folder at its new location after it was renamed on
@@ -76,9 +77,10 @@ public:
    * folders(): once the directory is gone its old path can no longer be
    * resolved the same way, so it is not re-normalised here.
    */
-  bool rename(const std::filesystem::path &from, const std::filesystem::path &to);
+  bool rename(const std::filesystem::path &from,
+              const std::filesystem::path &to);
 
-  /// The folder that owns `path`, if any.
+  /// The folder `path` is or lies in, if any.
   const Folder *owner_of(const std::filesystem::path &path) const;
 
   /**
@@ -103,8 +105,6 @@ public:
   std::uint64_t revision() const { return revision_; }
 
 private:
-  static bool probe_writable(const std::filesystem::path &path);
-
   std::vector<Folder> folders_;
   std::uint64_t revision_ = 0;
 };
