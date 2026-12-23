@@ -60,6 +60,9 @@ begin_modal(const char *title, ModalDismiss dismiss, float width = kDialogWidth,
 /// Only when the scope was visible.
 void end_modal();
 
+/// Closes a modal from outside it, if it is open.
+void close_modal(const char *title);
+
 /// A field for a name, with the keyboard once the dialog is there. As
 /// ImGui::InputText, with `hint` while it is empty unless that is null.
 bool name_field(const char *label, const char *hint, std::string &name,

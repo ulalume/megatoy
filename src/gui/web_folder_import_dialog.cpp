@@ -1,6 +1,7 @@
 #include "gui/web_storage_dialogs.hpp"
 
 #include "gui/components/common.hpp"
+#include "gui/components/modal.hpp"
 #include "platform/web/web_folder_import.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -26,20 +27,12 @@ bool begin_dialog(const char *title) {
   if (!ImGui::IsPopupOpen(title)) {
     ImGui::OpenPopup(title);
   }
-  ui::center_next_window();
+  center_next_window();
   if (!ImGui::BeginPopupModal(title, nullptr, kFlags)) {
     return false;
   }
-  ui::force_center_window();
+  force_center_window();
   return true;
-}
-
-void close_dialog(const char *title) {
-  if (ImGui::IsPopupOpen(title) &&
-      ImGui::BeginPopupModal(title, nullptr, kFlags)) {
-    ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-  }
 }
 
 /// `part` of `total`; moves without end while the total is not known.
@@ -152,12 +145,12 @@ void render_folder_import_ui() {
   if (const auto *selection = folder_selection_progress()) {
     render_selection(*selection);
   } else {
-    close_dialog(kSelectionPopupId);
+    close_modal(kSelectionPopupId);
   }
   const auto *folder = folder_import_progress();
   if (folder == nullptr) {
-    close_dialog(kConfirmTitle);
-    close_dialog(kProgressTitle);
+    close_modal(kConfirmTitle);
+    close_modal(kProgressTitle);
   } else if (folder->phase == FolderImportProgress::Phase::Confirming) {
     render_confirmation(*folder);
   } else {

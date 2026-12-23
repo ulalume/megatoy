@@ -89,6 +89,17 @@ ModalScope begin_modal(const char *title, ModalDismiss dismiss, float width,
 
 void end_modal() { ImGui::EndPopup(); }
 
+void close_modal(const char *title) {
+  const ImGuiID id = ImGui::GetID(title);
+  const auto &open = ImGui::GetCurrentContext()->OpenPopupStack;
+  for (int level = 0; level < open.Size; ++level) {
+    if (open[level].PopupId == id) {
+      ImGui::ClosePopupToLevel(level, true);
+      return;
+    }
+  }
+}
+
 void dialog_text(std::string_view text) {
   ImFont *font = ImGui::GetFont();
   const float size = ImGui::GetFontSize();
