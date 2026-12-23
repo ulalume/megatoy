@@ -34,6 +34,13 @@ public:
   void cancel() { open_.reset(); }
   void clear();
 
+  /// Whether the open step has changed how `document` sounds. A control let go
+  /// as it was leaves its step open, and another file may come after it.
+  bool is_editing(const patches::PatchDocument &document) const {
+    return open_ && open_->before.source == document.source() &&
+           !ym2612::same_sound(open_->before.patch, document.patch());
+  }
+
   bool can_undo() const { return !undo_.empty(); }
   bool can_redo() const { return !redo_.empty(); }
   /// Empty when there is nothing to undo or redo.

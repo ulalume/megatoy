@@ -4,6 +4,7 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
+#include "patches/background_folder_scan.hpp"
 #include "support/app.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/test.hpp"
@@ -199,6 +200,64 @@ TEST_CASE("a change on another document makes it the active one") {
   CHECK(session.active_document_id() == second);
   CHECK(algorithm() == 6);
   CHECK(!histories[first].can_undo());
+}
+
+/// What the page's address follows, where there is one.
+TEST_CASE("the host is told of a patch once it is not being changed") {
+  App app;
+  auto &context = app.context;
+  auto &session = app.services.patch_session;
+  const auto &told = app.state.told_patch;
+  app.services.initialize_app(app.state);
+  patches::background_folder_scan::configure(nullptr);
+
+  // A launch that opened nothing leaves the host with nothing to show.
+  const auto untouched = session.current_patch();
+  CHECK((told == untouched));
+
+  app::begin_change(context, "Feedback", "Feedback");
+  session.current_patch().instrument.feedback = 5;
+  app::end_frame(context);
+  CHECK((told == untouched));
+  app::commit_change(context);
+  app::end_frame(context);
+  CHECK((told == session.current_patch()));
+  app::undo(context);
+  app::end_frame(context);
+  CHECK((told == untouched));
+
+  // A control pressed and let go as it was leaves its step open.
+  app::begin_change(context, "Feedback", "Feedback");
+  ym2612::Patch other;
+  other.name = "Other";
+  other.instrument.algorithm = 2;
+  const auto file = app.root / "other.ginpkg";
+  session.open_or_activate_patch(other, file, /*pinned=*/true);
+  app::end_frame(context);
+  CHECK((told == other));
+}
+
+TEST_CASE("the host is told of the patch a launch opened") {
+  App app;
+  auto &preferences = app.services.preference_manager;
+  const auto folder = app.root / "patches";
+  std::filesystem::create_directories(folder);
+  CHECK(preferences.add_workspace_folder(folder));
+  app.services.patch_session.sync_workspace();
+  CHECK(app.services.patch_session.create_patch_in(folder, "Kept", ".ginpkg")
+            .is_success());
+  app.services.patch_session.remember_open_documents();
+  CHECK(preferences.open_patches().size() == 1);
+
+  AppServices launched(std::make_unique<SilentTransport>());
+  AppState state;
+  AppContext context{launched, state};
+  launched.initialize_app(state);
+  patches::background_folder_scan::configure(nullptr);
+  CHECK(launched.patch_session.current_patch().name == "Kept");
+  CHECK(!state.told_patch);
+  app::end_frame(context);
+  CHECK((state.told_patch == launched.patch_session.current_patch()));
 }
 
 } // namespace

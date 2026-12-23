@@ -1,6 +1,5 @@
 #include "patch_session.hpp"
 
-#include "platform/host.hpp"
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -72,7 +71,6 @@ DocumentId PatchSession::place_document(const ym2612::Patch &patch,
   target->set_pinned(pinned);
   activate(target->id());
   assign_patch(*target, patch, std::move(source));
-  platform::host::current_patch_changed(target->patch());
   return target->id();
 }
 

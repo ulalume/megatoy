@@ -227,8 +227,7 @@ private:
   PatchDocument &create_document(bool pinned);
   /// Make the document active and keep it open when `pinned`.
   DocumentId show(PatchDocument &document, bool pinned);
-  void set_current_patch(const ym2612::Patch &patch, PatchSource source);
-  /// What set_current_patch() does to the document.
+  /// Shows `patch` as what `source` holds.
   void assign_patch(PatchDocument &document, const ym2612::Patch &patch,
                     PatchSource source, bool remember = true);
   void assign_default_patch(PatchDocument &document);

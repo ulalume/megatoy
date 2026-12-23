@@ -3,16 +3,10 @@
 #include "app/save_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "platform/host.hpp"
 #include <utility>
 
 namespace app {
 namespace {
-
-void sync_patch_url(AppContext &ctx) {
-  platform::host::current_patch_changed(
-      ctx.services.patch_session.current_patch());
-}
 
 /// Puts the active document back to one side of `step`: its contents, and
 /// its file where the step gave it another or none.
@@ -28,7 +22,6 @@ void restore(AppContext &ctx, const History::Step *step,
   } else {
     session.restore_contents(session.active_document_id(), snapshot.patch);
   }
-  sync_patch_url(ctx);
 }
 
 } // namespace
@@ -41,9 +34,7 @@ void begin_change(AppContext &ctx, const std::string &label,
 
 void commit_change(AppContext &ctx) {
   auto &session = ctx.services.patch_session;
-  if (ctx.services.history().commit(session.capture_snapshot())) {
-    sync_patch_url(ctx);
-  }
+  ctx.services.history().commit(session.capture_snapshot());
   session.pin_modified_documents();
 }
 
@@ -121,9 +112,7 @@ void reload_from_disk(AppContext &ctx, patches::DocumentId document,
   auto &history = ctx.services.histories[document];
   history.begin("Reload from Disk", {}, open->capture_snapshot());
   session.accept_disk_version(document, patch, /*replace=*/true);
-  if (history.commit(open->capture_snapshot())) {
-    sync_patch_url(ctx);
-  }
+  history.commit(open->capture_snapshot());
 }
 
 void follow_outside_changes(AppContext &ctx, bool check_outside_files) {

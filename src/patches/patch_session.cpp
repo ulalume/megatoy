@@ -1,7 +1,6 @@
 #include "patch_session.hpp"
 
 #include "formats/patch_io.hpp"
-#include "platform/host.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <system_error>
@@ -45,7 +44,6 @@ bool PatchSession::activate(DocumentId id) {
   }
   active_id_ = id;
   remember_last_patch();
-  platform::host::current_patch_changed(document->patch());
   return true;
 }
 
@@ -157,7 +155,7 @@ bool PatchSession::restore_patch(const std::filesystem::path &relative_path) {
       !repository_->load_patch(*entry, patch)) {
     return false;
   }
-  set_current_patch(patch, source_of(*entry));
+  assign_patch(active_document(), patch, source_of(*entry));
   return true;
 }
 
@@ -169,12 +167,6 @@ PatchSession::find_entry(const std::string &relative_path) const {
 const PatchEntry *
 PatchSession::document_entry(const PatchDocument &document) const {
   return repository_->find_entry(document.source());
-}
-
-void PatchSession::set_current_patch(const ym2612::Patch &patch,
-                                     PatchSource source) {
-  assign_patch(active_document(), patch, std::move(source));
-  platform::host::current_patch_changed(current_patch());
 }
 
 void PatchSession::assign_patch(PatchDocument &document,

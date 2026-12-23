@@ -118,7 +118,7 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
   auto &document = active_document();
   if (loaded.status == formats::PatchLoadStatus::Success &&
       loaded.patches.size() == 1) {
-    set_current_patch(loaded.patches.front(), {written, {}});
+    assign_patch(document, loaded.patches.front(), {written, {}});
   } else {
     document.patch().name = written.stem().string();
     set_source(document, {written, {}});
