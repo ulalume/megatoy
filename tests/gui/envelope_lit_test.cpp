@@ -2,6 +2,7 @@
 #include "gui/components/patch_editor.hpp"
 #include "support/app.hpp"
 #include "support/app_ui.hpp"
+#include "support/headless_imgui.hpp"
 #include "support/test.hpp"
 
 namespace {
@@ -91,6 +92,27 @@ TEST_CASE("Quick Edit lights an operator for one frame, selected or not") {
   CHECK(lit(states[0].echoed, OperatorField::DecayRate) == SliderState::Hover);
   CHECK(lit(states[2].echoed, OperatorField::SustainLevel) ==
         SliderState::None);
+}
+
+TEST_CASE("an operator folded to its graph is no longer lit") {
+  App app;
+  AppUi window{app};
+  HeadlessImGui imgui;
+  ui::DocumentUi drawn_ui;
+  app::OperatorEdit edit;
+  const ui::DrawnDocument drawn{window.context,
+                                app.services.patch_session.active_document(),
+                                drawn_ui, edit};
+  auto &state = drawn_ui.envelope_states[1];
+  lit(state.own, OperatorField::TotalLevel) = SliderState::Active;
+  lit(state.handles, OperatorField::AttackRate) = SliderState::Active;
+  ImGui::NewFrame();
+  ImGui::Begin("Operators");
+  ui::render_operator_editor(drawn, 1, {}, true);
+  ImGui::End();
+  ImGui::Render();
+  CHECK(dark(state.own));
+  CHECK(dark(state.handles));
 }
 
 } // namespace

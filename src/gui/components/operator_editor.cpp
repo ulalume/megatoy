@@ -557,7 +557,8 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
 
   if (folded) {
     graph(false);
-    envelope_state.handles = {};
+    // Its sliders and handles are not there to be let go of.
+    envelope_state.own = envelope_state.handles = {};
     envelope_state.handle_active = false;
     end_envelope_image();
     return;
