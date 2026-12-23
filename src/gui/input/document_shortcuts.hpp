@@ -7,7 +7,7 @@ struct AppContext;
 namespace ui {
 
 /// Whether Cmd/Ctrl and `key` alone were pressed, for the app rather than for
-/// a text box.
+/// a text box or a dialog.
 bool pressed_with_command(ImGuiKey key);
 
 /// Cmd/Ctrl+W closes the panel that has the keyboard. From an editor window

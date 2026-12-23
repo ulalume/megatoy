@@ -224,8 +224,7 @@ void render_search_button() {
     row.open = !row.open;
     row.focus = row.open;
   }
-  if (pressed_with_command(ImGuiKey_F) &&
-      ImGui::GetTopMostPopupModal() == nullptr) {
+  if (pressed_with_command(ImGuiKey_F)) {
     row.open = true;
     row.focus = true;
   }

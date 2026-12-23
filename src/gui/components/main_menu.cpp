@@ -292,7 +292,8 @@ void menu_popup_below(UiContext &ctx, ImVec2 min, ImVec2 max) {
 
 void handle_menu_shortcuts(UiContext &ctx) {
   const ImGuiIO &io = ImGui::GetIO();
-  if (!(io.KeyCtrl || io.KeySuper) || !ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+  if (!(io.KeyCtrl || io.KeySuper) || !ImGui::IsKeyPressed(ImGuiKey_S, false) ||
+      ImGui::GetTopMostPopupModal() != nullptr) {
     return;
   }
   if (io.KeyShift) {

@@ -1,6 +1,7 @@
 #include "history_shortcuts.hpp"
 #include "app/document_actions.hpp"
 #include <imgui.h>
+#include <imgui_internal.h>
 
 namespace ui {
 
@@ -8,6 +9,7 @@ void handle_history_shortcuts(AppContext &app_context) {
   const auto &io = ImGui::GetIO();
   // A control still held is making a change that is not a step to undo yet.
   if (io.WantTextInput || ImGui::IsAnyItemActive() ||
+      ImGui::GetTopMostPopupModal() != nullptr ||
       !(io.KeyCtrl || io.KeySuper)) {
     return;
   }
