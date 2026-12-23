@@ -354,11 +354,9 @@ bool patch_row_selectable(const patches::PatchEntry &item, bool selected) {
   ImGui::SetCursorScreenPos(
       ImVec2(pos.x - (window->WindowPadding.x - ui::scale::px(1.0f)), pos.y));
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 0.0f);
-  const bool clicked =
-      ImGui::Selectable("##patch", selected,
-                        ImGuiSelectableFlags_AllowDoubleClick |
-                            ImGuiSelectableFlags_SpanAvailWidth,
-                        ImVec2(0.0f, height));
+  const bool clicked = ImGui::Selectable("##patch", selected,
+                                         ImGuiSelectableFlags_AllowDoubleClick,
+                                         ImVec2(0.0f, height));
   ImGui::PopStyleVar();
 
   // Centred under a folder's arrow, which stands a text height wide; the
