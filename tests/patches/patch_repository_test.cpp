@@ -179,9 +179,10 @@ TEST_CASE("unlisted files") {
 
   const auto repository = library.open();
   const auto entry = entry_at(repository, folder);
-  CHECK(repository.unlisted_files(entry) == std::optional<std::size_t>(2));
+  CHECK(patches::unlisted_files(entry.full_path) ==
+        std::optional<std::size_t>(2));
   // Too many to look at all of.
-  CHECK(!repository.unlisted_files(entry, 3));
+  CHECK(!patches::unlisted_files(entry.full_path, 3));
 }
 
 } // namespace

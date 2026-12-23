@@ -272,7 +272,7 @@ static void perform_patch_deletion(AppContext &ctx,
       kept.reset();
     }
   } else {
-    kept = session.repository().keep_for_restore(entry);
+    kept = patches::keep_for_restore(entry.full_path);
     if (!session.delete_patch(entry, &detached)) {
       megatoy::status::error("Could not delete \"" + entry.name + "\".");
       return;
@@ -300,8 +300,8 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
       : patches == 0 ? "the folder"
                      : "the folder and the " + std::to_string(patches) +
                            (patches == 1 ? " patch" : " patches") + " in it";
-  const auto unlisted =
-      folder ? repository.unlisted_files(entry) : std::optional<std::size_t>(0);
+  const auto unlisted = folder ? patches::unlisted_files(entry.full_path)
+                               : std::optional<std::size_t>(0);
   const std::string others =
       !unlisted ? "\n\nIt may also hold files the Library does not show, "
                   "which go with it."

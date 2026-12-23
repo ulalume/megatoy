@@ -167,7 +167,7 @@ TEST_CASE("undo") {
       relative_of(repository, folder / "snare.dmp"), {.star_rating = 3}));
   repository.refresh();
   const auto snare = entry_at(repository, folder / "snare.dmp");
-  const auto kept = repository.keep_for_restore(snare);
+  const auto kept = patches::keep_for_restore(snare.full_path);
   CHECK(kept.has_value());
   CHECK(repository.delete_patch(snare));
   CHECK(!fs::exists(folder / "snare.dmp"));
@@ -190,7 +190,7 @@ TEST_CASE("undo") {
   repository.refresh();
   const auto kit = entry_at(repository, folder / "kit");
   CHECK(repository.can_delete_patch(kit));
-  const auto kept_kit = repository.keep_for_restore(kit);
+  const auto kept_kit = patches::keep_for_restore(kit.full_path);
   CHECK(kept_kit.has_value());
   CHECK(kept_kit->is_directory);
   CHECK(repository.delete_patch(kit));
@@ -202,7 +202,7 @@ TEST_CASE("undo") {
   CHECK(x.metadata->star_rating == 3);
 
   // Too large to keep: no undo offered.
-  CHECK(!repository.keep_for_restore(kit, 1).has_value());
+  CHECK(!patches::keep_for_restore(kit.full_path, 1).has_value());
 
   // The workspace folder itself is only taken out of the workspace.
   CHECK(!repository.can_delete_patch(entry_at(repository, folder)));

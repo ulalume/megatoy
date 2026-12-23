@@ -88,6 +88,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/patch_lab_sources.cpp
   src/patches/patch_tree_navigation.cpp
   src/patches/patch_tree_flatten.cpp
+  src/patches/patch_files.cpp
   src/patches/patch_filter.cpp
   src/patches/instrument_icons.cpp
   src/patches/import_pipeline.cpp
