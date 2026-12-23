@@ -2,6 +2,7 @@
 
 #include "gui/components/common.hpp"
 #include "gui/components/modal.hpp"
+#include "gui/ui_scale.hpp"
 #include "web/folder_import.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -43,7 +44,7 @@ void progress_bar(std::uint64_t part, std::uint64_t total, bool known = true) {
           ? 0.0f
           : std::clamp(static_cast<float>(part) / static_cast<float>(total),
                        0.0f, 1.0f);
-  ImGui::ProgressBar(fraction, ImVec2(360, 0));
+  ImGui::ProgressBar(fraction, ImVec2(ui::scale::px(360.0f), 0.0f));
 }
 
 std::string format_megabytes(std::uint64_t bytes) {
@@ -63,7 +64,7 @@ void render_selection(const FolderSelectionProgress &selection) {
   const auto scanned = static_cast<unsigned long long>(selection.scanned);
   const auto total = static_cast<unsigned long long>(selection.total);
   if (waiting) {
-    ImGui::TextUnformatted("Choose a folder to folder.");
+    ImGui::TextUnformatted("Choose a folder to import.");
     ImGui::TextDisabled("Large folders can take the browser a while to "
                         "read after you choose.");
     ImGui::TextDisabled("You can close this dialog; the import will continue.");
