@@ -4,6 +4,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "app/document_actions.hpp"
 #include "core/status.hpp"
+#include "gui/fonts/megatoy_icons.hpp"
 #include "gui/image/texture_utils.hpp"
 #include "gui/native_menu.hpp"
 #include "gui/os_file_drop.hpp"
@@ -234,6 +235,14 @@ public:
     return ImRect(kAway, kAway);
   }
 
+  /// Whether find() finds it.
+  bool has(std::string_view name, std::string_view window) {
+    return std::ranges::any_of(imgui_items(), [&](const ImGuiItem &item) {
+      return item.is(name) && item.rect.GetArea() > 0.0f &&
+             item.window.find(window) != std::string::npos;
+    });
+  }
+
   void hover(std::string_view name, std::string_view window = "", int nth = 0) {
     point_at(find(name, window, nth).GetCenter());
   }
@@ -256,6 +265,62 @@ public:
   ImVec2 operator_frame(int op) {
     const ImRect graph = find("EnvelopeImage", kEditor, op);
     return ImVec2(graph.Min.x - 4.0f, graph.GetCenter().y);
+  }
+  /// Points at a handle of an operator's graph, which is there only while no
+  /// other is nearer to the pointer.
+  void hover_handle(std::string_view name, int op) {
+    const ImRect graph = find("EnvelopeImage", kEditor, op);
+    for (float y = 0.1f; y < 1.0f; y += 0.2f) {
+      for (float x = 0.025f; x < 1.0f; x += 0.05f) {
+        point_at(ImVec2(graph.Min.x + graph.GetWidth() * x,
+                        graph.Min.y + graph.GetHeight() * y));
+        for (const ImGuiItem &item : imgui_items()) {
+          if (item.is(name) && graph.Overlaps(item.rect)) {
+            point_at(item.rect.GetCenter());
+            return;
+          }
+        }
+      }
+    }
+    find(name, kEditor);
+    leave();
+  }
+  /// Shows the item under the pointer pointed at, then held and moved by
+  /// `travel`.
+  void shoot_drag(const std::string &name, ImVec2 travel) {
+    const ImVec2 from = ImGui::GetIO().MousePos;
+    const auto shoot = [&](const std::string &how) {
+      shot(name + how, 0);
+      shot(name + how + ", a frame later", 1);
+      shot(name + how + ", still");
+    };
+    shoot(" pointed at");
+    hold(true);
+    point_at(ImVec2(from.x + travel.x, from.y + travel.y));
+    shoot(" held");
+    hold(false);
+    leave();
+    shoot(" let go");
+  }
+  /// Selects OP1 to OP4 by `slots`.
+  void select(std::initializer_list<int> slots) {
+    press(ImGuiKey_Escape);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true);
+    for (const int slot : slots) {
+      click_at(operator_frame(slot));
+    }
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false);
+    frame();
+  }
+  /// Holds the keys at `places` as typing sees them, and lets go of the rest.
+  void hold_keys(std::initializer_list<SDL_Scancode> places) {
+    auto *keys = const_cast<bool *>(SDL_GetKeyboardState(nullptr));
+    std::fill_n(keys, static_cast<int>(SDL_SCANCODE_COUNT), false);
+    for (const SDL_Scancode place : places) {
+      keys[place] = true;
+    }
+    frame();
+    app.transport->render_ac_peak(735);
   }
   /// The patch or the bank's instrument listed at `path`, in an editor of its
   /// own.
@@ -389,6 +454,129 @@ void envelope(Stage &s) {
   s.hold(false);
 }
 
+constexpr const char *kEnvelopeSliders[] = {
+    "TL##Total Level",   "AR##Attack Rate",  "DR##Decay Rate",
+    "SL##Sustain Level", "SR##Sustain Rate", "RR##Release Rate"};
+constexpr const char *kEnvelopeHandles[] = {"attack_peak", "decay_knee",
+                                            "sustain_rate", "release_rate"};
+
+void operator_sliders(Stage &s) {
+  s.select({1, 2, 3});
+  for (const char *slider : kEnvelopeSliders) {
+    s.hover(slider, kEditor, 1);
+    s.shoot_drag(slider, ImVec2(0.0f, 25.0f));
+  }
+  s.click("SSG-EG", kEditor, 1);
+  for (const char *slider :
+       {"SSG EG Type", "Key Scale", "Multiple", "Detune"}) {
+    s.hover(slider, kEditor, 1);
+    s.shoot_drag(slider, ImVec2(20.0f, 0.0f));
+  }
+  s.select({});
+  s.hover("SL##Sustain Level", kEditor, 0);
+  s.shoot_drag("one alone", ImVec2(0.0f, -25.0f));
+  s.hover("SSG EG Type", kEditor, 0);
+  s.shoot_drag("disabled", ImVec2(20.0f, 0.0f));
+  s.prefs.multi_operator_edit_absolute = true;
+  s.select({0, 3});
+  s.hover("TL##Total Level", kEditor, 0);
+  s.shoot_drag("the same on both", ImVec2(0.0f, 25.0f));
+  s.session.playback().operator_enable[3] = false;
+  s.hover("DR##Decay Rate", kEditor, 0);
+  s.shoot_drag("one of two muted", ImVec2(0.0f, 25.0f));
+  s.hover("DR##Decay Rate", kEditor, 3);
+  s.shoot_drag("muted", ImVec2(0.0f, 25.0f));
+}
+
+void envelope_handles(Stage &s) {
+  s.select({0, 2});
+  for (const char *handle : kEnvelopeHandles) {
+    s.hover_handle(handle, 0);
+    s.shoot_drag(handle, ImVec2(15.0f, 10.0f));
+  }
+  s.hover_handle("decay_knee", 1);
+  s.shoot_drag("one alone", ImVec2(15.0f, 10.0f));
+  s.instrument().operators[0].ssg_enable = true;
+  for (const char *handle : kEnvelopeHandles) {
+    s.hover_handle(handle, 0);
+    s.shoot_drag(std::string("SSG-EG ") + handle, ImVec2(-10.0f, 10.0f));
+  }
+}
+
+void patch_sliders(Stage &s) {
+  constexpr const char *kSliders[] = {"Feedback", "Algorithm",
+                                      "Amplitude Modulation Sensitivity",
+                                      "Frequency Modulation Sensitivity"};
+  for (const bool lfo : {false, true}) {
+    s.session.playback().lfo_enable = lfo;
+    for (const char *slider : kSliders) {
+      s.hover(slider, kEditor);
+      s.shoot_drag(slider + std::string(lfo ? " with" : " without") + " LFO",
+                   ImVec2(25.0f, 0.0f));
+    }
+  }
+  s.hover(ICON_MEGATOY_UNDO "##undo");
+  s.shot("undo pointed at", 60);
+}
+
+void save_buttons(Stage &s) {
+  s.hover("Save Version", kEditor);
+  s.shot("nothing to save", 60);
+  s.hold(true);
+  s.shot("nothing to save, pressed");
+  s.hold(false);
+  s.hover(ICON_MEGATOY_REDO "##redo");
+  s.shot("nothing to do again", 60);
+  s.instrument().feedback = 6;
+  s.hover("Save Version", kEditor);
+  s.shot("save", 60);
+  s.hover("Save As...", kEditor);
+  s.shot("save as", 60);
+  s.open("patches/Bass/pluck.dmp");
+  s.instrument().feedback = 1;
+  s.hover("Overwrite", kEditor);
+  s.shot("in place", 60);
+  app::new_patch(s.app.context);
+  s.frames(3);
+  s.hover("Save As...", kEditor);
+  s.shot("untitled", 60);
+}
+
+void rating(Stage &s) {
+  const ImVec2 stars = s.find("##rating", kEditor).GetCenter();
+  s.point_at(stars);
+  s.shoot_drag("three", ImVec2(1.0f, 0.0f));
+  s.point_at(stars);
+  s.shoot_drag("none", ImVec2(-200.0f, 0.0f));
+}
+
+/// At a width for as many columns of operators as the scene has room for.
+void columns(Stage &s) {
+  s.prefs.show_quick_edit = true;
+  s.prefs.show_mml = true;
+  s.shot("none selected");
+  s.select({0, 2});
+  s.shot("two selected");
+  for (const char *slider : {"TL##Total Level", "SR##Sustain Rate"}) {
+    s.hover(slider, kEditor, 0);
+    s.shoot_drag(slider, ImVec2(0.0f, -20.0f));
+  }
+  s.hover_handle("decay_knee", 0);
+  s.shoot_drag("handle", ImVec2(12.0f, 8.0f));
+  for (const char *slider : {"AMS", "Amplitude Modulation Sensitivity", "FMS",
+                             "ALG", "Algorithm", "Volume", "Release"}) {
+    if (!s.has(slider, kEditor)) {
+      continue;
+    }
+    s.hover(slider, kEditor);
+    s.shoot_drag(slider, ImVec2(20.0f, 0.0f));
+  }
+  s.hover("RR##Release Rate", kEditor, 0);
+  s.frame();
+  s.press(ImGuiKey_Escape);
+  s.shot("folded under the pointer");
+}
+
 void tools(Stage &s) {
   s.click("Quick Edit");
   s.shot("quick edit");
@@ -400,6 +588,31 @@ void tools(Stage &s) {
   s.shot("undone", 60);
   s.click("MML");
   s.shot("MML");
+}
+
+void quick_edit(Stage &s) {
+  s.prefs.show_quick_edit = true;
+  s.prefs.show_mml = true;
+  s.instrument().operators[2].enable = false;
+  s.frames(3);
+  for (const char *slider :
+       {"Volume", "Brightness", "Attack", "Decay", "Release"}) {
+    s.hover(slider, kEditor);
+    s.shoot_drag(slider, ImVec2(-30.0f, 0.0f));
+  }
+  const ImRect sketch = s.find("##quick_edit_sketch", kEditor);
+  int place = 0;
+  for (const float y : {0.2f, 0.5f, 0.8f}) {
+    for (const float x : {0.1f, 0.25f, 0.4f, 0.7f, 0.9f}) {
+      s.point_at(ImVec2(sketch.Min.x + sketch.GetWidth() * x,
+                        sketch.Min.y + sketch.GetHeight() * y));
+      s.shoot_drag("sketch " + std::to_string(++place), ImVec2(12.0f, -9.0f));
+    }
+  }
+  s.click("Copy to Clipboard", kEditor);
+  s.shot("copied");
+  s.click("Quick Edit", kEditor);
+  s.shot("MML alone", 30);
 }
 
 void wheel(Stage &s) {
@@ -513,6 +726,59 @@ void patch_lab(Stage &s) {
   s.shot("result chosen");
 }
 
+void patch_lab_settings(Stage &s) {
+  s.click("##patch_lab_switch");
+  s.click("##row", kLab, 1);
+  for (const char *slider : {"Variation Depth", "Probability"}) {
+    s.hover(slider, kLab);
+    s.shoot_drag(slider, ImVec2(150.0f, 0.0f));
+  }
+  s.click("Allow algorithm change", kLab);
+  s.click("##generate");
+  s.shot("mutated");
+  s.click("##row", kLab, 2);
+  s.hover("##slot", kLab, 0);
+  s.shot("no source", 60);
+  s.click("##slot", kLab, 0);
+  s.type("s");
+  s.shot("sources found");
+  s.press(ImGuiKey_Backspace);
+  s.shot("every source");
+  const std::string document = std::to_string(s.session.active_document_id());
+  s.click("##row", "##Combo", 0);
+  s.hover("##slot", kLab, 0);
+  s.shot("a document " + document, 60);
+  const ImVec2 from = s.find("patches/bank.opm", kLibrary).GetCenter();
+  s.click_at(from);
+  const ImVec2 row = s.find("patches/bank.opm/0_voice 5", kLibrary).GetCenter();
+  s.point_at(row);
+  s.hold(true);
+  s.point_at(ImVec2(row.x, row.y - 10.0f));
+  s.hover("##slot", kLab, 1);
+  s.shot("dragged over a slot");
+  s.hold(false);
+  s.leave();
+  s.click("Blend", kLab);
+  s.click("Interpolate algorithm", kLab);
+  s.hover("Blend##amount", kLab);
+  s.shoot_drag("amount", ImVec2(150.0f, 0.0f));
+  s.click("##generate");
+  s.shot("blended");
+  s.click("Pick", kLab);
+  s.click("##generate");
+  s.shot("picked");
+  s.click("##row", kLab, 4);
+  s.shot("blend chosen");
+  s.click("##row", kLab, 5);
+  s.shot("mutation chosen");
+  s.click("##row", kLab, 2);
+  s.click("##slot", kLab, 1);
+  s.click("patches/Bass/deep.dmp", "##Combo");
+  write_text(s.app.root / "patches" / "Bass" / "deep.dmp", "unreadable");
+  s.click("##generate");
+  s.shot("unreadable source");
+}
+
 void preferences(Stage &s) {
   s.app.state.open_preferences = true;
   s.shot("appearance");
@@ -531,7 +797,8 @@ void preferences(Stage &s) {
   s.shot("custom keys");
   s.click("##piano", kPreferences);
   s.shot("key waited for");
-  s.prefs.midi_keyboard_layout = 1;
+  s.prefs.midi_keyboard_layout =
+      static_cast<int>(ui::TypingKeyboardLayout::TwoKeyboards);
   s.shot("two keyboards");
 }
 
@@ -540,10 +807,51 @@ void keyboard(Stage &s) {
   s.click("##Scale", kKeyboard);
   s.shot("scales");
   s.press(ImGuiKey_Escape);
-  s.prefs.midi_keyboard_layout = 1;
+  s.prefs.midi_keyboard_layout =
+      static_cast<int>(ui::TypingKeyboardLayout::TwoKeyboards);
   s.shot("two keyboards");
   s.click("##octave_up", kKeyboard);
   s.shot("octave up");
+}
+
+void keyboard_settings(Stage &s) {
+  const auto pick = [&s](const char *list, const char *item) {
+    s.click(list, kKeyboard);
+    s.click(item, "##Combo");
+    s.shot(item);
+  };
+  pick("##Scale", "Major (Ionian)");
+  pick("##Key", "F#");
+  s.hold_keys({SDL_SCANCODE_A, SDL_SCANCODE_D});
+  s.shot("typed", 1);
+  s.hold_keys({SDL_SCANCODE_PERIOD});
+  s.shot("octave typed");
+  s.hold_keys({});
+  pick("##Scale", "Hirajoshi");
+  pick("##Key", "A#");
+  s.hover("##Typing", kKeyboard);
+  s.shoot_drag("octave", ImVec2(30.0f, 0.0f));
+  s.prefs.midi_keyboard_layout =
+      static_cast<int>(ui::TypingKeyboardLayout::TwoKeyboards);
+  s.shot("two keyboards");
+  s.hover("##Typing", kKeyboard, 1);
+  s.shoot_drag("lowest octave", ImVec2(-200.0f, 0.0f));
+  s.hover("##octave_down", kKeyboard, 1);
+  s.shot("none lower", 60);
+  s.click("##octave_up", kKeyboard, 1);
+  s.shot("bars stacked");
+  pick("##Scale", "Chromatic");
+  // As an older file may have them.
+  s.prefs.midi_keyboard_scale = 99;
+  s.prefs.midi_keyboard_key = -3;
+  s.prefs.midi_keyboard_typing_octave = 12;
+  s.prefs.midi_keyboard_typing_upper_octave = -1;
+  s.shot("out of range");
+  pick("##Key", "D");
+  s.click("##soft_keyboard_switch");
+  s.hold_keys({SDL_SCANCODE_Z});
+  s.shot("typed unseen", 1);
+  s.hold_keys({});
 }
 
 /// Holds a key of the soft keyboard while `frames` are drawn and heard.
@@ -572,6 +880,19 @@ void footer(Stage &s) {
     s.shot(button);
     s.press(ImGuiKey_Escape);
   }
+  s.hover("##audio_load", "##footer_bar");
+  s.shot("load pointed at", 60);
+  s.click("##operators", "##footer_bar");
+  for (const char *op : {"OP2", "OP4"}) {
+    s.click(op, "##Popup");
+  }
+  s.shot("carriers muted");
+  s.press(ImGuiKey_Escape);
+  s.click("##lfo", "##footer_bar");
+  s.click("LFO Enabled", "##Popup");
+  s.hover("Frequency", "##Popup");
+  s.shoot_drag("LFO's rate", ImVec2(20.0f, 0.0f));
+  s.press(ImGuiKey_Escape);
   s.click("##soft_keyboard_switch");
   s.shot("no keyboard");
   s.click("##waveform_switch");
@@ -620,6 +941,37 @@ void documents(Stage &s) {
   s.shot("closing a changed one");
   s.click("Discard Changes");
   s.shot("discarded");
+}
+
+void open_patches(Stage &s) {
+  s.app.state.open_preferences = true;
+  s.open("patches/Bass/pluck.dmp");
+  s.instrument().feedback = 5;
+  s.click("patches/bank.opm", kLibrary);
+  s.click("patches/bank.opm/0_voice 5", kLibrary);
+  const auto row = [&s](const char *name, int nth) {
+    s.click("##open_patches");
+    s.hover(name, "##Popup", nth);
+  };
+  for (int nth = 0; nth < 4; ++nth) {
+    row("##row", nth);
+    s.shot("row " + std::to_string(nth));
+    s.press(ImGuiKey_Escape);
+  }
+  row("##row", 1);
+  s.hover("##close", "##Popup", 1);
+  s.shot("close pointed at");
+  s.hold(true);
+  s.hold(false);
+  s.leave();
+  s.shot("closed");
+  for (int nth = 0; nth < 4; ++nth) {
+    row("##row", nth);
+    s.hold(true);
+    s.hold(false);
+    s.leave();
+    s.shot("chosen " + std::to_string(nth));
+  }
 }
 
 void dialogs(Stage &s) {
@@ -710,7 +1062,16 @@ const Scene kScenes[] = {
     {"operators", operators},
     {"operator drag", operator_drag},
     {"envelope", envelope},
+    {"operator sliders", operator_sliders},
+    {"envelope handles", envelope_handles},
+    {"patch sliders", patch_sliders},
+    {"save buttons", save_buttons},
+    {"rating", rating},
+    {"one column", columns, {390, 2600}},
+    {"two columns", columns, {1000, 1800}},
+    {"four columns", columns, {1900, 1200}},
     {"tools", tools, {1600, 1400}},
+    {"quick edit", quick_edit, {1600, 1400}},
     {"wheel", wheel, {1600, 700}},
     {"library", library},
     {"library menus", library_menus},
@@ -718,14 +1079,17 @@ const Scene kScenes[] = {
     {"library search", library_search},
     {"library drag", library_drag},
     {"patch lab", patch_lab, {1600, 1400}},
+    {"patch lab settings", patch_lab_settings, {1600, 1400}},
     {"preferences", preferences},
     {"keyboard", keyboard},
+    {"keyboard settings", keyboard_settings},
     {"sound", sound},
     {"footer", footer},
     {"menus", menus},
     {"about", about},
     {"change log", change_log},
     {"documents", documents},
+    {"open patches", open_patches},
     {"dialogs", dialogs},
     {"toasts", toasts},
     {"dark", dark},
