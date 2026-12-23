@@ -186,7 +186,8 @@ bool name_field(const char *label, const char *hint, std::string &name,
     ImGui::SetKeyboardFocusHere();
   }
   ImGui::SetNextItemWidth(width);
-  return ImGui::InputTextWithHint(label, hint, &name, flags);
+  return ImGui::InputTextWithHint(label, hint, &name,
+                                  flags | ImGuiInputTextFlags_AutoSelectAll);
 }
 
 void warning_line(std::string_view message) {
