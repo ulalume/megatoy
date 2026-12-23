@@ -145,7 +145,9 @@ void PatchSession::follow_relocation(const Relocation &relocation,
       set_document_selection_path(*document, relative.generic_string() +
                                                  follower.selection_suffix);
     }
-    if (renamed) {
+    // An instrument of a bank has a name of its own; a package is one patch.
+    if (renamed && (!formats::holds_several_patches(moved) ||
+                    formats::lowercase_extension(moved) == ".ginpkg")) {
       document->set_file_identity(moved);
     }
   }

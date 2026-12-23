@@ -229,6 +229,28 @@ TEST_CASE("rename and move follow inactive documents") {
         env.relative(kit) + "/latest");
 }
 
+TEST_CASE("an instrument keeps its name when its bank is renamed") {
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto bank = env.folder / "pads" / "bank.mml";
+  auto patch = make_patch(3);
+  patch.name = "warm";
+  fs::create_directories(bank.parent_path());
+  CHECK(formats::write_patch(patch, bank));
+  session.repository().refresh();
+  const auto instrument =
+      open_behind(session, env.entry_at(bank).children.front());
+  const auto *document = session.find_document(instrument);
+  CHECK(document->patch().name == "warm");
+
+  CHECK(session.rename_patch(env.entry_at(bank), "kit"));
+  CHECK(document->patch().name == "warm");
+  CHECK(session.rename_patch(env.entry_at(env.folder / "pads"), "shelf"));
+  CHECK(document->patch().name == "warm");
+  CHECK(!document->is_modified());
+  CHECK(session.document_entry(*document) != nullptr);
+}
+
 TEST_CASE("delete clears every document showing it") {
   LaunchedEnvironment env;
   auto &session = env.session;
