@@ -797,11 +797,20 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
   }
 }
 
-/// A tab the editors' list holds: an open document, or Preferences when no
-/// document is given, with the dock node it stands in and its place there.
+/// A row of the list of the editors' tabs: an open document, or Preferences
+/// when no document is given.
 struct ListedTab {
   std::optional<patches::DocumentId> document;
-  ImGuiWindow *window;
+  ImGuiWindow *window = nullptr;
+  const char *icon = nullptr;
+  float icon_scale = 1.0f;
+  bool icon_muted = false;
+  std::string name;
+  bool active = false;
+  bool preview = false;
+  bool modified = false;
+  bool closable = false;
+  /// The dock node it stands in and its place there.
   const ImGuiDockNode *node = nullptr;
   int order = 0;
 };
@@ -815,14 +824,28 @@ ImGuiWindow *preferences_window() {
 /// The open documents and Preferences in the order their tabs show: dock
 /// node by dock node from the top left, then along each node's tabs.
 std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
+  const auto &session = ctx.services.patch_session;
   std::vector<ListedTab> tabs;
-  for (const auto &document : ctx.services.patch_session.documents()) {
-    tabs.push_back(
-        {document->id(), ImGui::FindWindowByName(
-                             document_window_title(ctx, *document).c_str())});
+  for (const auto &document : session.documents()) {
+    const char *icon = document_icon(session, *document);
+    // The icon muted, as the browser shows it, for a patch without one.
+    tabs.push_back({.document = document->id(),
+                    .window = ImGui::FindWindowByName(
+                        document_window_title(ctx, *document).c_str()),
+                    .icon = icon,
+                    .icon_scale = ui::kPatchRowIconScale,
+                    .icon_muted = std::string_view(icon) ==
+                                  patches::instrument_icons::none_glyph(),
+                    .name = document_label(*document),
+                    .active = document->id() == session.active_document_id(),
+                    .preview = !document->pinned(),
+                    .modified = document->is_modified(),
+                    .closable = session.can_close_document(document->id())});
   }
   if (ImGuiWindow *window = preferences_window()) {
-    tabs.push_back({std::nullopt, window});
+    tabs.push_back({.window = window,
+                    .icon = PREFERENCES_ICON,
+                    .name = PREFERENCES_TITLE});
   }
   for (ListedTab &tab : tabs) {
     ImGuiDockNode *node =
@@ -852,39 +875,6 @@ std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
                      return a.node->ID < b.node->ID;
                    });
   return tabs;
-}
-
-/// What a row of the list shows and does.
-struct ListedRow {
-  const char *icon = nullptr;
-  float icon_scale = 1.0f;
-  bool icon_muted = false;
-  std::string name;
-  bool active = false;
-  bool preview = false;
-  bool modified = false;
-  bool closable = false;
-};
-
-ListedRow listed_row(const patches::PatchSession &session,
-                     const ListedTab &tab) {
-  if (!tab.document) {
-    return {.icon = PREFERENCES_ICON,
-            .icon_scale = 1.0f,
-            .name = PREFERENCES_TITLE};
-  }
-  const auto *document = session.find_document(*tab.document);
-  const char *icon = document_icon(session, *document);
-  // Muted, as the browser shows it, for a patch without an icon.
-  return {.icon = icon,
-          .icon_scale = ui::kPatchRowIconScale,
-          .icon_muted =
-              std::string_view(icon) == patches::instrument_icons::none_glyph(),
-          .name = document_label(*document),
-          .active = *tab.document == session.active_document_id(),
-          .preview = !document->pinned(),
-          .modified = document->is_modified(),
-          .closable = session.can_close_document(*tab.document)};
 }
 
 /// How far a row's name starts from its left: the icon with the frame
@@ -926,7 +916,7 @@ bool square_close_button(ImGuiID id, const ImRect &bb) {
 /// One row of the list, as a patch row of the browser, its close button the
 /// mark of unsaved changes until the pointer is over the row. True when the
 /// row is chosen; `close` is set when its close button is pressed.
-bool listed_row_selectable(const ListedRow &row, float width, bool &close) {
+bool listed_row_selectable(const ListedTab &row, float width, bool &close) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ui::patch_row_height();
   const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -1004,12 +994,9 @@ void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
     return;
   }
   const auto tabs = tabs_in_order(ctx);
-  std::vector<ListedRow> rows;
   float name_width = 0.0f;
   for (const auto &tab : tabs) {
-    rows.push_back(listed_row(ctx.services.patch_session, tab));
-    name_width =
-        ImMax(name_width, ImGui::CalcTextSize(rows.back().name.c_str()).x);
+    name_width = ImMax(name_width, ImGui::CalcTextSize(tab.name.c_str()).x);
   }
   // Every row as wide as the widest name, as far as the screen's right
   // edge allows.
@@ -1019,11 +1006,10 @@ void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
       ImMin(listed_name_offset() + name_width +
                 ImGui::GetStyle().ItemInnerSpacing.x + ui::patch_row_height(),
             room);
-  for (std::size_t i = 0; i < tabs.size(); ++i) {
-    const ListedTab &tab = tabs[i];
+  for (const auto &tab : tabs) {
     ImGui::PushID(tab.document ? static_cast<int>(*tab.document) : -1);
     bool close = false;
-    const bool chosen = listed_row_selectable(rows[i], width, close);
+    const bool chosen = listed_row_selectable(tab, width, close);
     ImGui::PopID();
     if (tab.document) {
       if (close) {
