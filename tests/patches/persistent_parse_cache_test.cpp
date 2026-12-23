@@ -112,7 +112,14 @@ TEST_CASE("invalid files") {
   CHECK(!corrupted.lookup(container_path, 1, modified, "root").has_value());
   CHECK(!corrupted.dirty());
 
-  write_text(cache_path, R"({"version":1,"entries":[]})");
+  patches::PersistentParseCache written;
+  written.load(cache_path);
+  written.store(container_path, 1, modified, "root",
+                sample_subtree(container_path));
+  CHECK(written.save());
+  auto older = read_json(cache_path);
+  older["version"] = 1;
+  write_text(cache_path, older.dump());
   patches::PersistentParseCache wrong_version;
   wrong_version.load(cache_path);
   CHECK(!wrong_version.lookup(container_path, 1, modified, "root").has_value());
