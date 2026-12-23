@@ -23,42 +23,36 @@ void render_patch_drop_feedback(UiContext &ctx) {
 
   // Escape or a click outside cancels: picking nothing means the dropped file
   // is not loaded, which is what Cancel does.
-  auto picker =
+  const auto picker =
       begin_modal(kInstrumentPopupTitle, ModalDismiss::EscapeOrOutsideClick);
-  if (picker.dismissed) {
-    app::cancel_drop(ctx);
-  }
-  if (picker.visible) {
-    if (!drop.instruments.empty()) {
-      choice_combo(
-          "Instrument", drop.selected_instrument,
-          std::views::iota(0, static_cast<int>(drop.instruments.size())),
-          [&drop](int index) {
-            const auto &name =
-                drop.instruments[static_cast<std::size_t>(index)].name;
-            return name.empty() ? "(No name)" : name.c_str();
-          });
-      const Answer answer = answer_buttons("Load");
-      if (answer == Answer::Cancel) {
-        app::cancel_drop(ctx);
-      } else if (answer == Answer::Confirm) {
-        app::apply_dropped_patch(
-            ctx, static_cast<std::size_t>(drop.selected_instrument));
-      }
-    } else {
-      // The file was given up while the picker was open.
-      ImGui::TextUnformatted("Unsupported file format.");
-      align_buttons_right({dialog_button_width()});
-      if (ImGui::Button("OK", ImVec2(dialog_button_width(), 0))) {
-        app::cancel_drop(ctx);
-        ImGui::CloseCurrentPopup();
-      }
+  if (!picker.visible) {
+    if (!drop.instruments.empty() &&
+        !ImGui::IsPopupOpen(kInstrumentPopupTitle)) {
+      app::cancel_drop(ctx);
     }
+    return;
+  }
+  Answer answer = Answer::None;
+  if (drop.instruments.empty()) {
+    // Another file dropped meanwhile took the place of this one.
+    ImGui::CloseCurrentPopup();
+  } else {
+    choice_combo("Instrument", drop.selected_instrument,
+                 std::views::iota(0, static_cast<int>(drop.instruments.size())),
+                 [&drop](int index) {
+                   const auto &name =
+                       drop.instruments[static_cast<std::size_t>(index)].name;
+                   return name.empty() ? "(No name)" : name.c_str();
+                 });
+    answer = answer_buttons("Load");
+  }
+  end_modal();
 
-    end_modal();
-  } else if (!drop.instruments.empty() &&
-             !ImGui::IsPopupOpen(kInstrumentPopupTitle)) {
+  if (picker.dismissed || answer == Answer::Cancel) {
     app::cancel_drop(ctx);
+  } else if (answer == Answer::Confirm) {
+    app::apply_dropped_patch(
+        ctx, static_cast<std::size_t>(drop.selected_instrument));
   }
 }
 
