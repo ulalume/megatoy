@@ -192,4 +192,14 @@ void install(Hooks given) {
   }
 }
 
+void release_close_window_shortcut() {
+  @autoreleasepool {
+    for (NSMenuItem *item in [[NSApp windowsMenu] itemArray]) {
+      if ([item action] == @selector(performClose:)) {
+        [item setKeyEquivalent:@""];
+      }
+    }
+  }
+}
+
 } // namespace ui::native_menu

@@ -173,9 +173,7 @@ int main(int argc, char *argv[]) {
   services.initialize_app(state);
 
   MEGATOY_APP_STORAGE GuiManager gui(services.preference_manager);
-  if (gui.initialize("megatoy", 1000, 700)) {
-    gui.sync_imgui_ini();
-  } else {
+  if (!gui.initialize("megatoy", 1000, 700)) {
     std::cerr << "GUI manager failed to start; shutting down" << std::endl;
   }
   MEGATOY_APP_STORAGE ui::ViewState view;

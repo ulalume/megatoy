@@ -3,14 +3,11 @@
 #include "fonts/icon_font.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
-#include "gui/imgui_ini_bridge.hpp"
 #include "gui/input/key_positions.hpp"
 #include "gui/input/touch.hpp"
 #include "gui/layouts.hpp"
+#include "gui/native_menu.hpp"
 #include "gui/os_file_drop.hpp"
-#if defined(__APPLE__)
-#include "gui/mac_window_menu.hpp"
-#endif
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/styles/theme.hpp"
 #include "gui/tab_bar_lines.hpp"
@@ -25,7 +22,7 @@
 #include <filesystem>
 #include <imgui.h>
 #if defined(MEGATOY_PLATFORM_WEB)
-#define IMGUI_IMPL_OPENGL_ES3 1
+#include "gui/web_layout_storage.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #endif
@@ -34,33 +31,18 @@
 #include <imgui_internal.h>
 #include <iostream>
 #include <string>
+#include <utility>
 
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-#include <GLES2/gl2.h>
-#else
 #include <SDL3/SDL_opengl.h>
-#endif
-
-#if defined(_MSC_VER) && (_MSC_VER >= 1900) &&                                 \
-    !defined(IMGUI_DISABLE_WIN32_FUNCTIONS)
-#pragma comment(lib, "legacy_stdio_definitions")
-#endif
-
-GuiManager::GuiManager(PreferenceManager &preferences)
-    : preferences_(preferences), window_(nullptr), gl_context_(nullptr),
-      initialized_(false), window_id_(0), fullscreen_(false),
-      windowed_pos_x_(0), windowed_pos_y_(0), windowed_width_(0),
-      windowed_height_(0), first_frame_(true), first_end_frame_(false),
-      pending_imgui_ini_update_(false), imgui_ini_file_path_(),
-      theme_(ui::styles::ThemeId::Megatoy) {}
 
 GuiManager::~GuiManager() { shutdown(); }
 
-bool GuiManager::initialize(const std::string &window_title, int width,
-                            int height) {
-  if (initialized_) {
-    return true;
-  }
+bool GuiManager::initialize(const char *title, int width, int height) {
+  const auto fail = [this](const char *what) {
+    std::cerr << "Failed to " << what << ": " << SDL_GetError() << std::endl;
+    close_window();
+    return false;
+  };
 
   // The fingers drive the mouse instead: see ui::touch::drag_to_scroll().
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
@@ -81,101 +63,59 @@ bool GuiManager::initialize(const std::string &window_title, int width,
                                       true, all_lifted);
 #endif
   if (!SDL_Init(SDL_INIT_VIDEO)) {
-    std::cerr << "Failed to initialize SDL3: " << SDL_GetError() << std::endl;
-    return false;
+    return fail("initialize SDL3");
   }
-#if defined(__APPLE__)
-  megatoy::gui::release_close_window_shortcut();
-#endif
+  ui::native_menu::release_close_window_shortcut();
 
-  // Decide GL+GLSL versions
-#if defined(IMGUI_IMPL_OPENGL_ES2)
-  // GL ES 2.0 + GLSL 100
-  const char *glsl_version = "#version 100";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-#elif defined(MEGATOY_PLATFORM_WEB)
-  const char *glsl_version = "#version 300 es";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+  int context_flags = 0;
+  int profile = SDL_GL_CONTEXT_PROFILE_CORE;
+#if defined(MEGATOY_PLATFORM_WEB)
+  profile = SDL_GL_CONTEXT_PROFILE_ES;
+  constexpr int kGlVersion[] = {3, 0};
+  constexpr const char *kGlslVersion = "#version 300 es";
 #elif defined(__APPLE__)
-  // GL 3.2 + GLSL 150
-  const char *glsl_version = "#version 150";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,
-                      SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+  context_flags = SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG;
+  constexpr int kGlVersion[] = {3, 2};
+  constexpr const char *kGlslVersion = "#version 150";
 #else
-  // GL 3.0 + GLSL 130
-  const char *glsl_version = "#version 130";
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+  constexpr int kGlVersion[] = {3, 0};
+  constexpr const char *kGlslVersion = "#version 130";
 #endif
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, context_flags);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, profile);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, kGlVersion[0]);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, kGlVersion[1]);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
   SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 
-  Uint64 window_flags =
-      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-
-  window_ = SDL_CreateWindow(window_title.c_str(), width, height, window_flags);
+  window_ = SDL_CreateWindow(title, width, height,
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE |
+                                 SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (window_ == nullptr) {
-    std::cerr << "Failed to create SDL3 window: " << SDL_GetError()
-              << std::endl;
-    SDL_Quit();
-    return false;
+    return fail("create SDL3 window");
   }
   SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED,
                         SDL_WINDOWPOS_CENTERED);
 
   gl_context_ = SDL_GL_CreateContext(window_);
   if (gl_context_ == nullptr) {
-    std::cerr << "Failed to create OpenGL context: " << SDL_GetError()
-              << std::endl;
-    SDL_DestroyWindow(window_);
-    window_ = nullptr;
-    SDL_Quit();
-    return false;
+    return fail("create OpenGL context");
   }
-
   if (!SDL_GL_MakeCurrent(window_, gl_context_)) {
-    std::cerr << "Failed to make OpenGL context current: " << SDL_GetError()
-              << std::endl;
-    SDL_GL_DestroyContext(gl_context_);
-    gl_context_ = nullptr;
-    SDL_DestroyWindow(window_);
-    window_ = nullptr;
-    SDL_Quit();
-    return false;
+    return fail("make OpenGL context current");
   }
-
   if (!SDL_GL_SetSwapInterval(1)) {
     std::cerr << "Warning: unable to enable VSync: " << SDL_GetError()
               << std::endl;
   }
 
-  SDL_GetWindowPosition(window_, &windowed_pos_x_, &windowed_pos_y_);
-  SDL_GetWindowSize(window_, &windowed_width_, &windowed_height_);
-  window_id_ = SDL_GetWindowID(window_);
-
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGuiIO &io = ImGui::GetIO();
-  (void)io;
-
-  io.ConfigFlags |=
-      ImGuiConfigFlags_NavEnableKeyboard; // Enable Keyboard Controls
-  io.ConfigFlags |=
-      ImGuiConfigFlags_NavEnableGamepad; // Enable Gamepad Controls
-
-  io.ConfigFlags |= ImGuiConfigFlags_DockingEnable; // Enable Docking
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard |
+                    ImGuiConfigFlags_NavEnableGamepad |
+                    ImGuiConfigFlags_DockingEnable;
 #if defined(MEGATOY_PLATFORM_WEB)
   // On a phone a finger on a window's empty space means to scroll it.
   io.ConfigWindowsMoveFromTitleBarOnly = true;
@@ -188,7 +128,7 @@ bool GuiManager::initialize(const std::string &window_title, int width,
   if (!platform::host::has_keyboard_layout()) {
     ui::typed_characters().start_from_a_guess();
   }
-  ImGui_ImplOpenGL3_Init(glsl_version);
+  ImGui_ImplOpenGL3_Init(kGlslVersion);
 
   if (!platform::file_dialog::initialize()) {
     std::cerr << "Native File Dialog unavailable; directory picker disabled\n";
@@ -198,41 +138,33 @@ bool GuiManager::initialize(const std::string &window_title, int width,
   ui::window_chrome::attach(
       window_, preferences_.ui_preferences().use_system_title_bar);
 
-  sync_imgui_ini();
-  sync_web_imgui_ini();
-
-  initialized_ = true;
+  load_layout();
   return true;
 }
 
 void GuiManager::shutdown() {
-  if (!initialized_) {
+  if (window_ == nullptr) {
     return;
   }
-
   platform::file_dialog::shutdown();
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();
+  close_window();
+}
 
-  if (gl_context_) {
-    SDL_GL_DestroyContext(gl_context_);
-    gl_context_ = nullptr;
+void GuiManager::close_window() {
+  if (gl_context_ != nullptr) {
+    SDL_GL_DestroyContext(std::exchange(gl_context_, nullptr));
   }
-
-  if (window_) {
-    SDL_DestroyWindow(window_);
-    window_ = nullptr;
+  if (window_ != nullptr) {
+    SDL_DestroyWindow(std::exchange(window_, nullptr));
   }
-  window_id_ = 0;
   SDL_Quit();
-
-  fullscreen_ = false;
-  initialized_ = false;
 }
 
 bool GuiManager::take_close_request() {
-  return std::exchange(close_requested_, false) || !initialized_;
+  return std::exchange(close_requested_, false) || window_ == nullptr;
 }
 
 namespace {
@@ -287,7 +219,7 @@ float shrunk_tab_width() {
 } // namespace
 
 void GuiManager::begin_frame(bool waveform_shown) {
-  if (!initialized_) {
+  if (window_ == nullptr) {
     return;
   }
 
@@ -325,24 +257,18 @@ void GuiManager::begin_frame(bool waveform_shown) {
 
   // An arrangement saved before the areas were fixed may have views where
   // they no longer go; it is laid out afresh.
-  if (check_loaded_layout_ && !(first_frame_ && !web_layout_loaded_)) {
-    check_loaded_layout_ = false;
-    if (!ui::areas::layout_fits_areas()) {
-      first_frame_ = true;
-      web_layout_loaded_ = false;
-    }
+  if (layout_ == Layout::Loaded) {
+    layout_ = ui::areas::layout_fits_areas() ? Layout::Shown : Layout::Default;
   }
-  if (first_frame_ && !web_layout_loaded_) {
-    check_loaded_layout_ = false;
-    setup_default_layout(dockspace_id);
+  if (layout_ == Layout::Default) {
+    layout_ = Layout::Shown;
+    build_default_layout(dockspace_id);
   }
   ui::areas::refuse_outer_docking(dockspace_id);
 }
 
-void GuiManager::setup_default_layout(unsigned int dockspace_id) {
-  first_frame_ = false;
-  first_end_frame_ = true;
-
+void GuiManager::build_default_layout(unsigned int dockspace_id) {
+  focus_editor_ = true;
   ImGui::DockBuilderRemoveNode(dockspace_id);
   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
   ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetMainViewport()->Size);
@@ -353,21 +279,17 @@ void GuiManager::setup_default_layout(unsigned int dockspace_id) {
 }
 
 void GuiManager::end_frame() {
-  if (first_end_frame_) {
-    first_end_frame_ = false;
-    auto patch_editor_title = std::string(ui::PATCH_EDITOR_TITLE) + "###" +
-                              std::string(ui::PATCH_EDITOR_TITLE);
-    ImGui::SetWindowFocus(patch_editor_title.c_str());
-    std::cout << "First end frame" << std::endl;
+  if (std::exchange(focus_editor_, false)) {
+    ImGui::SetWindowFocus(
+        ui::patch_editor_window_title(ui::PATCH_EDITOR_TITLE, 1).c_str());
   }
-  if (!initialized_) {
+  if (window_ == nullptr) {
     return;
   }
 
-  if (web_ini_loaded_) {
-    ui::save_web_layout_ini();
-  }
-
+#if defined(MEGATOY_PLATFORM_WEB)
+  ui::save_web_layout();
+#endif
   ui::finish_tab_bars();
 
   ImGui::Render();
@@ -387,6 +309,10 @@ void GuiManager::end_frame() {
 bool GuiManager::is_minimized() const {
   return window_ != nullptr &&
          (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) != 0;
+}
+
+bool GuiManager::is_window(SDL_WindowID id) const {
+  return id == SDL_GetWindowID(window_);
 }
 
 void GuiManager::process_event(const SDL_Event &event) {
@@ -426,12 +352,12 @@ void GuiManager::process_event(const SDL_Event &event) {
     close_requested_ = true;
     break;
   case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-    if (event.window.windowID == window_id_) {
+    if (is_window(event.window.windowID)) {
       close_requested_ = true;
     }
     break;
   case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-    if (event.window.windowID == window_id_ &&
+    if (is_window(event.window.windowID) &&
         ui_scale_preference_ == ui::scale::kAuto) {
       apply_ui_scale(ui_scale_preference_);
     }
@@ -461,7 +387,7 @@ void GuiManager::process_event(const SDL_Event &event) {
     ui::os_file_drop::begin();
     break;
   case SDL_EVENT_DROP_POSITION:
-    if (event.drop.windowID == window_id_) {
+    if (is_window(event.drop.windowID)) {
       ImGui::GetIO().AddMousePosEvent(event.drop.x, event.drop.y);
       ui::os_file_drop::moved();
     }
@@ -480,7 +406,7 @@ void GuiManager::process_event(const SDL_Event &event) {
 }
 
 bool GuiManager::poll_events(int timeout_ms) {
-  if (!initialized_) {
+  if (window_ == nullptr) {
     return false;
   }
 
@@ -502,22 +428,10 @@ bool GuiManager::poll_events(int timeout_ms) {
   return received_event;
 }
 
-void GuiManager::sync_imgui_ini() {
-  set_imgui_ini_file(preferences_.get_imgui_ini_file().generic_string());
-}
-
-void GuiManager::apply_theme() {
-  set_theme(preferences_.theme());
-  preferences_.set_theme(theme_);
-}
-
-void GuiManager::reset_layout() {
-  first_frame_ = true;
-  web_layout_loaded_ = false;
-}
+void GuiManager::reset_layout() { layout_ = Layout::Default; }
 
 void GuiManager::set_window_title(const std::string &title) {
-  if (!initialized_ || window_ == nullptr || title == window_title_) {
+  if (window_ == nullptr || title == window_title_) {
     return;
   }
   window_title_ = title;
@@ -525,50 +439,24 @@ void GuiManager::set_window_title(const std::string &title) {
 }
 
 void GuiManager::set_fullscreen(bool enable) {
-  if (!initialized_ || window_ == nullptr) {
+  if (window_ == nullptr || enable == fullscreen_) {
     return;
   }
-
-  if (enable == fullscreen_) {
-    return;
-  }
-
   if (enable) {
-    SDL_GetWindowPosition(window_, &windowed_pos_x_, &windowed_pos_y_);
-    SDL_GetWindowSize(window_, &windowed_width_, &windowed_height_);
+    SDL_GetWindowPosition(window_, &windowed_.x, &windowed_.y);
+    SDL_GetWindowSize(window_, &windowed_.w, &windowed_.h);
     SDL_SetWindowFullscreenMode(window_, nullptr);
-    if (SDL_SetWindowFullscreen(window_, true)) {
-      fullscreen_ = true;
-    } else {
-      std::cerr << "Failed to enable fullscreen: " << SDL_GetError()
-                << std::endl;
-    }
-  } else {
-    if (SDL_SetWindowFullscreen(window_, false)) {
-      SDL_SetWindowPosition(window_, windowed_pos_x_, windowed_pos_y_);
-      SDL_SetWindowSize(window_, windowed_width_ > 0 ? windowed_width_ : 800,
-                        windowed_height_ > 0 ? windowed_height_ : 600);
-      fullscreen_ = false;
-    } else {
-      std::cerr << "Failed to exit fullscreen: " << SDL_GetError() << std::endl;
-    }
   }
-}
-
-void GuiManager::use_system_title_bar(bool system_title_bar) {
-  ui::window_chrome::use_system_title_bar(system_title_bar);
-}
-
-bool GuiManager::supports_custom_header() const {
-  return megatoy::platform::is_desktop();
-}
-
-bool GuiManager::supports_fullscreen() const {
-  return megatoy::platform::is_desktop();
-}
-
-bool GuiManager::supports_quit() const {
-  return megatoy::platform::is_desktop();
+  if (!SDL_SetWindowFullscreen(window_, enable)) {
+    std::cerr << "Failed to " << (enable ? "enable" : "exit")
+              << " fullscreen: " << SDL_GetError() << std::endl;
+    return;
+  }
+  fullscreen_ = enable;
+  if (!enable) {
+    SDL_SetWindowPosition(window_, windowed_.x, windowed_.y);
+    SDL_SetWindowSize(window_, windowed_.w, windowed_.h);
+  }
 }
 
 void GuiManager::set_theme(ui::styles::ThemeId theme) {
@@ -591,47 +479,18 @@ void GuiManager::apply_ui_scale(float preference) {
   ui::styles::apply_style(theme_, ui_scale_);
 }
 
-void GuiManager::set_imgui_ini_file(const std::string &path) {
-  imgui_ini_file_path_ = path;
-  if (imgui_ini_file_path_.empty()) {
-    first_frame_ = true;
-  } else {
-    first_frame_ = !std::filesystem::exists(imgui_ini_file_path_);
-  }
-  pending_imgui_ini_update_ = true;
-  apply_imgui_ini_binding();
-}
-
-void GuiManager::apply_imgui_ini_binding() {
-  if (!pending_imgui_ini_update_) {
-    return;
-  }
-
-  if (ImGui::GetCurrentContext() == nullptr) {
-    return;
-  }
-
+void GuiManager::load_layout() {
   ImGuiIO &io = ImGui::GetIO();
-  if (megatoy::platform::is_web()) {
-    // Kept in the page's storage instead: ImGui only says when it changed,
-    // and save_web_layout_ini() writes it.
-    io.IniFilename = nullptr;
-    io.IniSavingRate = 1.0f;
-  } else {
-    io.IniFilename =
-        imgui_ini_file_path_.empty() ? nullptr : imgui_ini_file_path_.c_str();
-  }
-  pending_imgui_ini_update_ = false;
-}
-
-
-void GuiManager::sync_web_imgui_ini() {
-  if (!megatoy::platform::is_web() || web_ini_loaded_ ||
-      ImGui::GetCurrentContext() == nullptr) {
-    return;
-  }
-  web_layout_loaded_ = ui::load_web_layout_ini();
-  first_frame_ = !web_layout_loaded_;
-  check_loaded_layout_ = true;
-  web_ini_loaded_ = true;
+#if defined(MEGATOY_PLATFORM_WEB)
+  // Kept in the page's storage instead: ImGui only says when it changed, and
+  // save_web_layout() writes it.
+  io.IniFilename = nullptr;
+  io.IniSavingRate = 1.0f;
+  const bool saved = ui::load_web_layout();
+#else
+  ini_path_ = preferences_.get_imgui_ini_file().generic_string();
+  io.IniFilename = ini_path_.c_str();
+  const bool saved = std::filesystem::exists(ini_path_);
+#endif
+  layout_ = saved ? Layout::Loaded : Layout::Default;
 }

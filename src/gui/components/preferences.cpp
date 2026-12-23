@@ -13,6 +13,7 @@
 #include "gui/styles/theme.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
+#include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "midi/midi_backend.hpp"
 #include "platform/platform_config.hpp"
@@ -427,9 +428,9 @@ void render_appearance_page(UiContext &ctx) {
     ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
   }
 
-  if (ctx.gui.supports_custom_header() &&
+  if (megatoy::platform::is_desktop() &&
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
-    ctx.gui.use_system_title_bar(ui_prefs.use_system_title_bar);
+    window_chrome::use_system_title_bar(ui_prefs.use_system_title_bar);
   }
 }
 

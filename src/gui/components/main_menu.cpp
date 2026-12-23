@@ -147,7 +147,7 @@ MenuRows view_rows(UiContext &ctx) {
                            std::function<void()> toggle) {
     rows.push_back({title, std::move(toggle), "", icon, "", true, shown});
   };
-  if (gui.supports_fullscreen()) {
+  if (megatoy::platform::is_desktop()) {
     add(nullptr, "Fullscreen", gui.is_fullscreen(),
         [&gui] { gui.set_fullscreen(!gui.is_fullscreen()); });
     rows.push_back(menu_separator());
@@ -183,7 +183,7 @@ MenuRows app_rows(UiContext &ctx) {
   MenuRows rows = {
       {"About megatoy", [&state] { state.open_about = true; }},
       {"Change Log...", [&state] { state.open_change_log = true; }}};
-  if (ctx.gui.supports_quit()) {
+  if (megatoy::platform::is_desktop()) {
     rows.push_back(menu_separator());
     rows.push_back(
         {"Quit", [&state] { state.exit_requested = true; }, "Alt+F4"});

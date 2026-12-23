@@ -31,4 +31,9 @@ bool available();
 /// exists.
 void install(Hooks hooks);
 
+/// Takes Cmd+W off the Window menu's Close, so the key reaches the app and
+/// closes a panel or a patch instead of the window. Call once SDL's video is
+/// up.
+void release_close_window_shortcut();
+
 } // namespace ui::native_menu
