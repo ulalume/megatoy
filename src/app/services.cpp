@@ -36,9 +36,9 @@ AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
       patch_session(path_service, preference_manager,
                     persistent_parse_cache.get()),
       patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
-  if (megatoy::platform::is_desktop()) {
-    patch_session.set_save_path_prompt(app::ask_save_path);
-  }
+#if defined(MEGATOY_PLATFORM_DESKTOP)
+  patch_session.set_save_path_prompt(app::ask_save_path);
+#endif
 }
 
 namespace app {

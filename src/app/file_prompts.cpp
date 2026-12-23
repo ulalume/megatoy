@@ -3,13 +3,13 @@
 #include "app/context.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "platform/file_dialog.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "patches/import_pipeline.hpp"
 #include "platform/web/web_folder_import.hpp"
 #include "system/path_service.hpp"
 #else
 #include "patches/background_folder_scan.hpp"
+#include "platform/file_dialog.hpp"
 #include "workspace/path_policy.hpp"
 #endif
 
@@ -20,6 +20,7 @@
 
 namespace app {
 
+#if defined(MEGATOY_PLATFORM_DESKTOP)
 patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
   using Status = patches::SavePathAnswer::Status;
   std::vector<platform::file_dialog::FileFilter> filters;
@@ -40,6 +41,7 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
   }
   return {Status::Failed, {}};
 }
+#endif
 
 void request_add_workspace_folder(AppContext &ctx) {
 #if defined(MEGATOY_PLATFORM_WEB)

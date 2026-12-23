@@ -7,7 +7,7 @@
 namespace platform::file_dialog {
 
 struct FileFilter {
-  std::string label;                   // Optional descriptive label
+  std::string label;
   std::vector<std::string> extensions; // e.g. {"txt", "mml"}
 };
 

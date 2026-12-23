@@ -111,7 +111,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/filesystem_patch_storage.cpp
   src/patches/patch_metadata.cpp
   src/platform/clipboard.cpp
-  src/platform/file_dialog.cpp
   src/preferences/preference_manager.cpp
   src/preferences/preference_storage_json.cpp
   src/preferences/theme.cpp
@@ -204,6 +203,7 @@ else()
     src/audio/sdl_audio_transport.cpp
     src/midi/rtmidi_backend.cpp
     src/patches/background_folder_scan.cpp
+    src/platform/file_dialog.cpp
     src/platform/native/host.cpp
     src/update/update_checker.cpp
   )
