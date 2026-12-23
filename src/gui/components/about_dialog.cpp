@@ -19,21 +19,12 @@
 #include <future>
 #include <imgui.h>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace ui {
 namespace {
-
-enum class UpdateStatus {
-  Idle,
-  Checking,
-  UpdateAvailable,
-  UpToDate,
-  Error,
-};
 
 struct License {
   const char *name;
@@ -110,11 +101,9 @@ std::string unwrap(std::string_view text) {
 }
 
 const std::string &license_text(int index) {
-  static std::string texts[std::size(kLicenses)];
-  static bool loaded[std::size(kLicenses)] = {};
-  std::string &text = texts[index];
-  if (!loaded[index]) {
-    loaded[index] = true;
+  static std::optional<std::string> texts[std::size(kLicenses)];
+  auto &text = texts[index];
+  if (!text) {
     const License &license = kLicenses[index];
     const auto &files = embedded_assets::resource_registry;
     if (license.file == nullptr) {
@@ -128,7 +117,7 @@ const std::string &license_text(int index) {
       text = "This license text is missing from the build.";
     }
   }
-  return text;
+  return *text;
 }
 
 /// The narrowest the license text stands beside the list.
@@ -139,105 +128,49 @@ struct AboutModalState {
   /// Where the list and the text do not fit side by side, the text shown in
   /// the list's place.
   bool license_open = false;
-  UpdateStatus status = UpdateStatus::Idle;
-  std::string latest_version;
-  std::string release_url;
-  std::string error_message;
-  std::optional<std::future<update::UpdateCheckResult>> pending_request;
+  /// Valid while a check for updates runs.
+  std::future<update::UpdateCheckResult> check;
+  std::optional<update::UpdateCheckResult> found;
 
+  /// A check still running is kept, as dropping it would wait for its end.
   void reset() {
     selected_license = 0;
     license_open = false;
-    // A check still running is kept, as dropping it would wait for its end.
-    if (status == UpdateStatus::Checking) {
-      return;
-    }
-    status = UpdateStatus::Idle;
-    latest_version.clear();
-    release_url.clear();
-    error_message.clear();
+    found.reset();
   }
 };
 
-AboutModalState &about_modal_state() {
-  static AboutModalState state;
-  return state;
-}
-
-void poll_update_request(AboutModalState &state) {
-  if (!state.pending_request.has_value()) {
-    return;
-  }
-  auto &future = state.pending_request.value();
-  if (future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-    return;
-  }
-
-  update::UpdateCheckResult result = future.get();
-  if (!result.success) {
-    state.status = UpdateStatus::Error;
-    state.error_message = result.error_message;
-    state.latest_version.clear();
-    state.release_url.clear();
-  } else if (result.update_available) {
-    state.status = UpdateStatus::UpdateAvailable;
-    state.latest_version = result.latest_version;
-    state.release_url = result.release_url;
-    state.error_message.clear();
-  } else {
-    state.status = UpdateStatus::UpToDate;
-    state.error_message.clear();
-    state.release_url = result.release_url;
-    state.latest_version.clear();
-  }
-
-  state.pending_request.reset();
-}
-
 #if !defined(MEGATOY_PLATFORM_WEB)
-void start_update_check(AboutModalState &state) {
-  state.status = UpdateStatus::Checking;
-  state.latest_version.clear();
-  state.release_url.clear();
-  state.error_message.clear();
-  state.pending_request = std::async(std::launch::async, [] {
-    return update::check_for_updates(megatoy::kVersionTag);
-  });
-}
-
-void render_update_status(const AboutModalState &state) {
-  switch (state.status) {
-  case UpdateStatus::Idle:
-    break;
-  case UpdateStatus::Checking:
-    ImGui::SameLine();
+void render_update_check(AboutModalState &state) {
+  ImGui::BeginDisabled(state.check.valid());
+  if (ImGui::Button("Check for Updates")) {
+    state.found.reset();
+    state.check = std::async(std::launch::async, [] {
+      return update::check_for_updates(megatoy::kVersionTag);
+    });
+  }
+  ImGui::EndDisabled();
+  ImGui::SameLine();
+  if (state.check.valid()) {
     ImGui::TextUnformatted("Checking...");
-    break;
-  case UpdateStatus::UpdateAvailable:
-    ImGui::SameLine();
-    if (!state.release_url.empty()) {
-      std::ostringstream oss;
-      oss << "New version available: " << state.latest_version;
-      std::string label = oss.str();
-      if (ImGui::TextLink(label.c_str())) {
-        platform::open_url(state.release_url);
-      }
-    }
-    break;
-  case UpdateStatus::UpToDate:
-    ImGui::SameLine();
-    ImGui::TextUnformatted("Up to date.");
-    break;
-  case UpdateStatus::Error:
-    ImGui::SameLine();
+  } else if (!state.found) {
+    return;
+  } else if (!state.found->success) {
     ImGui::TextColored(styles::color(styles::MegatoyCol::StatusError),
-                       "Update check failed: %s", state.error_message.c_str());
-    break;
+                       "Update check failed: %s",
+                       state.found->error_message.c_str());
+  } else if (!state.found->update_available) {
+    ImGui::TextUnformatted("Up to date.");
+  } else if (!state.found->release_url.empty() &&
+             ImGui::TextLink(
+                 ("New version available: " + state.found->latest_version)
+                     .c_str())) {
+    platform::open_url(state.found->release_url);
   }
 }
 #endif
 
-void render_header(bool &open_change_log) {
+void render_header(AboutModalState &state, bool &open_change_log) {
   const ImVec4 muted = styles::color(styles::MegatoyCol::TextMuted);
   // Stored at three times their drawn size, to stay sharp at up to three
   // device pixels per pixel.
@@ -293,7 +226,7 @@ void render_header(bool &open_change_log) {
   ImGui::TextUnformatted(megatoy::kVersionTag);
   ImGui::SameLine();
   if (ImGui::TextLink("Change Log")) {
-    about_modal_state().reset();
+    state.reset();
     ImGui::CloseCurrentPopup();
     open_change_log = true;
   }
@@ -394,8 +327,11 @@ void render_about_dialog(AppState &app) {
   if (std::exchange(app.open_about, false)) {
     ImGui::OpenPopup("About megatoy");
   }
-  auto &state = about_modal_state();
-  poll_update_request(state);
+  static AboutModalState state;
+  if (state.check.valid() && state.check.wait_for(std::chrono::seconds(0)) ==
+                                 std::future_status::ready) {
+    state.found = state.check.get();
+  }
   // Nothing here is a decision, so anything that means "I am done looking"
   // closes it.
   auto scope =
@@ -407,15 +343,11 @@ void render_about_dialog(AppState &app) {
     }
     return;
   }
-  if (scope.dismissed) {
+  if (scope.dismissed || ImGui::IsWindowAppearing()) {
     state.reset();
   }
 
-  if (ImGui::IsWindowAppearing()) {
-    state.reset();
-  }
-
-  render_header(app.open_change_log);
+  render_header(state, app.open_change_log);
   ImGui::Spacing();
   render_licenses(state);
 
@@ -435,17 +367,11 @@ void render_about_dialog(AppState &app) {
                        "/releases");
   }
 #else
-  ImGui::BeginDisabled(state.status == UpdateStatus::Checking);
-  if (ImGui::Button("Check for Updates")) {
-    start_update_check(state);
-  }
-  ImGui::EndDisabled();
-  render_update_status(state);
+  render_update_check(state);
 #endif
   ImGui::SameLine();
   align_buttons_right({dialog_button_width()});
   if (ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
-    state.reset();
     ImGui::CloseCurrentPopup();
   }
 
