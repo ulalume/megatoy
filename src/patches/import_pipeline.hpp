@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace platform::import_pipeline {
+namespace patches::import_pipeline {
 
 inline constexpr std::size_t kConfirmationFileThreshold = 20;
 inline constexpr std::uint64_t kConfirmationByteThreshold = 2 * 1024 * 1024;
@@ -99,4 +99,4 @@ private:
   bool committed_ = false;
 };
 
-} // namespace platform::import_pipeline
+} // namespace patches::import_pipeline

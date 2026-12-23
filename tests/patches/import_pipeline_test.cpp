@@ -1,8 +1,8 @@
 #include "formats/ginpkg.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/filesystem_patch_storage.hpp"
+#include "patches/import_pipeline.hpp"
 #include "patches/patch_repository.hpp"
-#include "platform/import_pipeline.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"
@@ -19,7 +19,7 @@
 namespace {
 
 namespace fs = std::filesystem;
-namespace pipeline = platform::import_pipeline;
+namespace pipeline = patches::import_pipeline;
 
 ym2612::Patch sample_patch() {
   ym2612::Patch patch;

@@ -1,4 +1,4 @@
-#include "platform/import_pipeline.hpp"
+#include "patches/import_pipeline.hpp"
 
 #include "core/files.hpp"
 #include "core/utf8_utils.hpp"
@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace platform::import_pipeline {
+namespace patches::import_pipeline {
 namespace {
 
 std::mutex g_warm_cache_mutex;
@@ -224,8 +224,7 @@ bool is_patch_metadata(const std::filesystem::path &relative) {
     return false;
   }
   return std::any_of(relative.begin(), relative.end(), [](const auto &part) {
-    return part == patches::sidecar::kDirectory ||
-           part == patches::sidecar::kLegacyDirectory;
+    return part == sidecar::kDirectory || part == sidecar::kLegacyDirectory;
   });
 }
 
@@ -354,4 +353,4 @@ void ImportStager::abort() {
   std::filesystem::remove_all(staging_root_, ignored);
 }
 
-} // namespace platform::import_pipeline
+} // namespace patches::import_pipeline

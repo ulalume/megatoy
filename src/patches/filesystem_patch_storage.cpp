@@ -7,9 +7,9 @@
 #include "formats/ym2612_format_adapter.hpp"
 #include "patch_repository.hpp"
 #include "patches/filename_utils.hpp"
+#include "patches/import_pipeline.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "platform/file_system.hpp"
-#include "platform/import_pipeline.hpp"
 #include <algorithm>
 #include <cctype>
 #include <system_error>
@@ -542,8 +542,7 @@ bool FilesystemPatchStorage::scan_directory(
           parse_cache_.erase(cached);
         }
 
-        auto warmed =
-            platform::import_pipeline::take_warmed_container(cache_path);
+        auto warmed = import_pipeline::take_warmed_container(cache_path);
         if (!warmed && has_identity && persistent_cache_) {
           auto persistent = persistent_cache_->lookup(cache_path, file_size,
                                                       modified, root_label_);
