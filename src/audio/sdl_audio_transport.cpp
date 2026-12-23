@@ -87,3 +87,7 @@ void SDLCALL SdlAudioTransport::render(void *self, SDL_AudioStream *stream,
               << std::endl;
   }
 }
+
+std::unique_ptr<AudioTransport> make_audio_transport() {
+  return std::make_unique<SdlAudioTransport>();
+}

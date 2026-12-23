@@ -12,7 +12,7 @@
 #include <optional>
 #include <vector>
 #if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/audio_worklet/worklet_protocol.hpp"
+#include "audio/worklet_protocol.hpp"
 #else
 #include "audio/audio_engine.hpp"
 #endif
@@ -20,7 +20,7 @@
 /**
  * On the desktop the engine runs here, rendered by the transport's audio
  * thread. On the web it runs in an audio worklet on the browser's audio
- * thread (src/platform/web/web_audio_worklet.cpp), out of the page's reach:
+ * thread (src/audio/web_audio_worklet.cpp), out of the page's reach:
  * commands are posted to it, and what the UI reads -- the scope, the load,
  * the notes and voices -- is a copy it reports back every few milliseconds.
  */

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace platform::web {
+namespace web {
 
 /**
  * Which of the files the browser hands over are read, and where each goes.
@@ -71,4 +71,4 @@ void set_file_drop_handler(FileDropHandler handler);
 /// a drag from outside is carried.
 void deliver_staged_files();
 
-} // namespace platform::web
+} // namespace web

@@ -1,12 +1,10 @@
-#include "platform/web/web_midi_backend.hpp"
+#include "midi/midi_backend.hpp"
 
 #include "platform/web/js_string.hpp"
 
 #include <emscripten.h>
 #include <sstream>
 #include <utility>
-
-namespace platform::web {
 
 EM_JS_DEPS(megatoy_web_midi, "$stringToNewUTF8");
 
@@ -125,7 +123,7 @@ EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_closed(int source) {
 
 /// The inputs' names, one a line.
 EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_ports(char *lines) {
-  std::istringstream input(take_js_string(lines).value_or(""));
+  std::istringstream input(platform::web::take_js_string(lines).value_or(""));
   std::vector<std::string> names;
   for (std::string name; std::getline(input, name);) {
     names.push_back(std::move(name));
@@ -134,7 +132,7 @@ EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_ports(char *lines) {
 }
 
 EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_failed(char *reason) {
-  backend->fail(take_js_string(reason).value_or(""));
+  backend->fail(platform::web::take_js_string(reason).value_or(""));
 }
 
 } // extern "C"
@@ -144,5 +142,3 @@ std::unique_ptr<MidiBackend> make_midi_backend() {
   backend = made.get();
   return made;
 }
-
-} // namespace platform::web

@@ -1,11 +1,11 @@
-#include "platform/web/web_keyboard_layout.hpp"
+#include "platform/host.hpp"
 
 #include "platform/web/js_string.hpp"
 
 #include <emscripten.h>
 #include <utility>
 
-namespace platform::web {
+namespace platform::host {
 
 EM_JS_DEPS(megatoy_keyboard_layout, "$stringToNewUTF8");
 
@@ -24,16 +24,17 @@ EM_JS(void, megatoy_ask_keyboard_layout, (), {
 // clang-format on
 
 namespace {
-std::vector<host::LayoutKey> arrived;
+std::vector<LayoutKey> arrived;
 }
 
 extern "C" EMSCRIPTEN_KEEPALIVE void megatoy_keyboard_layout_key(char *place,
                                                                  int typed) {
   arrived.push_back(
-      {take_js_string(place).value_or(""), static_cast<char32_t>(typed)});
+      {web::take_js_string(place).value_or(""), static_cast<char32_t>(typed)});
 }
 
-std::vector<host::LayoutKey> take_keyboard_layout() {
+/// The map is asked for with the first call.
+std::vector<LayoutKey> take_keyboard_layout() {
   static bool asked = false;
   if (!std::exchange(asked, true)) {
     megatoy_ask_keyboard_layout();
@@ -41,4 +42,4 @@ std::vector<host::LayoutKey> take_keyboard_layout() {
   return std::exchange(arrived, {});
 }
 
-} // namespace platform::web
+} // namespace platform::host

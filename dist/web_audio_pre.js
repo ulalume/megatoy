@@ -1,6 +1,6 @@
 // The page's side of megatoy's sound: the browser's player, the audio
 // worklet that renders into it (dist/web_audio_worklet.js), and the messages
-// between them. src/platform/web/web_audio_worklet.cpp drives it.
+// between them. src/audio/web_audio_worklet.cpp drives it.
 Module['megatoyAudio'] = (() => {
   const audio = {
     context: null,

@@ -11,15 +11,14 @@
 #include "midi/midi_backend.hpp"
 #include "midi/midi_commands.hpp"
 #include "platform/frame_scheduler.hpp"
-#include "platform/host.hpp"
 #include "platform/run_loop.hpp"
 #include "ym2612/envelope_curve.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
-#include "platform/web/web_files.hpp"
-#include "platform/web/web_folder_import.hpp"
-#include "system/path_service.hpp"
+#include "platform/path_service.hpp"
+#include "web/files.hpp"
+#include "web/folder_import.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #else
@@ -167,8 +166,7 @@ void draw_frame(ui::UiContext &ctx) {
 #endif
 
 int main(int argc, char *argv[]) {
-  MEGATOY_APP_STORAGE AppServices services(
-      platform::host::make_audio_transport());
+  MEGATOY_APP_STORAGE AppServices services(make_audio_transport());
   MEGATOY_APP_STORAGE AppState state;
   services.initialize_app(state);
 
@@ -181,15 +179,15 @@ int main(int argc, char *argv[]) {
   app::announce_version_change(context);
 
 #if defined(MEGATOY_PLATFORM_WEB)
-  platform::web::install_web_files();
-  platform::web::install_folder_import(
-      megatoy::system::PathService::web_storage_root(),
-      [&ctx = context](const platform::web::ImportedFolder &folder) {
+  web::install_web_files();
+  web::install_folder_import(
+      platform::PathService::web_storage_root(),
+      [&ctx = context](const web::ImportedFolder &folder) {
         app::add_imported_folder(ctx, folder);
       });
   // Files dropped onto the page reach the places under the pointer as the
   // window's own drop events do.
-  platform::web::set_file_drop_handler(
+  web::set_file_drop_handler(
       {[] { ui::os_file_drop::moved(); },
        [](const std::vector<std::filesystem::path> &files) {
          for (const auto &file : files) {
@@ -201,7 +199,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   MEGATOY_APP_STORAGE const std::unique_ptr<MidiBackend> midi =
-      platform::host::make_midi_backend();
+      make_midi_backend();
   // Performance messages go straight from the driver's thread to the audio
   // thread, so their timing does not depend on how fast the UI is drawing.
   midi->set_note_sink(

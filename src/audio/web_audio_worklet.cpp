@@ -77,6 +77,8 @@ EMSCRIPTEN_KEEPALIVE void megatoy_audio_report(uint32_t frames,
 
 } // extern "C"
 
+std::unique_ptr<AudioTransport> make_audio_transport() { return nullptr; }
+
 AudioManager::AudioManager(std::unique_ptr<AudioTransport>) {}
 
 AudioManager::~AudioManager() { shutdown(); }

@@ -1,7 +1,7 @@
 #include "gui/web_storage_dialogs.hpp"
 
 #include "gui/components/modal.hpp"
-#include "platform/web/web_storage.hpp"
+#include "platform/web/storage.hpp"
 #include <cfloat>
 #include <imgui.h>
 #include <string>

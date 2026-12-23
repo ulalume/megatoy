@@ -34,8 +34,8 @@ using namespace selector_detail;
 /// Add Folder, a header button at the cursor.
 void render_add_folder_button(UiContext &ctx) {
   if (tab_style_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS,
-                       megatoy::platform::is_web() ? "Import Folder..."
-                                                   : "Add Folder...")) {
+                       platform::is_web() ? "Import Folder..."
+                                          : "Add Folder...")) {
     ctx.state.open_add_folder_dialog = true;
   }
 }

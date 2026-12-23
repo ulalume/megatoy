@@ -2,7 +2,7 @@
 
 #include "gui/components/common.hpp"
 #include "gui/components/modal.hpp"
-#include "platform/web/web_folder_import.hpp"
+#include "web/folder_import.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -53,7 +53,7 @@ std::string format_megabytes(std::uint64_t bytes) {
   return text;
 }
 
-using namespace platform::web;
+using namespace web;
 
 void render_selection(const FolderSelectionProgress &selection) {
   if (!begin_dialog(kSelectionPopupId)) {

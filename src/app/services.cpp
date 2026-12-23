@@ -3,6 +3,7 @@
 #include "app/context.hpp"
 #include "app/file_prompts.hpp"
 #include "core/status.hpp"
+#include "formats/patch_url.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/host.hpp"
 #include "platform/platform_config.hpp"
@@ -18,12 +19,10 @@ namespace {
 std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
   auto cache = std::make_unique<patches::PersistentParseCache>();
 #if defined(MEGATOY_PLATFORM_WEB)
-  cache->load(megatoy::system::PathService::web_storage_root() /
-              ".parse-cache.json");
+  cache->load(platform::PathService::web_storage_root() / ".parse-cache.json");
 #else
-  cache->load(
-      megatoy::system::PathService::preferences_file_path().parent_path() /
-      "parse_cache.json");
+  cache->load(platform::PathService::preferences_file_path().parent_path() /
+              "parse_cache.json");
 #endif
   return cache;
 }
@@ -102,8 +101,8 @@ void AppServices::initialize_app(AppState &state) {
 #endif
   patch_session.initialize_patch_defaults();
   // Read against the defaults, before anything else is opened.
-  const auto url_patch =
-      platform::host::shared_patch(patch_session.current_patch());
+  const auto url_patch = formats::patch_url::parse_query(
+      platform::host::page_query(), patch_session.current_patch());
   bool opened = patch_session.restore_open_documents();
   if (!opened && !url_patch) {
     opened = patch_session.restore_patch(preference_manager.last_patch_path());

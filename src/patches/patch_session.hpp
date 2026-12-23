@@ -6,8 +6,8 @@
 #include "patch_repository.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
+#include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
-#include "system/path_service.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
 #include <cstdint>
@@ -37,7 +37,7 @@ struct SaveAsRequest {
 /// document; the active one plays, and calls that name none act on it.
 class PatchSession {
 public:
-  PatchSession(megatoy::system::PathService &directories,
+  PatchSession(platform::PathService &directories,
                PreferenceManager &preferences,
                PersistentParseCache *persistent_cache = nullptr);
 
@@ -256,7 +256,7 @@ private:
   DocumentId place_document(const ym2612::Patch &patch, PatchSource source,
                             bool pinned, bool reuse_preview = true);
 
-  megatoy::system::PathService &directories_;
+  platform::PathService &directories_;
   PreferenceManager &preferences_;
   std::unique_ptr<PatchRepository> repository_;
   Documents documents_;

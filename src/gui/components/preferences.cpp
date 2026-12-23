@@ -419,7 +419,7 @@ void render_appearance_page(UiContext &ctx) {
     ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
   }
 
-  if (megatoy::platform::is_desktop() &&
+  if (platform::is_desktop() &&
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
     window_chrome::use_system_title_bar(ui_prefs.use_system_title_bar);
   }
@@ -489,8 +489,7 @@ void render_library_page(UiContext &ctx) {
 
     if (!preferences.workspace_folder_is_protected(folder.path)) {
       ImGui::SameLine();
-      const char *remove_label =
-          megatoy::platform::is_web() ? "Delete" : "Remove";
+      const char *remove_label = platform::is_web() ? "Delete" : "Remove";
       if (ImGui::Button(remove_label)) {
         folder_to_remove = folder.path;
       }

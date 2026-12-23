@@ -5,12 +5,12 @@
 #include "core/status.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "patches/import_pipeline.hpp"
-#include "platform/web/web_folder_import.hpp"
-#include "system/path_service.hpp"
+#include "platform/path_service.hpp"
+#include "web/folder_import.hpp"
 #else
+#include "core/files.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/file_dialog.hpp"
-#include "workspace/path_policy.hpp"
 #endif
 
 #include <filesystem>
@@ -45,7 +45,7 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
 
 void request_add_workspace_folder(AppContext &ctx) {
 #if defined(MEGATOY_PLATFORM_WEB)
-  platform::web::import_folder();
+  web::import_folder();
 #else
   std::filesystem::path chosen;
   if (platform::file_dialog::pick_folder(
@@ -71,7 +71,7 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
   using megatoy::status::lasts::kMedium;
   const auto &workspace = preferences.workspace();
   // As the workspace will store it, which is what the parse cache is keyed by.
-  const auto folder = megatoy::workspace::normalize_path(chosen);
+  const auto folder = megatoy::files::normalize_path(chosen);
   const std::string name = "\"" + folder.filename().string() + "\"";
   if (const auto *outer = workspace.enclosing(folder)) {
     megatoy::status::warning(name + " is already in the workspace, inside \"" +
@@ -122,8 +122,7 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
-void add_imported_folder(AppContext &ctx,
-                         const platform::web::ImportedFolder &folder) {
+void add_imported_folder(AppContext &ctx, const web::ImportedFolder &folder) {
   if (!ctx.services.preference_manager.add_workspace_folder(folder.path)) {
     megatoy::status::warning("\"" + folder.name +
                              "\" is already in the workspace.");

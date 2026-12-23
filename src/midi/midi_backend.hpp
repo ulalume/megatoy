@@ -3,6 +3,7 @@
 #include "ym2612/note.hpp"
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -113,3 +114,6 @@ protected:
 private:
   NoteSink note_sink_;
 };
+
+/// The backend of what the app runs in; never null.
+std::unique_ptr<MidiBackend> make_midi_backend();

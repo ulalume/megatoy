@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 
 class AudioTransport {
 public:
@@ -23,3 +24,7 @@ public:
   /// Frames the device uses when set_buffer_frames() is left at 0.
   virtual int default_buffer_frames() const { return 0; }
 };
+
+/// The output of the system; none on the web, where the engine plays in an
+/// audio worklet (src/audio/web_audio_worklet.cpp).
+std::unique_ptr<AudioTransport> make_audio_transport();

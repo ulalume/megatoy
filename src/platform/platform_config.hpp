@@ -1,6 +1,6 @@
 #pragma once
 
-namespace megatoy::platform {
+namespace platform {
 
 enum class PlatformKind {
   Desktop,
@@ -19,4 +19,4 @@ constexpr bool is_desktop() { return kPlatform == PlatformKind::Desktop; }
 
 constexpr bool is_web() { return kPlatform == PlatformKind::Web; }
 
-} // namespace megatoy::platform
+} // namespace platform

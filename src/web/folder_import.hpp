@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-namespace platform::web {
+namespace web {
 
 /// A folder of the user's, copied into browser storage.
 struct ImportedFolder {
@@ -74,4 +74,4 @@ void advance_folder_import();
 void decide_folder_import(bool proceed);
 void cancel_folder_import();
 
-} // namespace platform::web
+} // namespace web

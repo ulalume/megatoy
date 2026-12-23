@@ -1,8 +1,8 @@
 // megatoy's sound on the browser's audio thread. The engine is
-// megatoy-audio.wasm (src/platform/web/audio_worklet/worklet_engine.cpp); the
+// megatoy-audio.wasm (src/audio/worklet_engine.cpp); the
 // page sends it commands and receives what it shows, as messages, so nothing
 // the page does can make this thread wait. See
-// src/platform/web/web_audio_worklet.cpp for the page's side.
+// src/audio/web_audio_worklet.cpp for the page's side.
 
 const now = () =>
   globalThis.performance ? globalThis.performance.now() : Date.now();

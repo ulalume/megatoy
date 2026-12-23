@@ -1,4 +1,4 @@
-#include "system/file_manager.hpp"
+#include "platform/file_manager.hpp"
 
 #include "core/utf8_utils.hpp"
 
@@ -7,7 +7,7 @@
 #include <iostream>
 #include <string>
 
-namespace megatoy::system {
+namespace platform {
 
 void reveal_in_file_manager(const std::filesystem::path &path) {
   const auto properties = SDL_CreateProperties();
@@ -41,4 +41,4 @@ void reveal_in_file_manager(const std::filesystem::path &path) {
   SDL_DestroyProperties(properties);
 }
 
-} // namespace megatoy::system
+} // namespace platform

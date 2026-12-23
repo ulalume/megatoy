@@ -3,48 +3,19 @@
 // What the app asks of whatever it runs in, the desktop or a browser page,
 // where the two differ and the caller should not have to know which.
 
-#include "ym2612/patch.hpp"
-
-#include <filesystem>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-class AudioTransport;
-class MidiBackend;
-
-namespace megatoy::workspace {
-class Workspace;
-}
-
 namespace platform::host {
-
-/// The device the engine plays through; none on the web, where the engine runs
-/// in an audio worklet (src/platform/web/web_audio_worklet.cpp).
-std::unique_ptr<AudioTransport> make_audio_transport();
-
-/// Where MIDI comes from; never null.
-std::unique_ptr<MidiBackend> make_midi_backend();
 
 /// Files in the workspace were written. A host whose storage is only
 /// flushed on request flushes it.
 void files_written();
 
-/// The patch the app was opened with, as the page's address may name one; what
-/// it leaves out is as in `defaults`.
-std::optional<ym2612::Patch> shared_patch(const ym2612::Patch &defaults);
-
-/// `patch` is the one being edited. A host that shows it outside the app,
-/// as the page's address does, follows.
-void current_patch_changed(const ym2612::Patch &patch);
-
-/// Gives the workspace the folders this host starts it with. True when the
-/// workspace changed.
-bool seed_workspace(megatoy::workspace::Workspace &workspace);
-
-/// The folder the workspace always keeps, or empty where there is none.
-std::filesystem::path required_workspace_folder();
+/// The query of the page's address; empty, and not kept, outside a page.
+std::string page_query();
+void set_page_query(const std::string &query);
 
 /// True when the host keeps the settings itself instead of in a file.
 bool keeps_settings();
@@ -63,7 +34,8 @@ struct LayoutKey {
 bool has_keyboard_layout();
 
 /// The keys of the keyboard's layout the host has come to know of since the
-/// last call. A host that leaves the layout to SDL gives none.
+/// last call. A host that leaves the layout to SDL gives none; nor do some
+/// browsers, or a page inside another without leave.
 std::vector<LayoutKey> take_keyboard_layout();
 
 } // namespace platform::host

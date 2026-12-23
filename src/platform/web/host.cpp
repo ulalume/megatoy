@@ -1,16 +1,10 @@
 #include "platform/host.hpp"
 
-#include "audio/audio_transport.hpp"
-#include "formats/patch_url.hpp"
 #include "platform/web/js_string.hpp"
 #include "platform/web/local_storage.hpp"
-#include "platform/web/web_keyboard_layout.hpp"
-#include "platform/web/web_midi_backend.hpp"
-#include "platform/web/web_storage.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
+#include "platform/web/storage.hpp"
 
 #include <emscripten.h>
-#include <utility>
 
 namespace platform::host {
 
@@ -22,50 +16,25 @@ EM_JS(char *, megatoy_page_query, (), {
 });
 
 EM_JS(void, megatoy_set_page_query, (const char *query), {
-  history.replaceState(null, "",
-                       location.pathname + UTF8ToString(query) + location.hash);
+  query = UTF8ToString(query);
+  if (query !== location.search) {
+    history.replaceState(null, "", location.pathname + query + location.hash);
+  }
 });
 // clang-format on
 
 namespace {
-
 constexpr const char *kSettingsKey = "megatoy_preferences";
-
-/// The query of the page's address.
-std::string &page_query() {
-  static std::string query =
-      web::take_js_string(megatoy_page_query()).value_or("");
-  return query;
-}
-
-} // namespace
-
-std::unique_ptr<AudioTransport> make_audio_transport() { return nullptr; }
-
-std::unique_ptr<MidiBackend> make_midi_backend() {
-  return web::make_midi_backend();
 }
 
 void files_written() { web::request_storage_persist(); }
 
-std::optional<ym2612::Patch> shared_patch(const ym2612::Patch &defaults) {
-  return formats::patch_url::parse_query(page_query(), defaults);
+std::string page_query() {
+  return web::take_js_string(megatoy_page_query()).value_or("");
 }
 
-void current_patch_changed(const ym2612::Patch &patch) {
-  auto query = formats::patch_url::build_query(patch);
-  if (query != page_query()) {
-    megatoy_set_page_query(query.c_str());
-    page_query() = std::move(query);
-  }
-}
-
-bool seed_workspace(megatoy::workspace::Workspace &workspace) {
-  return web::bootstrap_workspace(workspace);
-}
-
-std::filesystem::path required_workspace_folder() {
-  return web::default_workspace_folder();
+void set_page_query(const std::string &query) {
+  megatoy_set_page_query(query.c_str());
 }
 
 bool keeps_settings() { return true; }
@@ -79,9 +48,5 @@ bool write_settings(const std::string &text) {
 }
 
 bool has_keyboard_layout() { return false; }
-
-std::vector<LayoutKey> take_keyboard_layout() {
-  return web::take_keyboard_layout();
-}
 
 } // namespace platform::host

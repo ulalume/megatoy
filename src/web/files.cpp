@@ -1,4 +1,4 @@
-#include "platform/web/web_files.hpp"
+#include "web/files.hpp"
 
 #include "core/status.hpp"
 #include "patches/import_pipeline.hpp"
@@ -11,7 +11,7 @@
 #include <system_error>
 #include <utility>
 
-namespace platform::web {
+namespace web {
 
 namespace import_pipeline = patches::import_pipeline;
 
@@ -313,4 +313,4 @@ void deliver_staged_files() {
   }
 }
 
-} // namespace platform::web
+} // namespace web

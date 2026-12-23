@@ -30,7 +30,7 @@
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_files.hpp"
+#include "web/files.hpp"
 #endif
 #include <imgui.h>
 #include <string>
@@ -61,7 +61,7 @@ void render_all(UiContext &ctx) {
   });
 
 #if defined(MEGATOY_PLATFORM_WEB)
-  platform::web::deliver_staged_files();
+  web::deliver_staged_files();
 #endif
   os_file_drop::submit_source();
   render_main_menu(ctx);

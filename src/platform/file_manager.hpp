@@ -2,7 +2,7 @@
 
 #include <filesystem>
 
-namespace megatoy::system {
+namespace platform {
 
 inline const char *reveal_in_file_manager_label() {
 #if defined(_WIN32)
@@ -17,4 +17,4 @@ inline const char *reveal_in_file_manager_label() {
 /// Shows the file or folder at `path` in the folder it is in.
 void reveal_in_file_manager(const std::filesystem::path &path);
 
-} // namespace megatoy::system
+} // namespace platform

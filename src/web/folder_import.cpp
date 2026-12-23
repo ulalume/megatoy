@@ -1,10 +1,10 @@
-#include "platform/web/web_folder_import.hpp"
+#include "web/folder_import.hpp"
 
 #include "core/status.hpp"
 #include "patches/import_pipeline.hpp"
 #include "platform/web/js_string.hpp"
-#include "platform/web/web_files.hpp"
-#include "platform/web/web_storage.hpp"
+#include "platform/web/storage.hpp"
+#include "web/files.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace platform::web {
+namespace web {
 
 namespace import_pipeline = patches::import_pipeline;
 using Phase = FolderImportProgress::Phase;
@@ -269,7 +269,7 @@ void finish_import(bool ok, const std::string &error) {
     std::string ignored;
     active->stager.rollback_commit(ignored);
     // Storage may have it by now.
-    request_storage_persist();
+    platform::web::request_storage_persist();
     end_import(error);
     return;
   }
@@ -351,7 +351,7 @@ megatoy_folder_selection_scanned(int token, double scanned, double total) {
 
 /// Without a folder, which `error` is the reason for unless it is null.
 EMSCRIPTEN_KEEPALIVE void megatoy_folder_selection_end(int token, char *error) {
-  const auto reason = take_js_string(error);
+  const auto reason = platform::web::take_js_string(error);
   if (!selection || selection->token != token) {
     return;
   }
@@ -392,7 +392,7 @@ megatoy_folder_import_begin(double bytes, double quota, double usage) {
   }
   const auto staging =
       import_root /
-      (kStagingPrefix +
+      (platform::web::kStagingPrefix +
        std::to_string(
            std::chrono::system_clock::now().time_since_epoch().count()));
   const FolderImportProgress progress{.folder_name = name,
@@ -432,7 +432,7 @@ EMSCRIPTEN_KEEPALIVE bool megatoy_folder_import_wrote(double bytes,
 
 /// `error` is null when nothing went wrong.
 EMSCRIPTEN_KEEPALIVE void megatoy_folder_import_copied(char *error) {
-  const auto reason = take_js_string(error);
+  const auto reason = platform::web::take_js_string(error);
   if (reason || active->progress.cancelled) {
     end_import(reason.value_or(""));
     return;
@@ -510,7 +510,7 @@ void advance_folder_import() {
   }
   progress.phase = Phase::Saving;
   progress.files = progress.total_files = active->patches.size();
-  flush_storage(finish_import);
+  platform::web::flush_storage(finish_import);
 }
 
 void decide_folder_import(bool proceed) {
@@ -523,4 +523,4 @@ void decide_folder_import(bool proceed) {
 
 void cancel_folder_import() { active->progress.cancelled = true; }
 
-} // namespace platform::web
+} // namespace web

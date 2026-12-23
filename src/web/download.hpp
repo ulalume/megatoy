@@ -7,7 +7,7 @@ namespace ym2612 {
 struct Patch;
 }
 
-namespace platform::web {
+namespace web {
 
 /// Download a workspace file directly, or a directory and its contents as ZIP.
 bool download_workspace_path(const std::filesystem::path &path);
@@ -17,4 +17,4 @@ bool download_workspace_path(const std::filesystem::path &path);
 bool download_patch(const ym2612::Patch &patch, std::string_view extension,
                     std::string_view filename_stem);
 
-} // namespace platform::web
+} // namespace web

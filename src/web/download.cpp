@@ -1,4 +1,4 @@
-#include "platform/web/web_download.hpp"
+#include "web/download.hpp"
 
 #include "core/files.hpp"
 #include "formats/patch_io.hpp"
@@ -12,7 +12,7 @@
 #include <string>
 #include <system_error>
 
-namespace platform::web {
+namespace web {
 
 // clang-format off
 EM_JS(void, megatoy_download_bytes,
@@ -52,7 +52,7 @@ bool add_directory(mz_zip_archive &archive,
                              MZ_NO_COMPRESSION)) {
     return false;
   }
-  auto entries = read_directory(directory);
+  auto entries = platform::read_directory(directory);
   std::sort(entries.begin(), entries.end(),
             [](const auto &lhs, const auto &rhs) {
               return lhs.path.filename() < rhs.path.filename();
@@ -119,4 +119,4 @@ bool download_patch(const ym2612::Patch &patch, std::string_view extension,
   return downloaded;
 }
 
-} // namespace platform::web
+} // namespace web

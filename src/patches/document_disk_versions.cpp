@@ -40,7 +40,7 @@ file_time(const PatchDocument &document) {
 /// Whether the file is no longer where megatoy last read or saved it.
 bool is_file_missing(const PatchDocument &document) {
   // In the browser only megatoy removes files.
-  if (megatoy::platform::is_web() || !document.disk_time() ||
+  if (platform::is_web() || !document.disk_time() ||
       document.source().file.empty()) {
     return false;
   }

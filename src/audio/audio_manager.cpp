@@ -1,7 +1,5 @@
 #include "audio/audio_manager.hpp"
 
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 #include "audio/performance.hpp"
 #include <algorithm>
 #include <iostream>
@@ -145,5 +143,3 @@ VoiceActivityFrame AudioManager::voice_activity() const {
 bool AudioManager::is_running() const { return engine_.is_running(); }
 
 uint32_t AudioManager::sample_rate() const { return engine_.sample_rate(); }
-
-#endif

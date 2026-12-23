@@ -16,10 +16,10 @@
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_filter.hpp"
 #include "patches/save_controls.hpp"
+#include "platform/file_manager.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "star_rating.hpp"
-#include "system/file_manager.hpp"
 
 #include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
@@ -48,7 +48,7 @@ MenuRows entry_rows(UiContext &ctx, const patches::PatchEntry &entry,
                     bool allow_remove_folder) {
   auto &session = ctx.services.patch_session;
   const auto actions = patches::entry_menu_actions(
-      session, entry, megatoy::platform::is_web(),
+      session, entry, platform::is_web(),
       ctx.services.preference_manager.workspace_folder_is_protected(
           entry.full_path),
       allow_remove_folder);
@@ -131,10 +131,8 @@ MenuRows entry_rows(UiContext &ctx, const patches::PatchEntry &entry,
 
   next_group();
   // An instrument inside a bank shows the bank, the file it is in.
-  offer(actions.reveal, megatoy::system::reveal_in_file_manager_label(),
-        [path = entry.full_path] {
-          megatoy::system::reveal_in_file_manager(path);
-        });
+  offer(actions.reveal, platform::reveal_in_file_manager_label(),
+        [path = entry.full_path] { platform::reveal_in_file_manager(path); });
 
   next_group();
   offer(actions.rename, "Rename...", with_entry(app::request_patch_rename));
@@ -147,7 +145,7 @@ MenuRows entry_rows(UiContext &ctx, const patches::PatchEntry &entry,
 
   next_group();
   offer(actions.remove_folder,
-        megatoy::platform::is_web() ? "Delete Folder..." : "Remove Folder",
+        platform::is_web() ? "Delete Folder..." : "Remove Folder",
         [&ctx, folder = entry.full_path] {
           app::request_workspace_folder_removal(ctx, folder);
         });

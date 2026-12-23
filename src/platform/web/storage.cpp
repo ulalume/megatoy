@@ -1,4 +1,4 @@
-#include "platform/web/web_storage.hpp"
+#include "platform/web/storage.hpp"
 
 #include "core/status.hpp"
 #include "platform/web/js_string.hpp"

@@ -1,9 +1,5 @@
 #pragma once
 
-#include "platform/platform_config.hpp"
-
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 namespace ui {
 
 /**
@@ -16,5 +12,3 @@ namespace ui {
 void render_folder_scan_dialog();
 
 } // namespace ui
-
-#endif

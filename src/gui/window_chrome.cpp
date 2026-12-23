@@ -393,7 +393,7 @@ namespace {
 
 /// Whether the room above the top tab bars is kept: with the app's header,
 /// and always on the web.
-bool keeps_strip() { return is_custom() || megatoy::platform::is_web(); }
+bool keeps_strip() { return is_custom() || ::platform::is_web(); }
 
 } // namespace
 

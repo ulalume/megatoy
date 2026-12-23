@@ -59,7 +59,7 @@ MenuRows file_rows(UiContext &ctx) {
   auto &session = ctx.services.patch_session;
   const auto controls =
       patches::save_controls(session, session.active_document());
-  constexpr bool kWeb = megatoy::platform::is_web();
+  constexpr bool kWeb = platform::is_web();
 
   // The browser keeps Ctrl+N and Ctrl+W for windows and tabs of its own.
   MenuRows rows = {
@@ -147,7 +147,7 @@ MenuRows view_rows(UiContext &ctx) {
                            std::function<void()> toggle) {
     rows.push_back({title, std::move(toggle), "", icon, "", true, shown});
   };
-  if (megatoy::platform::is_desktop()) {
+  if (platform::is_desktop()) {
     add(nullptr, "Fullscreen", gui.is_fullscreen(),
         [&gui] { gui.set_fullscreen(!gui.is_fullscreen()); });
     rows.push_back(menu_separator());
@@ -183,7 +183,7 @@ MenuRows app_rows(UiContext &ctx) {
   MenuRows rows = {
       {"About megatoy", [&state] { state.open_about = true; }},
       {"Change Log...", [&state] { state.open_change_log = true; }}};
-  if (megatoy::platform::is_desktop()) {
+  if (platform::is_desktop()) {
     rows.push_back(menu_separator());
     rows.push_back(
         {"Quit", [&state] { state.exit_requested = true; }, "Alt+F4"});

@@ -1,7 +1,6 @@
 #include "workspace/workspace.hpp"
 
 #include "core/files.hpp"
-#include "workspace/path_policy.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -26,7 +25,7 @@ void probe(Folder &folder) {
 
 Folder make_folder(const fs::path &path) {
   Folder folder;
-  folder.path = normalize_path(path);
+  folder.path = files::normalize_path(path);
   folder.name = folder.path.filename().string();
   if (folder.name.empty()) {
     // A root path such as "/" has no filename component.
@@ -89,7 +88,7 @@ std::string Workspace::display_name(const Folder &folder) const {
 }
 
 const Folder *Workspace::enclosing(const fs::path &path) const {
-  const auto resolved = normalize_path(path);
+  const auto resolved = files::normalize_path(path);
   const Folder *outermost = nullptr;
   for (const auto &folder : folders_) {
     if (is_strictly_inside(resolved, folder.path) &&
@@ -102,7 +101,7 @@ const Folder *Workspace::enclosing(const fs::path &path) const {
 }
 
 std::vector<const Folder *> Workspace::enclosed_by(const fs::path &path) const {
-  const auto resolved = normalize_path(path);
+  const auto resolved = files::normalize_path(path);
   std::vector<const Folder *> inside;
   for (const auto &folder : folders_) {
     if (is_strictly_inside(folder.path, resolved)) {
@@ -146,7 +145,7 @@ bool Workspace::reorder(std::size_t from, std::size_t to) {
 }
 
 const Folder *Workspace::find(const fs::path &path) const {
-  const auto resolved = normalize_path(path);
+  const auto resolved = files::normalize_path(path);
   for (const auto &folder : folders_) {
     if (folder.path == resolved) {
       return &folder;
@@ -175,7 +174,7 @@ bool Workspace::rename(const fs::path &from, const fs::path &to) {
 }
 
 const Folder *Workspace::owner_of(const fs::path &path) const {
-  const auto resolved = normalize_path(path);
+  const auto resolved = files::normalize_path(path);
   const Folder *owner = nullptr;
   for (const auto &folder : folders_) {
     // Folders can be nested until the session folds them together.
