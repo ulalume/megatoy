@@ -73,7 +73,7 @@ bool is_down(SDL_Scancode place) {
 
 /// Moves `octave` a step, within 0..7, as either of its keys goes down. Kept
 /// `quiet`, it only sees the keys go down.
-void step_octave(const OctavePlaces &keys, uint8_t &octave, bool quiet) {
+void step_octave(const OctavePlaces &keys, int &octave, bool quiet) {
   const auto went_down = [](SDL_Scancode place) {
     if (place == SDL_SCANCODE_UNKNOWN) {
       return false;
@@ -116,13 +116,14 @@ void keep_typing_quiet() { quiet_at_next_check = true; }
 void check_keyboard_typing(
     AppContext &ctx, const std::vector<TypingKeys> &keyboards,
     const std::map<SDL_Scancode, ym2612::Note> &key_mappings) {
-  auto &input = ctx.state.input_state;
-  auto &held = input.active_keyboard_notes;
+  auto &prefs = ctx.state.prefs;
+  auto &held = ctx.state.input_state.active_keyboard_notes;
   const bool quiet = std::exchange(quiet_at_next_check, false);
 
-  step_octave(keyboards[0].octave, input.keyboard_typing_octave, quiet);
+  step_octave(keyboards[0].octave, prefs.midi_keyboard_typing_octave, quiet);
   if (keyboards.size() > 1) {
-    step_octave(keyboards[1].octave, input.keyboard_typing_upper_octave, quiet);
+    step_octave(keyboards[1].octave, prefs.midi_keyboard_typing_upper_octave,
+                quiet);
   }
 
   const auto another_key_holds = [&held](const ym2612::Note &note) {

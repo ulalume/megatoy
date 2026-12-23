@@ -143,23 +143,6 @@ void AppServices::initialize_app(AppState &state) {
 
   state.prefs = preference_manager.ui_preferences();
   app::apply_audio_preferences(audio_manager, state.prefs);
-
-  const auto &prefs = state.prefs;
-  auto &input = state.input_state;
-  const auto clamp_scale = [](int value) {
-    value = std::clamp(value, 0, kScaleCount - 1);
-    return static_cast<Scale>(value);
-  };
-  const auto clamp_key = [](int value) {
-    value = std::clamp(value, 0, static_cast<int>(Key::B));
-    return static_cast<Key>(value);
-  };
-  input.midi_keyboard_settings.scale = clamp_scale(prefs.midi_keyboard_scale);
-  input.midi_keyboard_settings.key = clamp_key(prefs.midi_keyboard_key);
-  input.keyboard_typing_octave =
-      static_cast<uint8_t>(std::clamp(prefs.midi_keyboard_typing_octave, 0, 7));
-  input.keyboard_typing_upper_octave = static_cast<uint8_t>(
-      std::clamp(prefs.midi_keyboard_typing_upper_octave, 0, 7));
 }
 
 app::History &AppServices::history() {

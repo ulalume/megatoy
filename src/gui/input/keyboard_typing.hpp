@@ -24,8 +24,8 @@ create_key_mappings(Scale scale, Key key, uint8_t selected_octave,
 void keep_typing_quiet();
 
 /// Turns notes on and off as their keys go down and up, and moves the octaves
-/// of `keyboards` with their keys. A note two keys play sounds once, from the
-/// first key down to the last one up.
+/// of `keyboards` in the preferences with their keys. A note two keys play
+/// sounds once, from the first key down to the last one up.
 void check_keyboard_typing(
     AppContext &ctx, const std::vector<TypingKeys> &keyboards,
     const std::map<SDL_Scancode, ym2612::Note> &key_mappings);

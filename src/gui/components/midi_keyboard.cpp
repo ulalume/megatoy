@@ -135,30 +135,27 @@ void release_held_keys(UiContext &ctx) {
   state.fingers_on_keyboard.clear();
 }
 
-bool refresh_state(MidiKeyboardState &state, const InputState &input,
-                   const std::vector<TypingKeys> &keyboards) {
-  const auto &settings = input.midi_keyboard_settings;
-  if (state.initialized && state.cached_scale == settings.scale &&
-      state.cached_key == settings.key &&
-      state.cached_octave == input.keyboard_typing_octave &&
-      state.cached_upper_octave == input.keyboard_typing_upper_octave &&
-      state.cached_keyboards == keyboards) {
-    return false;
+/// Works the keys out again once the preferences for them have changed.
+void refresh_state(MidiKeyboardState &state, UIPreferences &prefs) {
+  // An older file can name a scale or a key there is not.
+  MidiKeyboardState::Settings settings{
+      static_cast<Scale>(
+          std::clamp(prefs.midi_keyboard_scale, 0, kScaleCount - 1)),
+      static_cast<Key>(
+          std::clamp(prefs.midi_keyboard_key, 0, static_cast<int>(Key::B))),
+      {prefs.midi_keyboard_typing_octave,
+       prefs.midi_keyboard_typing_upper_octave},
+      typing_keyboards(prefs)};
+  if (state.settings == settings) {
+    return;
   }
-
-  state.cached_scale = settings.scale;
-  state.cached_key = settings.key;
-  state.cached_octave = input.keyboard_typing_octave;
-  state.cached_upper_octave = input.keyboard_typing_upper_octave;
-  state.cached_keyboards = keyboards;
 
   state.key_mappings.clear();
   state.typed_keyboards.clear();
-  const std::array<uint8_t, 2> octaves{input.keyboard_typing_octave,
-                                       input.keyboard_typing_upper_octave};
-  for (std::size_t i = 0; i < keyboards.size(); ++i) {
-    const auto mapping = create_key_mappings(settings.scale, settings.key,
-                                             octaves[i], keyboards[i].places);
+  for (std::size_t i = 0; i < settings.keyboards.size(); ++i) {
+    const auto mapping = create_key_mappings(
+        settings.scale, settings.key, static_cast<uint8_t>(settings.octaves[i]),
+        settings.keyboards[i].places);
     auto &typed = state.typed_keyboards.emplace_back();
     for (const auto &[key, note] : mapping) {
       typed.keys[note] = key;
@@ -183,8 +180,7 @@ bool refresh_state(MidiKeyboardState &state, const InputState &input,
   }
 
   state.typing_range_moved = true;
-  state.initialized = true;
-  return true;
+  state.settings = std::move(settings);
 }
 
 } // namespace
@@ -207,35 +203,15 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
 
   auto &state = ctx.view.midi_keyboard;
   auto &audio_manager = ctx.services.audio_manager;
-  auto &input = ctx.state.input_state;
-  auto &keyboard_settings = input.midi_keyboard_settings;
   auto &ui_prefs = ctx.state.prefs;
-  const auto keyboards = typing_keyboards(ui_prefs);
-
-  const auto clamp_scale = [](int value) {
-    return std::clamp(value, 0, kScaleCount - 1);
-  };
-  const auto clamp_key = [](int value) {
-    return std::clamp(value, 0, static_cast<int>(Key::B));
-  };
-  const Scale pref_scale =
-      static_cast<Scale>(clamp_scale(ui_prefs.midi_keyboard_scale));
-  const Key pref_key = static_cast<Key>(clamp_key(ui_prefs.midi_keyboard_key));
-  const int pref_octave =
-      std::clamp(ui_prefs.midi_keyboard_typing_octave, 0, 7);
-
-  if (keyboard_settings.scale != pref_scale) {
-    keyboard_settings.scale = pref_scale;
+  for (int *octave : {&ui_prefs.midi_keyboard_typing_octave,
+                      &ui_prefs.midi_keyboard_typing_upper_octave}) {
+    *octave = std::clamp(*octave, 0, 7);
   }
-  if (keyboard_settings.key != pref_key) {
-    keyboard_settings.key = pref_key;
-  }
-  input.keyboard_typing_octave = static_cast<uint8_t>(pref_octave);
-  input.keyboard_typing_upper_octave = static_cast<uint8_t>(
-      std::clamp(ui_prefs.midi_keyboard_typing_upper_octave, 0, 7));
 
-  refresh_state(state, input, keyboards);
-  const auto &key_mappings = state.key_mappings;
+  refresh_state(state, ui_prefs);
+  const auto &settings = *state.settings;
+  const auto &keyboards = settings.keyboards;
 
   // A key pressed with Command, Control or Option is a shortcut's, such as
   // Command+S, and one pressed in a text field is text: neither plays. The
@@ -244,13 +220,9 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
   if (io.KeyCtrl || io.KeySuper || io.KeyAlt || io.WantTextInput) {
     keep_typing_quiet();
   }
-  if (!key_mappings.empty()) {
-    check_keyboard_typing(ctx, keyboards, key_mappings);
+  if (!state.key_mappings.empty()) {
+    check_keyboard_typing(ctx, keyboards, state.key_mappings);
   }
-  ui_prefs.midi_keyboard_typing_octave =
-      static_cast<int>(input.keyboard_typing_octave);
-  ui_prefs.midi_keyboard_typing_upper_octave =
-      static_cast<int>(input.keyboard_typing_upper_octave);
 
   if (!ui_prefs.show_midi_keyboard) {
     release_held_keys(ctx);
@@ -272,34 +244,31 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
   }
 
   // Key and scale read as one phrase, "C Major Scale".
-  ImGui::BeginDisabled(keyboard_settings.scale == Scale::CHROMATIC);
-  int current_key = static_cast<int>(keyboard_settings.key);
+  ImGui::BeginDisabled(settings.scale == Scale::CHROMATIC);
+  int key = static_cast<int>(settings.key);
   ImGui::SetNextItemWidth(ui::scale::px(40.0f));
-  if (ui::combo("##Key", &current_key, key_names, IM_ARRAYSIZE(key_names))) {
-    keyboard_settings.key = static_cast<Key>(current_key);
-    ui_prefs.midi_keyboard_key = current_key;
-    refresh_state(state, input, keyboards);
+  if (ui::combo("##Key", &key, key_names, IM_ARRAYSIZE(key_names))) {
+    ui_prefs.midi_keyboard_key = key;
+    refresh_state(state, ui_prefs);
   }
   ImGui::EndDisabled();
 
   ImGui::SameLine(0, ui::scale::px(1.0f));
   ImGui::SetNextItemWidth(ui::scale::px(150.0f));
-  if (scale_combo("##Scale", keyboard_settings.scale)) {
-    ui_prefs.midi_keyboard_scale = static_cast<int>(keyboard_settings.scale);
-    if (keyboard_settings.scale == Scale::CHROMATIC) {
-      keyboard_settings.key = Key::C;
+  Scale scale = settings.scale;
+  if (scale_combo("##Scale", scale)) {
+    ui_prefs.midi_keyboard_scale = static_cast<int>(scale);
+    if (scale == Scale::CHROMATIC) {
       ui_prefs.midi_keyboard_key = static_cast<int>(Key::C);
     }
-    refresh_state(state, input, keyboards);
+    refresh_state(state, ui_prefs);
   }
 
   // Each typed keyboard's octave, the lowest's first: a slider between two
   // step buttons, a pixel apart, on this row or on one of their own when too
   // little is left.
-  const std::array<std::pair<uint8_t *, int *>, 2> octaves{
-      {{&input.keyboard_typing_octave, &ui_prefs.midi_keyboard_typing_octave},
-       {&input.keyboard_typing_upper_octave,
-        &ui_prefs.midi_keyboard_typing_upper_octave}}};
+  int *const octaves[] = {&ui_prefs.midi_keyboard_typing_octave,
+                          &ui_prefs.midi_keyboard_typing_upper_octave};
   const auto groups = static_cast<float>(keyboards.size());
   const float octave_gap = ui::scale::px(1.0f);
   const float group_gap = ImGui::GetStyle().ItemSpacing.x;
@@ -325,7 +294,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
     const char *range = i < typed.size() && !typed[i].range.empty()
                             ? typed[i].range.c_str()
                             : "Keys";
-    const int octave = static_cast<int>(*octaves[i].first);
+    const int octave = *octaves[i];
     int wanted = octave;
     // Each button names the key that does the same.
     const auto step_button = [&](const char *id, ImGuiDir direction, int step,
@@ -354,9 +323,8 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
                 keyboards[i].octave.second);
     ImGui::PopID();
     if (wanted != octave) {
-      *octaves[i].first = static_cast<uint8_t>(wanted);
-      *octaves[i].second = wanted;
-      refresh_state(state, input, keyboards);
+      *octaves[i] = wanted;
+      refresh_state(state, ui_prefs);
     }
   }
 
@@ -383,7 +351,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
     // The chromatic scale is laid out as a piano's: white keys side by side,
     // black keys shorter and narrower over the line between two. Any other
     // scale lays its notes side by side alike.
-    const bool piano = keyboard_settings.scale == Scale::CHROMATIC;
+    const bool piano = settings.scale == Scale::CHROMATIC;
     if (piano) {
       const auto whites = static_cast<float>(
           std::count_if(notes.begin(), notes.end(), [](const auto &note) {
@@ -541,7 +509,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
         }
         // The note's name at the key's foot, left out where the keys are too
         // short for it to clear the typing name.
-        if (note.key == keyboard_settings.key) {
+        if (note.key == settings.key) {
           const std::string key_text = note.name();
           const ImVec2 text_size = ImGui::CalcTextSize(key_text.c_str());
           const float top = key_max.y - text_size.y - 5.0f;
