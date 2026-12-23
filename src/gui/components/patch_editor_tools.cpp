@@ -146,7 +146,7 @@ enum class SketchHandle { None, Peak, Knee, Release };
 /// The sketch's handle under the pointer or held.
 struct SketchPointer {
   SketchHandle handle = SketchHandle::None;
-  bool held = false;
+  SliderState state = SliderState::None;
 };
 
 /// The sketch's handles where `p` puts them, each kept whole inside the
@@ -197,7 +197,7 @@ bool handle_moves(SketchHandle handle, patch_lab::Tweak tweak) {
 /// but not to scale: it shows which way each slider takes the shape.
 void draw_quick_edit_sketch(const ym2612::ChannelInstrument &instrument,
                             const SliderState (&lit)[kTweakCount],
-                            const SketchPointer &pointer, const ImVec2 &min,
+                            SketchHandle touched, const ImVec2 &min,
                             const ImVec2 &size) {
   const ImVec2 max(min.x + size.x, min.y + size.y);
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
@@ -247,7 +247,7 @@ void draw_quick_edit_sketch(const ym2612::ChannelInstrument &instrument,
   for (const auto &[handle, at] : sketch_handles(p)) {
     draw_list->AddCircleFilled(
         at, radius,
-        styles::color_u32(handle == pointer.handle
+        styles::color_u32(handle == touched
                               ? styles::MegatoyCol::EnvelopeHandleActive
                               : styles::MegatoyCol::EnvelopeHandle));
   }
@@ -264,11 +264,10 @@ SketchPointer drag_quick_edit_sketch(const DrawnDocument &drawn,
   auto &instrument = drawn.document.patch().instrument;
   auto &base = drawn.ui.quick_edit_base;
   ImGui::InvisibleButton("##quick_edit_sketch", size);
-  SketchPointer pointer;
   const bool over = ImGui::IsItemHovered();
   const auto shape = patch_lab::tweak_shape(instrument);
   if (!shape) {
-    return pointer;
+    return {};
   }
 
   if (ImGui::IsItemActivated()) {
@@ -288,42 +287,37 @@ SketchPointer drag_quick_edit_sketch(const DrawnDocument &drawn,
     const ImVec2 moved = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
     // A tweak moved by `px` of travel over `span` pixels for its whole range;
     // `sign` turns travel right or down into the value's direction.
-    const auto step = [&](ym2612::ChannelInstrument from,
-                          patch_lab::Tweak tweak, float px, float span,
+    const auto step = [&](patch_lab::Tweak tweak, float px, float span,
                           float sign) {
       const auto value = patch_lab::tweak_value(*base, tweak);
       if (!value || span <= 0.0f) {
-        return from;
+        return;
       }
       const auto range = patch_lab::tweak_range(*base, tweak);
       const int target = std::clamp(
           *value + static_cast<int>(std::lround(sign * px / span *
                                                 static_cast<float>(range.max))),
           range.min, range.max);
-      return patch_lab::with_tweak(from, tweak, target);
+      instrument = patch_lab::with_tweak(instrument, tweak, target);
     };
-    auto edited = *base;
+    instrument = *base;
     switch (held) {
     case SketchHandle::Peak:
       // Right is a longer attack, a lower rate; up is louder.
-      edited =
-          step(edited, patch_lab::Tweak::Attack, moved.x, p.attack_span, -1.0f);
-      edited =
-          step(edited, patch_lab::Tweak::Volume, moved.y, p.level_span, -1.0f);
+      step(patch_lab::Tweak::Attack, moved.x, p.attack_span, -1.0f);
+      step(patch_lab::Tweak::Volume, moved.y, p.level_span, -1.0f);
       break;
     case SketchHandle::Knee:
       // Right or up is a gentler decay, down or left a steeper and deeper one.
-      edited = step(edited, patch_lab::Tweak::Decay, moved.y - moved.x,
-                    p.decay_span + p.level_span, 1.0f);
+      step(patch_lab::Tweak::Decay, moved.y - moved.x,
+           p.decay_span + p.level_span, 1.0f);
       break;
     case SketchHandle::Release:
-      edited = step(edited, patch_lab::Tweak::Release, moved.x, p.release_span,
-                    -1.0f);
+      step(patch_lab::Tweak::Release, moved.x, p.release_span, -1.0f);
       break;
     case SketchHandle::None:
       break;
     }
-    instrument = edited;
   }
 
   if (ImGui::IsItemDeactivated()) {
@@ -334,17 +328,14 @@ SketchPointer drag_quick_edit_sketch(const DrawnDocument &drawn,
     held = SketchHandle::None;
   }
   if (held != SketchHandle::None) {
-    pointer.handle = held;
-    pointer.held = true;
-    return pointer;
+    return {held, SliderState::Active};
   }
   if (!over) {
-    return pointer;
+    return {};
   }
-  // Under the pointer: the nearest handle within reach.
-  pointer.handle = nearest_sketch_handle(sketch_points(*shape, min, size),
-                                         ImGui::GetIO().MousePos);
-  return pointer;
+  return {nearest_sketch_handle(sketch_points(*shape, min, size),
+                                ImGui::GetIO().MousePos),
+          SliderState::Hover};
 }
 
 /// Draws the section; returns how tall its contents are, under the header,
@@ -376,10 +367,6 @@ float render_quick_edit_section(const DrawnDocument &drawn) {
   if (beside) {
     ImGui::SetCursorScreenPos(start);
   }
-  const SliderState from_handle = pointer.handle == SketchHandle::None
-                                      ? SliderState::None
-                                  : pointer.held ? SliderState::Active
-                                                 : SliderState::Hover;
 
   static constexpr std::pair<const char *, patch_lab::Tweak> kSliders[] = {
       {"Volume", patch_lab::Tweak::Volume},
@@ -397,12 +384,13 @@ float render_quick_edit_section(const DrawnDocument &drawn) {
   for (const auto &[label, tweak] : kSliders) {
     lit[static_cast<int>(tweak)] = render_quick_edit_slider(
         drawn, label, tweak,
-        handle_moves(pointer.handle, tweak) ? from_handle : SliderState::None);
+        handle_moves(pointer.handle, tweak) ? pointer.state
+                                            : SliderState::None);
   }
   ImGui::PopStyleVar();
   ImGui::EndGroup();
   ImGui::PopItemWidth();
-  draw_quick_edit_sketch(drawn.document.patch().instrument, lit, pointer,
+  draw_quick_edit_sketch(drawn.document.patch().instrument, lit, pointer.handle,
                          sketch_min, sketch_size);
   section_end("Quick Edit");
   return ImGui::GetCursorPosY() - top;
