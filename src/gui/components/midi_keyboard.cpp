@@ -12,7 +12,6 @@
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
-#include "util.hpp"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -25,6 +24,10 @@
 
 namespace ui {
 namespace {
+
+/// The MIDI notes the keyboard draws: a piano's, up to the chip's highest.
+constexpr int kLowestNote = 21;
+constexpr int kHighestNote = 107;
 
 /// The chromatic keyboard's narrowest white key, and its black keys' width
 /// and height against a white key's.
@@ -170,8 +173,7 @@ void refresh_state(MidiKeyboardState &state, UIPreferences &prefs) {
   state.scale_keys = keys_from_scale_and_key(settings.scale, settings.key);
 
   state.display_notes.clear();
-  for (int midi_note = ui::midi_note_start; midi_note <= ui::midi_note_end;
-       ++midi_note) {
+  for (int midi_note = kLowestNote; midi_note <= kHighestNote; ++midi_note) {
     ym2612::Note note = ym2612::Note::from_midi_note(midi_note);
     if (std::find(state.scale_keys.begin(), state.scale_keys.end(), note.key) !=
         state.scale_keys.end()) {
@@ -355,12 +357,11 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
     if (piano) {
       const auto whites = static_cast<float>(
           std::count_if(notes.begin(), notes.end(), [](const auto &note) {
-            return ui::is_white_key(note.key);
+            return is_white_key(note.key);
           }));
       const bool black_first =
-          !notes.empty() && !ui::is_white_key(notes.front().key);
-      const bool black_last =
-          !notes.empty() && !ui::is_white_key(notes.back().key);
+          !notes.empty() && !is_white_key(notes.front().key);
+      const bool black_last = !notes.empty() && !is_white_key(notes.back().key);
       // A black key at either end stands half out past the white keys.
       const float ends =
           (black_first ? 0.5f : 0.0f) + (black_last ? 0.5f : 0.0f);
@@ -375,7 +376,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
       const float black_height = std::round(key_height * kBlackKeyHeight);
       float x = cursor.x + (black_first ? black_width * 0.5f : 0.0f);
       for (const auto &note : notes) {
-        if (ui::is_white_key(note.key)) {
+        if (is_white_key(note.key)) {
           key_rects.push_back(
               {ImRect(std::floor(x), y, std::floor(x + white_width),
                       y + key_height),
@@ -400,7 +401,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
         // On whole pixels, so the borders do not blur across two.
         key_rects.push_back({ImRect(std::floor(x), y, std::floor(x + key_width),
                                     y + key_height),
-                             note, ui::is_white_key(note.key)});
+                             note, is_white_key(note.key)});
         x += key_width;
       }
     }

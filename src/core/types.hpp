@@ -30,6 +30,11 @@ inline const std::array<Key, 12> all_keys = {
     Key::G, Key::G_SHARP, Key::A, Key::A_SHARP, Key::B,
 };
 
+/// Whether a piano's key for it is white.
+constexpr bool is_white_key(Key key) {
+  return ((0b101010110101 >> static_cast<int>(key)) & 1) != 0;
+}
+
 inline const char *key_names[] = {
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 };

@@ -11,7 +11,7 @@ namespace ui {
 
 /// The note of each key of one keyboard: the scale's notes from its key note
 /// in `selected_octave`, on every key for the chromatic scale and on the
-/// white notes' keys for any other.
+/// white notes' keys for any other, up to the first of those without a place.
 std::map<SDL_Scancode, ym2612::Note>
 create_key_mappings(Scale scale, Key key, uint8_t selected_octave,
                     const TypingLayout &keyboard);

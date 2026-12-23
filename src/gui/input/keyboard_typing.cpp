@@ -2,8 +2,6 @@
 #include "app/services.hpp"
 #include "typing_keyboard_layout.hpp"
 #include <algorithm>
-#include <array>
-#include <cstring>
 #include <map>
 #include <utility>
 #include <vector>
@@ -11,53 +9,6 @@
 namespace ui {
 
 namespace {
-
-constexpr std::array<int, 7> white_key_offsets{0, 2, 4, 5, 7, 9, 11};
-
-std::vector<size_t> non_chromatic_indices(size_t max_notes) {
-  std::vector<size_t> indices;
-  for (size_t octave = 0;; ++octave) {
-    bool added = false;
-    for (int offset : white_key_offsets) {
-      const size_t index = octave * 12 + static_cast<size_t>(offset);
-      if (index >= max_notes) {
-        return indices;
-      }
-      indices.push_back(index);
-      added = true;
-    }
-    if (!added) {
-      break;
-    }
-  }
-  return indices;
-}
-
-/// The places the scale's notes go on, in order: the keyboard's for the
-/// chromatic scale, else those of its white notes, in either case up to the
-/// first with no key.
-TypingLayout places_for_scale(Scale scale, const TypingLayout &keyboard) {
-  TypingLayout places;
-  const auto take = [&](std::size_t index) {
-    if (keyboard[index] == SDL_SCANCODE_UNKNOWN) {
-      return false;
-    }
-    places.push_back(keyboard[index]);
-    return true;
-  };
-  if (scale == Scale::CHROMATIC) {
-    for (std::size_t index = 0; index < keyboard.size() && take(index);
-         ++index) {
-    }
-    return places;
-  }
-  for (const auto index : non_chromatic_indices(keyboard.size())) {
-    if (!take(index)) {
-      break;
-    }
-  }
-  return places;
-}
 
 /// The places held when typing was last checked.
 std::map<SDL_Scancode, bool> key_pressed_last_frame;
@@ -96,17 +47,24 @@ void step_octave(const OctavePlaces &keys, int &octave, bool quiet) {
 std::map<SDL_Scancode, ym2612::Note>
 create_key_mappings(Scale scale, Key key, uint8_t selected_octave,
                     const TypingLayout &keyboard) {
-  const auto places = places_for_scale(scale, keyboard);
   const auto notes = keys_from_scale_and_key(scale, key);
 
   std::map<SDL_Scancode, ym2612::Note> key_mappings;
-  for (std::size_t i = 0; i < places.size(); ++i) {
-    const Key note = notes[i % notes.size()];
+  std::size_t count = 0;
+  for (std::size_t slot = 0; slot < keyboard.size(); ++slot) {
+    if (scale != Scale::CHROMATIC && !is_white_key(all_keys[slot % 12])) {
+      continue;
+    }
+    if (keyboard[slot] == SDL_SCANCODE_UNKNOWN) {
+      break;
+    }
+    const Key note = notes[count % notes.size()];
     // The scale has come round to a lower note: the next octave begins.
-    if (i != 0 && notes[(i - 1) % notes.size()] > note) {
+    if (count != 0 && notes[(count - 1) % notes.size()] > note) {
       selected_octave++;
     }
-    key_mappings.insert({places[i], {selected_octave, note}});
+    key_mappings.insert({keyboard[slot], {selected_octave, note}});
+    ++count;
   }
   return key_mappings;
 }

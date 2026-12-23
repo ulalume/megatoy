@@ -118,16 +118,7 @@ std::string key_caption(SDL_Scancode place) {
 }
 
 bool is_black_slot(std::size_t slot) {
-  switch (slot % 12) {
-  case 1:
-  case 3:
-  case 6:
-  case 8:
-  case 10:
-    return true;
-  default:
-    return false;
-  }
+  return !is_white_key(all_keys[slot % 12]);
 }
 
 /// Whether a click or a long press asked to clear the item just drawn.
