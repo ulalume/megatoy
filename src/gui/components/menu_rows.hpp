@@ -10,6 +10,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <iterator>
+#include <ranges>
 #include <string>
 
 namespace ui {
@@ -173,25 +174,8 @@ bool choice_combo(const char *label, Value &value, const Choices &choices,
 /// ImGui::Combo over `items`, its list spaced like list rows.
 inline bool combo(const char *label, int *current, const char *const items[],
                   int count) {
-  const char *preview =
-      *current >= 0 && *current < count ? items[*current] : "";
-  bool changed = false;
-  if (begin_combo(label, preview)) {
-    for (int i = 0; i < count; ++i) {
-      ImGui::PushID(i);
-      const bool selected = i == *current;
-      if (ImGui::Selectable(items[i], selected)) {
-        *current = i;
-        changed = true;
-      }
-      if (selected) {
-        ImGui::SetItemDefaultFocus();
-      }
-      ImGui::PopID();
-    }
-    end_combo();
-  }
-  return changed;
+  return choice_combo(label, *current, std::views::iota(0, count),
+                      [items](int index) { return items[index]; });
 }
 
 } // namespace ui

@@ -389,41 +389,7 @@ void render_custom_keys_editor(UIPreferences &prefs,
 }
 
 std::string scale_label(float factor) {
-  return std::to_string(static_cast<int>(std::lround(factor * 100.0f))) + "%";
-}
-
-void render_ui_scale_combo(UiContext &ctx) {
-  auto &ui_prefs = ctx.state.prefs;
-
-  std::vector<std::string> labels;
-  labels.push_back("Auto (" +
-                   scale_label(ui::scale::resolve(ui::scale::kAuto,
-                                                  ctx.gui.display_scale())) +
-                   ")");
-  for (const float factor : ui::scale::kChoices) {
-    labels.push_back(scale_label(factor));
-  }
-
-  std::vector<const char *> label_pointers;
-  label_pointers.reserve(labels.size());
-  for (const auto &label : labels) {
-    label_pointers.push_back(label.c_str());
-  }
-
-  int index = 0;
-  for (int i = 0; i < static_cast<int>(std::size(ui::scale::kChoices)); ++i) {
-    if (ui_prefs.ui_scale == ui::scale::kChoices[i]) {
-      index = i + 1;
-      break;
-    }
-  }
-
-  if (ui::combo("Interface scale", &index, label_pointers.data(),
-                static_cast<int>(label_pointers.size()))) {
-    ui_prefs.ui_scale =
-        index == 0 ? ui::scale::kAuto : ui::scale::kChoices[index - 1];
-    ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
-  }
+  return std::to_string(std::lround(factor * 100.0f)) + "%";
 }
 
 /// A section's title, a line's height below the section before it.
@@ -438,35 +404,28 @@ void render_appearance_page(UiContext &ctx) {
   auto &prefs = ctx.services.preference_manager;
   auto &ui_prefs = ctx.state.prefs;
 
-  const auto &themes = ui::styles::available_themes();
-  int current_theme_index = 0;
-  auto current_theme = prefs.theme();
-  for (int i = 0; i < static_cast<int>(themes.size()); ++i) {
-    if (themes[i].id == current_theme) {
-      current_theme_index = i;
-      break;
-    }
+  auto theme = prefs.theme();
+  if (choice_combo("Theme", theme, styles::available_themes(),
+                   &styles::ThemeDefinition::display_name,
+                   &styles::ThemeDefinition::id)) {
+    prefs.set_theme(theme);
+    ctx.gui.set_theme(theme);
   }
 
-  const char *theme_preview =
-      themes.empty() ? "" : themes[current_theme_index].display_name;
-  if (ui::begin_combo("Theme", theme_preview)) {
-    for (int i = 0; i < static_cast<int>(themes.size()); ++i) {
-      const bool is_selected = (i == current_theme_index);
-      if (ImGui::Selectable(themes[i].display_name, is_selected)) {
-        current_theme_index = i;
-        auto selected_id = themes[i].id;
-        prefs.set_theme(selected_id);
-        ctx.gui.set_theme(selected_id);
-      }
-      if (is_selected) {
-        ImGui::SetItemDefaultFocus();
-      }
-    }
-    ui::end_combo();
+  std::vector<float> scales{ui::scale::kAuto};
+  scales.insert(scales.end(), std::begin(ui::scale::kChoices),
+                std::end(ui::scale::kChoices));
+  if (choice_combo("Interface scale", ui_prefs.ui_scale, scales,
+                   [&ctx](float choice) {
+                     return choice != ui::scale::kAuto
+                                ? scale_label(choice)
+                                : "Auto (" +
+                                      scale_label(ui::scale::resolve(
+                                          choice, ctx.gui.display_scale())) +
+                                      ")";
+                   })) {
+    ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
   }
-
-  render_ui_scale_combo(ctx);
 
   if (ctx.gui.supports_custom_header() &&
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
@@ -476,14 +435,14 @@ void render_appearance_page(UiContext &ctx) {
 
 void render_editor_page(UIPreferences &ui_prefs) {
   section_title("Operators", true);
-  static constexpr const char *multi_edit_modes[] = {
-      "Relative (keep the distance between operators)",
-      "Absolute (set every selected operator to the same value)"};
-  int multi_edit_mode = ui_prefs.multi_operator_edit_absolute ? 1 : 0;
-  if (ui::combo("Multi-operator edit", &multi_edit_mode, multi_edit_modes,
-                static_cast<int>(std::size(multi_edit_modes)))) {
-    ui_prefs.multi_operator_edit_absolute = multi_edit_mode == 1;
-  }
+  static constexpr bool kModes[] = {false, true};
+  choice_combo("Multi-operator edit", ui_prefs.multi_operator_edit_absolute,
+               kModes, [](bool absolute) {
+                 return absolute ? "Absolute (set every selected operator to "
+                                   "the same value)"
+                                 : "Relative (keep the distance between "
+                                   "operators)";
+               });
   ImGui::TextWrapped("Applies while several operators are selected.");
 
   section_title("Envelope");
@@ -608,30 +567,14 @@ void render_sound_page(UIPreferences &ui_prefs, int platform_default) {
   // 0 on the web: its audio worklet renders in the browser's fixed blocks.
   if (platform_default > 0) {
     section_title("Audio");
-    std::vector<std::string> buffer_labels;
-    std::vector<const char *> buffer_label_pointers;
-    buffer_labels.reserve(std::size(kAudioBufferChoices));
-    for (const int frames : kAudioBufferChoices) {
-      buffer_labels.push_back(std::to_string(frames) + " frames" +
-                              (frames == platform_default ? " (default)" : ""));
-    }
-    for (const auto &label : buffer_labels) {
-      buffer_label_pointers.push_back(label.c_str());
-    }
-
-    const int selected_frames = ui_prefs.audio_buffer_frames > 0
-                                    ? ui_prefs.audio_buffer_frames
-                                    : platform_default;
-    int buffer_index = 0;
-    for (int i = 0; i < static_cast<int>(std::size(kAudioBufferChoices)); ++i) {
-      if (kAudioBufferChoices[i] == selected_frames) {
-        buffer_index = i;
-        break;
-      }
-    }
-    if (ui::combo("Buffer size", &buffer_index, buffer_label_pointers.data(),
-                  static_cast<int>(buffer_label_pointers.size()))) {
-      ui_prefs.audio_buffer_frames = kAudioBufferChoices[buffer_index];
+    int frames = ui_prefs.audio_buffer_frames > 0 ? ui_prefs.audio_buffer_frames
+                                                  : platform_default;
+    if (choice_combo("Buffer size", frames, kAudioBufferChoices,
+                     [platform_default](int choice) {
+                       return std::to_string(choice) + " frames" +
+                              (choice == platform_default ? " (default)" : "");
+                     })) {
+      ui_prefs.audio_buffer_frames = frames;
     }
     ImGui::TextWrapped("Lower values reduce latency but increase the risk of "
                        "audio dropouts.");
@@ -690,29 +633,24 @@ void render_midi_page(UiContext &ctx) {
 
 /// The computer's keyboard, played as a piano.
 void render_keyboard_page(UIPreferences &ui_prefs) {
-  static constexpr const char *kLayouts[] = {"One Keyboard", "Two Keyboards"};
-  constexpr TypingKeyboardLayout kLayoutValues[] = {
+  static constexpr TypingKeyboardLayout kLayouts[] = {
       TypingKeyboardLayout::OneKeyboard, TypingKeyboardLayout::TwoKeyboards};
-  const auto stored = clamp_layout_pref(ui_prefs.midi_keyboard_layout);
-  ui_prefs.midi_keyboard_layout = static_cast<int>(stored);
-  int current_layout = static_cast<int>(
-      std::find(std::begin(kLayoutValues), std::end(kLayoutValues), stored) -
-      std::begin(kLayoutValues));
+  auto layout = clamp_layout_pref(ui_prefs.midi_keyboard_layout);
   // A key waiting for a press stops waiting when its keyboard goes.
   auto &editor = custom_keys_editor_state();
-  if (ui::combo("Layout", &current_layout, kLayouts,
-                static_cast<int>(std::size(kLayouts)))) {
-    ui_prefs.midi_keyboard_layout =
-        static_cast<int>(kLayoutValues[current_layout]);
+  if (choice_combo("Layout", layout, kLayouts, [](TypingKeyboardLayout choice) {
+        return choice == TypingKeyboardLayout::OneKeyboard ? "One Keyboard"
+                                                           : "Two Keyboards";
+      })) {
     editor.waiting = CustomKeysEditorState::Part::None;
   }
+  ui_prefs.midi_keyboard_layout = static_cast<int>(layout);
   if (ImGui::Checkbox("Use custom keys", &ui_prefs.midi_keyboard_custom_keys)) {
     editor.waiting = CustomKeysEditorState::Part::None;
   }
   if (ui_prefs.midi_keyboard_custom_keys) {
     ImGui::Spacing();
-    render_custom_keys_editor(ui_prefs,
-                              clamp_layout_pref(ui_prefs.midi_keyboard_layout));
+    render_custom_keys_editor(ui_prefs, layout);
   }
 }
 
