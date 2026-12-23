@@ -6,7 +6,10 @@
 namespace {
 
 using namespace ym2612;
+using ym2612_eg::graph::EnvelopeCurve;
+using ym2612_eg::graph::EnvelopeCurveCache;
 using ym2612_eg::graph::same_envelope;
+using ym2612_eg::graph::VoiceCurveCache;
 
 ym2612::OperatorSettings adsr(int ar, int dr, int sl, int sr, int rr, int ks) {
   ym2612::OperatorSettings op;
@@ -21,6 +24,16 @@ ym2612::OperatorSettings adsr(int ar, int dr, int sl, int sr, int rr, int ks) {
 
 /// EG_SPEC's worked example: AR=31 TL=0 DR=10 SL=2 SR=5 RR=7, KS=0.
 ym2612::OperatorSettings worked_example() { return adsr(31, 10, 2, 5, 7, 0); }
+
+EnvelopeCurve curve_of(const ym2612::OperatorSettings &op,
+                       ym2612_eg::NotePitch pitch = reference_pitch()) {
+  return ym2612_eg::graph::build_envelope_curve(to_operator_params(op), pitch);
+}
+
+/// Asks `cache` for the curve of an operator's graph.
+void get(EnvelopeCurveCache &cache, const ym2612::OperatorSettings &op) {
+  cache.get(to_operator_params(op), reference_pitch());
+}
 
 /// A clock that leaps a whole second every time it is read, which is past
 /// every interval the cache's rebuild throttle can ask for.
@@ -91,13 +104,13 @@ TEST_CASE("only envelope registers count as a change") {
   EnvelopeCurveCache cache;
   cache.set_clock(&leaping_clock);
   ym2612::OperatorSettings op = a;
-  cache.get(op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 1);
   op.multiple = 4;
-  cache.get(op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 1);
   op.decay_rate = 12;
-  cache.get(op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 2);
 }
 
@@ -124,27 +137,24 @@ TEST_CASE("the reference note is a setting") {
   set_reference_midi_note(kDefaultReferenceMidiNote);
 }
 
-/// The same registers decay far faster high up the keyboard, and the curve
-/// built without a pitch is built at the reference note.
+/// The same registers decay far faster high up the keyboard.
 TEST_CASE("key scaling follows the reference note") {
   ym2612::OperatorSettings op = worked_example();
   op.key_scale = 3;
 
   set_reference_midi_note(36); // C2
-  const double low = build_envelope_curve(op).decay_end_ms;
+  const double low = curve_of(op).decay_end_ms;
   set_reference_midi_note(96); // C7
-  const double high = build_envelope_curve(op).decay_end_ms;
+  const double high = curve_of(op).decay_end_ms;
   set_reference_midi_note(kDefaultReferenceMidiNote);
 
   CHECK(low > 0.0);
   CHECK(high > 0.0);
   CHECK(high < low * 0.5);
 
-  // The explicit-pitch overload answers the same thing without the setting.
-  CHECK(build_envelope_curve(op, ym2612_eg::NotePitch::from_midi(36))
-            .decay_end_ms == low);
-  CHECK(build_envelope_curve(op, ym2612_eg::NotePitch::from_midi(96))
-            .decay_end_ms == high);
+  // The same, asked for by the note.
+  CHECK(curve_of(op, ym2612_eg::NotePitch::from_midi(36)).decay_end_ms == low);
+  CHECK(curve_of(op, ym2612_eg::NotePitch::from_midi(96)).decay_end_ms == high);
 }
 
 /// The note is part of what a cached curve was built at, so moving it
@@ -155,17 +165,17 @@ TEST_CASE("the cache rebuilds when the reference note changes") {
   ym2612::OperatorSettings op = worked_example();
   op.key_scale = 3;
 
-  cache.get(op);
-  cache.get(op);
+  get(cache, op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 1);
 
   set_reference_midi_note(84); // C6
-  cache.get(op);
-  cache.get(op);
+  get(cache, op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 2);
 
   set_reference_midi_note(kDefaultReferenceMidiNote);
-  cache.get(op);
+  get(cache, op);
   CHECK(cache.rebuild_count() == 3);
 }
 
@@ -176,17 +186,20 @@ TEST_CASE("a voice at the reference note reuses the reference curve") {
   op.key_scale = 3; // every block is its own key-scale value
 
   set_reference_midi_note(kMinReferenceMidiNote); // C0
-  const EnvelopeCurve reference = build_envelope_curve(op);
+  const EnvelopeCurve reference = curve_of(op);
 
+  const auto params = to_operator_params(op);
   VoiceCurveCache cache;
   int budget = 1;
-  CHECK(cache.get(op, reference_pitch(), reference, budget) == &reference);
+  CHECK(cache.get(params, reference_pitch(), reference, reference_pitch(),
+                  budget) == &reference);
   CHECK(budget == 1);
   CHECK(cache.rebuild_count() == 0);
 
   // Any other note is its own entry, simulated on the reference curve's axis.
   const EnvelopeCurve *voice =
-      cache.get(op, ym2612_eg::NotePitch::from_midi(96), reference, budget);
+      cache.get(params, ym2612_eg::NotePitch::from_midi(96), reference,
+                reference_pitch(), budget);
   CHECK(voice != nullptr);
   CHECK(voice != &reference);
   CHECK(budget == 0);

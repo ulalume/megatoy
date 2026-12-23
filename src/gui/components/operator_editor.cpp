@@ -188,7 +188,7 @@ void operator_slider(const DrawnDocument &drawn, int slot,
 }
 
 struct HandleSpec {
-  ui::envelope::HandleIndex handle;
+  envelope::HandleIndex handle;
   const char *name;
   /// Also the button's ID, which lives in the graph's own window and so
   /// cannot collide with the slider's.
@@ -200,19 +200,19 @@ struct HandleSpec {
 
 /// In the order the parameters they stand for run.
 constexpr HandleSpec kHandleSpecs[] = {
-    {ui::envelope::kAttackHandle,
+    {envelope::kAttackHandle,
      "Attack Peak",
      "attack_peak",
      {ym2612::OperatorField::AttackRate, ym2612::OperatorField::TotalLevel}},
-    {ui::envelope::kDecayHandle,
+    {envelope::kDecayHandle,
      "Decay Knee",
      "decay_knee",
      {ym2612::OperatorField::DecayRate, ym2612::OperatorField::SustainLevel}},
-    {ui::envelope::kSustainHandle,
+    {envelope::kSustainHandle,
      "Sustain Rate",
      "sustain_rate",
      {ym2612::OperatorField::SustainRate, ym2612::OperatorField::SustainRate}},
-    {ui::envelope::kReleaseHandle,
+    {envelope::kReleaseHandle,
      "Release Rate",
      "release_rate",
      {ym2612::OperatorField::ReleaseRate, ym2612::OperatorField::ReleaseRate}},
@@ -224,7 +224,7 @@ struct HandleDrag {
   ImGuiID id = 0;
   ImVec2 grab_mouse;
   /// The handle and the plot it stood on, as they were when it was grabbed.
-  ui::envelope::HandleGrab grab;
+  envelope::HandleGrab grab;
   /// By the handle's fields.
   ym2612::OperatorEditBaseline baselines[2];
 };
@@ -259,9 +259,9 @@ void write_handle_value(const DrawnDocument &drawn, int slot,
  */
 std::optional<SliderState>
 operator_handle(const DrawnDocument &drawn, int slot,
-                const ui::envelope::EnvelopeHandles &handles,
-                const HandleSpec &spec, ui::envelope::HandleIndex nearest) {
-  const ui::envelope::EnvelopeHandle &item = handles.items[spec.handle];
+                const envelope::EnvelopeHandles &handles,
+                const HandleSpec &spec, envelope::HandleIndex nearest) {
+  const envelope::EnvelopeHandle &item = handles.items[spec.handle];
   const ImGuiID id = ImGui::GetID(spec.key);
   // A handle whose own rule has stopped showing it keeps its button while it
   // is the one being dragged: the drag is the pointer's until it is let go.
@@ -278,7 +278,7 @@ operator_handle(const DrawnDocument &drawn, int slot,
   auto &selection = drawn.operators.selection;
   auto &instrument = drawn.document.patch().instrument;
   HandleDrag &drag = handle_drag();
-  const ui::envelope::PlotArea &plot = handles.plot;
+  const envelope::PlotArea &plot = handles.plot;
   const float grab = handles.metrics.grab;
   // The box stays inside the plot: half of one hanging over the edge is half
   // a box that cannot be clicked, and it would leave the graph's own window
@@ -297,7 +297,7 @@ operator_handle(const DrawnDocument &drawn, int slot,
     drag = HandleDrag{};
     drag.id = id;
     drag.grab_mouse = ImGui::GetIO().MousePos;
-    drag.grab = ui::envelope::grab_handle(handles, spec.handle);
+    drag.grab = envelope::grab_handle(handles, spec.handle);
     for (int i = 0; i < 2; ++i) {
       ym2612::capture_operator_baseline(drag.baselines[i], instrument,
                                         spec.fields[i], slot);
@@ -311,17 +311,16 @@ operator_handle(const DrawnDocument &drawn, int slot,
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     // Measured from the grab, so a pointer that has not moved asks for the
     // value the handle is already at -- and nothing is written for it.
-    const ui::envelope::Point moved{mouse.x - drag.grab_mouse.x,
-                                    mouse.y - drag.grab_mouse.y};
-    const ui::envelope::HandleEdit edit = ui::envelope::drag_handle(
+    const envelope::Point moved{mouse.x - drag.grab_mouse.x,
+                                mouse.y - drag.grab_mouse.y};
+    const envelope::HandleEdit edit = envelope::drag_handle(
         drag.grab,
         ym2612::to_operator_params(ym2612::operator_at(instrument, slot)),
         ym2612::reference_pitch(), moved);
     // In the order they were answered in: a knee's level settles before the
     // rate that is measured to it.
     for (int i = 0; i < edit.count; ++i) {
-      const ym2612::OperatorField field =
-          ui::envelope::field_of(edit.writes[i].field);
+      const ym2612::OperatorField field = field_of(edit.writes[i].field);
       write_handle_value(drawn, slot, field,
                          drag.baselines[field == spec.fields[0] ? 0 : 1],
                          edit.writes[i].value);
@@ -344,13 +343,13 @@ operator_handle(const DrawnDocument &drawn, int slot,
 /// The handles on one graph, each lit as the sliders for what it sets are, on
 /// this operator or another selected one.
 void render_envelope_handles(const DrawnDocument &drawn, int slot,
-                             const ui::envelope::EnvelopeHandles &handles) {
+                             const envelope::EnvelopeHandles &handles) {
   auto &state = drawn.ui.envelope_states[slot];
   state.handles = {};
   state.handle_active = false;
   constexpr size_t count = std::size(kHandleSpecs);
-  const ui::envelope::HandleIndex nearest = ui::envelope::nearest_handle(
-      handles, ui::envelope::to_point(ImGui::GetIO().MousePos));
+  const envelope::HandleIndex nearest =
+      envelope::nearest_handle(handles, to_point(ImGui::GetIO().MousePos));
   std::optional<SliderState> touched[count];
   for (size_t i = 0; i < count; ++i) {
     touched[i] =
@@ -599,7 +598,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   const bool carrier = ym2612::is_carrier(slot, instrument.algorithm);
   const ImVec2 graph_size(content_width - frame_padding(),
                           envelope_graph_height());
-  const ui::envelope::EnvelopeHandles handles =
+  const envelope::EnvelopeHandles handles =
       render_envelope_image(op, envelope_state, graph_size, voices, carrier,
                             selection.contains(slot));
   // Inside the graph's own window, which render_envelope_image leaves open:

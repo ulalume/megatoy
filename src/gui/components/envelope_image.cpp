@@ -1,7 +1,6 @@
 #include "envelope_image.hpp"
 
 #include "common.hpp"
-#include "gui/envelope/envelope_handles.hpp"
 #include "gui/frame_requests.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
@@ -28,16 +27,10 @@
 namespace ui {
 namespace {
 
-using ui::envelope::kFullScale;
-using ui::envelope::PlotArea;
-using ui::envelope::to_imvec;
-using ui::envelope::to_point;
-using ym2612::EnvelopeCurve;
-using ym2612::EnvelopeCurveCache;
+using envelope::EnvelopeCurve;
+using envelope::PlotArea;
 using ym2612::field_index;
 using ym2612::OperatorField;
-using ym2612::VoiceCurveCache;
-using ym2612_eg::graph::TraceVertex;
 
 /// How a sounding voice is drawn: the ghost curve well below the reference
 /// curve's weight, the cursor well above it, each older voice in a chord
@@ -105,17 +98,17 @@ constexpr float kAxisTimeConstantSec = 0.12f;
 
 /// What one operator's graph in one document remembers between frames.
 struct EnvelopeSlot {
-  EnvelopeCurveCache curve;
+  envelope::EnvelopeCurveCache curve;
   /// The curves of whatever is sounding, keyed on key-scale value rather than
   /// on the note; see VoiceCurveCache.
-  VoiceCurveCache voices;
+  envelope::VoiceCurveCache voices;
   /// 0 until this operator has been drawn once; the first frame then starts at
   /// its target instead of growing into it from nothing.
   double drawn_span_ms = 0.0;
   /// The voices this operator has already watched fade out. A released voice
   /// only ever gets quieter, so one that has gone is never drawn again. Six
   /// voices can sound, so six sequence numbers are enough.
-  std::array<uint64_t, VoiceCurveCache::kMaxEntries> finished{};
+  std::array<uint64_t, envelope::VoiceCurveCache::kMaxEntries> finished{};
 };
 
 bool already_finished(const EnvelopeSlot &slot, uint64_t sequence) {
@@ -186,7 +179,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
   // The width being drawn, not the one being animated towards: the lines have
   // to cover what is actually on screen.
   const double drawn_ms = std::max(plot.span_ms, 1.0);
-  const double step = ym2612_eg::graph::grid_step_ms(drawn_ms);
+  const double step = envelope::grid_step_ms(drawn_ms);
   const int lines = static_cast<int>(drawn_ms / step + 1e-6);
 
   char widest[16];
@@ -214,7 +207,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
 
   // Full volume, half attenuation, silence.
   for (int i = 0; i <= 2; ++i) {
-    const float y = plot.y_of(kFullScale * 0.5 * i);
+    const float y = plot.y_of(envelope::kFullScale * 0.5 * i);
     draw_list->AddLine(ImVec2(plot.min.x, y), ImVec2(plot.max.x, y),
                        grid_color);
   }
@@ -222,7 +215,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
 
 /// A trace as ym2612_eg cuts it to the axis, and the same vertices in pixels.
 struct TracePath {
-  std::vector<TraceVertex> vertices;
+  std::vector<envelope::TraceVertex> vertices;
   std::vector<ImVec2> pixels;
 };
 
@@ -236,7 +229,7 @@ TracePath &trace_scratch() {
 void to_pixels(TracePath &path, const PlotArea &plot) {
   path.pixels.clear();
   path.pixels.reserve(path.vertices.size());
-  for (const TraceVertex &vertex : path.vertices) {
+  for (const envelope::TraceVertex &vertex : path.vertices) {
     path.pixels.push_back(to_imvec(plot.at(vertex.ms, vertex.out)));
   }
 }
@@ -263,8 +256,8 @@ void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
-                                     curve.release_tail_slope, plot.span_ms);
+  envelope::build_trace_path(path.vertices, curve.release,
+                             curve.release_tail_slope, plot.span_ms);
   to_pixels(path, plot);
   const ImDrawListFlags saved_flags = draw_list->Flags;
   draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
@@ -290,16 +283,16 @@ void draw_held_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
-                                     curve.held_tail_slope, plot.span_ms);
+  envelope::build_trace_path(path.vertices, curve.held, curve.held_tail_slope,
+                             plot.span_ms);
   to_pixels(path, plot);
   const float thickness = ui::scale::px(1.0f);
   // One polyline per stretch of one colour, three at most however many
   // thousand vertices an SSG trace carries.
-  const ym2612_eg::graph::PhaseRuns runs =
-      ym2612_eg::graph::held_phase_runs(curve, path.vertices);
+  const envelope::PhaseRuns runs =
+      envelope::held_phase_runs(curve, path.vertices);
   for (int i = 0; i < runs.count; ++i) {
-    const ym2612_eg::graph::PhaseRun &run = runs.items[static_cast<size_t>(i)];
+    const envelope::PhaseRun &run = runs.items[static_cast<size_t>(i)];
     draw_list->AddPolyline(&path.pixels[run.first],
                            static_cast<int>(run.count),
                            phase_color(colors, run.phase), ImDrawFlags_None,
@@ -339,9 +332,8 @@ void draw_voice_curve(ImDrawList *draw_list, const EnvelopeCurve &curve,
     return;
   }
   TracePath &path = trace_scratch();
-  ym2612_eg::graph::build_trace_path(path.vertices, curve.held,
-                                     curve.held_tail_slope, plot.span_ms, 0.0,
-                                     to_ms);
+  envelope::build_trace_path(path.vertices, curve.held, curve.held_tail_slope,
+                             plot.span_ms, 0.0, to_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -356,9 +348,9 @@ void draw_voice_release_line(ImDrawList *draw_list, const EnvelopeCurve &curve,
   }
   TracePath &path = trace_scratch();
   // The release keeps its shape and is slid along to where the key came up.
-  ym2612_eg::graph::build_trace_path(path.vertices, curve.release,
-                                     curve.release_tail_slope, plot.span_ms,
-                                     from_ms, to_ms, origin_ms - from_ms);
+  envelope::build_trace_path(path.vertices, curve.release,
+                             curve.release_tail_slope, plot.span_ms, from_ms,
+                             to_ms, origin_ms - from_ms);
   stroke_path(draw_list, path, plot, color);
 }
 
@@ -436,7 +428,7 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
     item.since_key_on_ms = elapsed_ms(voice.key_on_sample);
     item.since_key_off_ms =
         voice.held ? -1.0 : elapsed_ms(voice.key_off_sample);
-    if (ym2612_eg::graph::voice_expired(item.since_key_off_ms)) {
+    if (envelope::voice_expired(item.since_key_off_ms)) {
       continue;
     }
     item.recency = recency;
@@ -451,13 +443,16 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame) {
 constexpr float kHandleGrab = 14.7f;
 constexpr float kHandleGap = 2.0f;
 
-ui::envelope::EnvelopeHandles render_envelope_image(
+envelope::EnvelopeHandles render_envelope_image(
     const ym2612::OperatorSettings &op, const EnvelopeState &state, ImVec2 size,
     const EnvelopeVoices &voices, bool carrier, bool selected) {
   // Before BeginChild, so the ID comes from the operator's stack rather than
   // from the child window.
   EnvelopeSlot &slot = slot_for(ImGui::GetID("##envelope_curve"));
-  const EnvelopeCurve &curve = slot.curve.get(op, slot.drawn_span_ms);
+  const auto params = ym2612::to_operator_params(op);
+  const auto pitch = ym2612::reference_pitch();
+  const EnvelopeCurve &curve =
+      slot.curve.get(params, pitch, slot.drawn_span_ms);
 
   // A parameter is lit by its slider, by the handle that sets it, and by the
   // same parameter changing on another selected operator.
@@ -551,7 +546,7 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   // curve build is offered in.
   struct DrawnVoice {
     const EnvelopeCurve *curve;
-    ym2612_eg::graph::VoiceCursor cursor;
+    envelope::VoiceCursor cursor;
     bool cursor_on_axis;
     float alpha;
   };
@@ -570,21 +565,20 @@ ui::envelope::EnvelopeHandles render_envelope_image(
     if (already_finished(slot, voice.sequence)) {
       continue; // this note is over on this operator
     }
-    const EnvelopeCurve *voice_curve =
-        slot.voices.get(op, ym2612_eg::NotePitch::from_midi(voice.midi_note),
-                        curve, build_budget);
+    const EnvelopeCurve *voice_curve = slot.voices.get(
+        params, ym2612_eg::NotePitch::from_midi(voice.midi_note), curve, pitch,
+        build_budget);
     // From here the next frame draws something new: a curve built, or a
     // cursor further along.
     keep_drawing();
     if (voice_curve == nullptr) {
       continue; // its curve is being built next frame
     }
-    const ym2612_eg::graph::VoiceCursor cursor =
-        ym2612_eg::graph::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
-                                           voice.since_key_off_ms,
-                                           plot.span_ms);
-    const ym2612_eg::graph::VoiceVisibility shown =
-        ym2612_eg::graph::voice_visibility(cursor, plot.span_ms);
+    const envelope::VoiceCursor cursor =
+        envelope::cursor_for_voice(*voice_curve, voice.since_key_on_ms,
+                                   voice.since_key_off_ms, plot.span_ms);
+    const envelope::VoiceVisibility shown =
+        envelope::voice_visibility(cursor, plot.span_ms);
     if (shown.finished) {
       // The silence a released voice sits in only ever gets older, so nothing
       // can bring it back.
@@ -654,20 +648,20 @@ ui::envelope::EnvelopeHandles render_envelope_image(
   }
   // Larger dots than the library's, with a grab box to cover them, and none
   // drawn over another.
-  const ui::envelope::HandleMetrics unscaled;
-  const ui::envelope::HandleMetrics metrics{
+  const envelope::HandleMetrics unscaled;
+  const envelope::HandleMetrics metrics{
       ui::scale::px(kEnvelopeHandleRadius),
       ui::scale::px(kHandleGrab),
       ui::scale::px(unscaled.min_sustain_height),
       ui::scale::px(unscaled.min_sustain_width),
       ui::scale::px(kHandleGap),
   };
-  return ui::envelope::handle_layout(curve, plot, metrics);
+  return envelope::handle_layout(curve, plot, metrics);
 }
 
-void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
-                          ui::envelope::HandleIndex handle, SliderState state) {
-  const ui::envelope::EnvelopeHandle &item = handles.items[handle];
+void draw_envelope_handle(const envelope::EnvelopeHandles &handles,
+                          envelope::HandleIndex handle, SliderState state) {
+  const envelope::EnvelopeHandle &item = handles.items[handle];
   ImGui::GetWindowDrawList()->AddCircleFilled(
       to_imvec(item.pos), handles.metrics.radius,
       styles::color_u32(state == SliderState::None

@@ -62,14 +62,14 @@ EnvelopeVoices collect_envelope_voices(const VoiceActivityFrame &frame);
  * still while one is. A `carrier`'s graph takes the carrier colours for its
  * background and frame.
  */
-ui::envelope::EnvelopeHandles render_envelope_image(
+envelope::EnvelopeHandles render_envelope_image(
     const ym2612::OperatorSettings &op, const EnvelopeState &state, ImVec2 size,
     const EnvelopeVoices &voices, bool carrier, bool selected);
 
 /// One handle, in the colour of the stretch it belongs to and brighter under
 /// the pointer, exactly as that stretch itself lights up.
-void draw_envelope_handle(const ui::envelope::EnvelopeHandles &handles,
-                          ui::envelope::HandleIndex handle, SliderState state);
+void draw_envelope_handle(const envelope::EnvelopeHandles &handles,
+                          envelope::HandleIndex handle, SliderState state);
 
 void end_envelope_image();
 } // namespace ui
