@@ -3,6 +3,7 @@
 #include "gui/styles/theme.hpp"
 #include "gui/ui_scale.hpp"
 #include "preferences/preference_manager.hpp"
+#include <optional>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -47,7 +48,7 @@ public:
   /// The title of the application's window; unchanged titles cost nothing.
   void set_window_title(const std::string &title);
 
-  bool is_fullscreen() const { return fullscreen_; }
+  bool is_fullscreen() const;
   void set_fullscreen(bool enable);
 
   void set_theme(ui::styles::ThemeId theme);
@@ -73,9 +74,9 @@ private:
   std::string window_title_;
   bool close_requested_ = false;
 
-  bool fullscreen_ = false;
-  /// Where the window goes back to from full screen.
-  SDL_Rect windowed_{};
+  /// Where the window goes back to from the full screen set_fullscreen() put
+  /// it in.
+  std::optional<SDL_Rect> windowed_;
 
   Layout layout_ = Layout::Default;
   bool focus_editor_ = false;
