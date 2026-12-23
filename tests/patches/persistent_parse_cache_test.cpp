@@ -100,6 +100,22 @@ TEST_CASE("round trip and identity") {
             .has_value());
 }
 
+TEST_CASE("a path that is not UTF-8 leaves the others cached") {
+  const TempDir root;
+  const auto modified = file_time(std::chrono::milliseconds(42));
+  patches::PersistentParseCache cache;
+  cache.load(root / "cache.json");
+  cache.store(root / "a.ginpkg", 1, modified, "library",
+              sample_subtree(root / "a.ginpkg", "library/\xff.ginpkg"));
+  cache.store(root / "b.ginpkg", 1, modified, "library",
+              sample_subtree(root / "b.ginpkg"));
+  CHECK(cache.save());
+
+  patches::PersistentParseCache loaded;
+  loaded.load(root / "cache.json");
+  CHECK(loaded.lookup(root / "b.ginpkg", 1, modified, "library").has_value());
+}
+
 TEST_CASE("invalid files") {
   const TempDir root;
   const auto cache_path = root / "invalid.json";

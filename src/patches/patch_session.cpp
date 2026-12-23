@@ -213,13 +213,4 @@ void PatchSession::restore_snapshot(DocumentId id,
   set_source(*document, snapshot.source);
 }
 
-void PatchSession::restore_contents(DocumentId id, ym2612::Patch patch) {
-  auto *document = find_document(id);
-  if (document == nullptr) {
-    return;
-  }
-  patch.name = document->patch().name;
-  document->patch() = std::move(patch);
-}
-
 } // namespace patches

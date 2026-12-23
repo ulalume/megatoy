@@ -98,7 +98,10 @@ bool PersistentParseCache::save() {
   dirty_ = !megatoy::files::write_through_temporary(
       file_path_, [&](const std::filesystem::path &temporary) {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-        output << root.dump() << '\n';
+        // A path may hold bytes that are not UTF-8.
+        output << root.dump(-1, ' ', false,
+                            nlohmann::json::error_handler_t::replace)
+               << '\n';
         return static_cast<bool>(output);
       });
   return !dirty_;
