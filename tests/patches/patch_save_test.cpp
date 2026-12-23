@@ -1,5 +1,6 @@
 #include "formats/patch_io.hpp"
 #include "patches/patch_metadata.hpp"
+#include "support/package.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <algorithm>
@@ -126,6 +127,38 @@ TEST_CASE("ginpkg versions appear as container items") {
   env.session.restore_snapshot(snapshot);
   CHECK(file_label(env.session) == version.source_relative_path);
   CHECK(patch_label(env.session) == version.relative_path);
+}
+
+TEST_CASE("a damaged ginpkg lists the versions it holds") {
+  LaunchedEnvironment env;
+  auto patch = env.session.current_patch();
+  const auto path = env.folder / "damaged.ginpkg";
+  for (const char *name : {"first", "", "third"}) {
+    patch.name = name;
+    CHECK(formats::write_patch(patch, path));
+  }
+  auto files = read_package_files(path);
+  CHECK(files.size() == 4);
+  CHECK(files[1].first == "history.json");
+  files[1].second = "damaged";
+  write_package_files(path, files);
+
+  auto &repository = env.session.repository();
+  repository.refresh();
+  const auto versions = entry_at(repository, path).children;
+  CHECK(versions.size() == 3);
+  CHECK(versions[0].name == "third (Latest)");
+  CHECK(versions[1].name + ".gin" == files[3].first);
+  CHECK(versions[2].name == "first");
+
+  // A version that cannot be read is not taken for the current patch.
+  files[2].second = "damaged";
+  write_package_files(path, files);
+  patch.name = "unread";
+  CHECK(!repository.load_patch(versions[2], patch));
+  CHECK(patch.name == "unread");
+  CHECK(repository.load_patch(versions[0], patch));
+  CHECK(patch.name == "third");
 }
 
 // Save must not overwrite a file it cannot safely rewrite.
