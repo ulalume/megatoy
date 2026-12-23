@@ -9,7 +9,8 @@ namespace app {
 namespace {
 
 /// Puts the active document back to one side of `step`: its contents, and
-/// its file where the step gave it another or none.
+/// its file where the step gave it another or none. A name it was given since
+/// the step stays.
 void restore(AppContext &ctx, const History::Step *step,
              History::Snapshot History::Step::*side) {
   if (step == nullptr) {
@@ -19,9 +20,15 @@ void restore(AppContext &ctx, const History::Step *step,
   const auto &snapshot = step->*side;
   if (step->changed_file) {
     session.restore_snapshot(snapshot);
-  } else {
-    session.restore_contents(session.active_document_id(), snapshot.patch);
+    return;
   }
+  const auto &other =
+      side == &History::Step::before ? step->after : step->before;
+  auto patch = snapshot.patch;
+  if (session.current_patch().name != other.patch.name) {
+    patch.name = session.current_patch().name;
+  }
+  session.current_patch() = std::move(patch);
 }
 
 } // namespace

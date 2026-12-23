@@ -416,6 +416,27 @@ active "solo" 4 modified patches/solo.dmp
   app.expect(saved);
 }
 
+TEST_CASE(
+    "undoing a new sound brings back the name of a patch without a file") {
+  LibraryApp app;
+  app.add("patches/kick.dmp", 4);
+  app.open("patches/kick.dmp");
+  fake_desktop.trash = FakeDesktop::Trash::Missing;
+  request_patch_deletion(app.context, app.entry("patches/kick.dmp"));
+  app.confirm();
+  megatoy::status::clear();
+  const std::string deleted = app.text();
+
+  app::begin_change(app.context, "Random", {});
+  app.session.show_untitled(make_patch(6));
+  app::commit_change(app.context);
+  const std::string random = app.text();
+  app::undo(app.context);
+  app.expect(deleted);
+  app::redo(app.context);
+  app.expect(random);
+}
+
 TEST_CASE("a patch counts as unsaved while its file is gone") {
   LibraryApp app;
   app.add("patches/a.dmp", 1);
