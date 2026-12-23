@@ -11,23 +11,10 @@ namespace patches {
 
 class PersistentParseCache;
 
-/**
- * Parse a folder the user just picked on a worker thread, before it joins the
- * workspace.
- *
- * The worker shares no storage and no tree with the UI: all it does is warm
- * the persistent parse cache. Once it is done the folder is added normally
- * and the ordinary synchronous sync walks it again -- every container is a
- * cache hit by then, so that walk is cheap. Parsed on the UI thread, a
- * folder of a few thousand banks freezes the app for the whole first parse.
- *
- * Desktop only: the browser has no folder to point at (it imports a copy
- * instead) and no threads to spare.
- *
- * `configure`, `begin`, `status`, `request_cancel`, `poll_completion` and
- * `shutdown` are UI-thread-only; the worker touches nothing but ScanProgress
- * and the cache's own locked interface.
- */
+/// Parses a folder on a worker thread before it joins the workspace, to fill
+/// the persistent parse cache that the workspace then reads it from. The worker
+/// touches only ScanProgress and the cache; all but scan_and_warm() is for the
+/// UI thread. Desktop only.
 namespace background_folder_scan {
 
 struct ScanProgress {
@@ -44,18 +31,9 @@ struct Status {
   std::string folder_name;
 };
 
-/**
- * Walk `folder` and store every container it holds in `cache`.
- *
- * Synchronous and self-contained -- the thread wrapper below is the only
- * reason it is not called directly.
- *
- * `root_label` has to match the label the workspace will give the folder, or
- * the warmed entries do not match on lookup. That is the folder's basename in
- * the common case; when a second folder shares that basename the workspace
- * uniquifies the label and this folder simply parses again, which costs time
- * and nothing else.
- */
+/// Parses every container in `folder` into `cache`. `root_label` is the label
+/// the workspace will give the folder; under another one the entries are not
+/// found and are parsed again.
 void scan_and_warm(const std::filesystem::path &folder,
                    std::string_view root_label, PersistentParseCache *cache,
                    ScanProgress &progress);

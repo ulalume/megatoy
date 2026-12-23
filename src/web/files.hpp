@@ -47,13 +47,9 @@ private:
 /// before anything else here.
 void install_web_files();
 
-/**
- * Ask for files from the user's disk with the browser's file picker.
- *
- * The chosen files are read into scratch storage, and `on_files` gets their
- * paths from deliver_staged_files on a later frame; the scratch copies are
- * removed once it returns. It is not called if the user cancels.
- */
+/// Asks for files with the browser's picker. `on_files` gets the paths of their
+/// copies from deliver_staged_files() on a later frame, and the copies are
+/// removed once it returns. Not called if the user cancels.
 void import_files(
     std::function<void(const std::vector<std::filesystem::path> &)> on_files);
 

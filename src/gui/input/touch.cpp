@@ -101,14 +101,9 @@ bool dragging_a_control(const ImGuiContext &g) {
   return false;
 }
 
-/**
- * How the finger that is the mouse is being read. Moved off at once up or
- * down, it scrolls and never presses; across, or held still a moment, it
- * presses; lifted before either, it taps. A press drags what takes a drag at
- * once, or anything after a long press; before that, a move up or down turns
- * it into a scroll, and lifted after a move it does not click. A long press
- * lifted where it began opens the context menu.
- */
+/// How the finger that is the mouse is being read, by the rules of
+/// drag_to_scroll(). A press that moves up or down before a long press turns
+/// into a scroll, and one lifted after a move does not click.
 struct Gesture {
   enum class Mode {
     Waiting,

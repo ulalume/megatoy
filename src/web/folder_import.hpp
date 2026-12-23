@@ -18,15 +18,9 @@ struct ImportedFolder {
   std::size_t skipped_count = 0;
 };
 
-/**
- * Gets the page ready to import folders: the one import_folder() asks for, and
- * those dropped onto it. A drop of files goes to set_file_drop_handler()'s
- * handler, and one of text to SDL.
- *
- * No browser lets a page go on using a folder of the disk, so each is copied
- * under `root`, and `on_imported` gets the copy on a later frame. The user is
- * told here of what fails.
- */
+/// Gets the page ready to import folders, asked for with import_folder() or
+/// dropped onto it. Each is copied under `root`, and `on_imported` gets the
+/// copy on a later frame. The user is told here of what fails.
 void install_folder_import(
     const std::filesystem::path &root,
     std::function<void(const ImportedFolder &)> on_imported);

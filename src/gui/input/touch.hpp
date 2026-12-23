@@ -43,15 +43,10 @@ void claim(std::uint64_t id);
 /// ImGui::NewFrame().
 void before_new_frame();
 
-/**
- * The fingers drive the mouse, in place of SDL's own (SDL_HINT_TOUCH_MOUSE_
- * EVENTS off). Moving off at once up or down scrolls the window under the
- * finger without pressing; a tap clicks; a slider, a scrollbar, a resize edge
- * or a dock's divider is dragged at once; anything else is dragged after a
- * long press, and a long press lifted in place opens the context menu. Called
- * after ImGui::NewFrame(). Keeps frames coming while a finger is down or a
- * gesture runs out.
- */
+/// The fingers drive the mouse. Moving off at once up or down scrolls, a tap
+/// clicks, and a slider, scrollbar, resize edge or divider is dragged at once;
+/// anything else is dragged after a long press, which opens the context menu
+/// when lifted in place. Called after ImGui::NewFrame().
 void drag_to_scroll();
 
 } // namespace ui::touch

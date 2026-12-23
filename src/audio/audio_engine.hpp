@@ -24,16 +24,10 @@ public:
   bool initialize(uint32_t sample_rate);
   void shutdown();
 
-  /**
-   * Take rendering down and back up around a device reopen, keeping the
-   * patch and the chip's registers.
-   *
-   * Both must run with the transport stopped, because both write the chip
-   * from the calling thread. suspend() releases every sounding note -- the
-   * queue has no consumer once it returns, so a release could not be
-   * delivered later -- and drops the load history, whose slot duration is
-   * about to change. resume() rewrites the chip from the current patch.
-   */
+  /// Take rendering down and back up around a device reopen, keeping the patch
+  /// and the chip's registers but not the sounding notes or the load history.
+  /// Both write the chip from the calling thread: the transport must be
+  /// stopped.
   void suspend();
   void resume();
 
@@ -41,26 +35,13 @@ public:
   /// Returns the number of bytes written.
   uint32_t render(uint32_t buf_size, void *data);
 
-  /**
-   * Hand work to the audio thread.
-   *
-   * Every chip write -- notes and patch edits alike -- goes through here, so
-   * the audio thread is the only writer. Note timing then depends on the
-   * audio buffer rather than on how fast the UI happens to be drawing.
-   *
-   * Returns false only if the queue is full, which needs a whole buffer's
-   * worth of unprocessed input to happen.
-   */
+  /// Hand work to the audio thread, the only one that writes to the chip. False
+  /// when the queue is full.
   bool submit(const audio::AudioCommand &command);
 
-  /**
-   * Same, from a MIDI driver callback.
-   *
-   * A separate queue from the UI's so each has a single producer. RtMidi runs
-   * one thread per open port, so pushes are serialized by a mutex -- held
-   * only by producers, never by the audio thread, which keeps the consumer
-   * side lock-free.
-   */
+  /// The same from a MIDI driver's callback. A queue of its own, as each has a
+  /// single producer; a mutex that the audio thread never takes serializes
+  /// RtMidi's thread for each port.
   bool submit_from_midi(const audio::AudioCommand &command);
 
   /// How incoming notes are treated. Read by the audio thread.

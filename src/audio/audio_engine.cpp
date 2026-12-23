@@ -126,15 +126,8 @@ uint32_t AudioEngine::render(uint32_t buf_size, void *data) {
   // ahead of the audio it has heard.
   rendered_samples_.store(block_start + frames, std::memory_order_release);
 
-  // The YM2612's DAC is discontinuous around zero and the emulation
-  // reproduces that faithfully, so even an idle chip emits a constant offset
-  // (about 500 LSB at 16 bits). Real hardware never lets that reach the
-  // speaker -- the console AC-couples its audio output -- but shipping it to
-  // a modern DAC means the "silent" signal is a nonzero constant. Amplifiers
-  // that gate on signal energy then drop in and out of standby, and every
-  // transition is an audible pop: a tick every several seconds while the app
-  // sits idle. Blocking DC restores the coupling the hardware had: idle
-  // output decays to true digital silence.
+  // The chip's DAC puts out a constant offset even while idle, which makes
+  // amplifiers that gate on the signal go in and out of standby with a pop.
   remove_dc(mix_buffer_.data(), frames);
 
   scope_buffer_.write(mix_buffer_.data(), frames);
@@ -251,14 +244,9 @@ bool AudioEngine::try_push_midi_command(const audio::AudioCommand &command,
 
 bool AudioEngine::submit(const audio::AudioCommand &command) {
   if (!running_.load(std::memory_order_acquire)) {
-    // Nothing is rendering, so no other thread can be touching the chip:
-    // apply directly. This keeps note state consistent when the device failed
-    // to open, and lets tests drive a session without a sound card.
-    //
-    // The transport is always stopped before running_ is cleared (see
-    // AudioManager::shutdown), so a callback can never be in flight here --
-    // and submit_from_midi drops commands while not running, so the MIDI
-    // driver thread cannot be applying either.
+    // Nothing renders, so no other thread touches the chip: the transport stops
+    // before running_ is cleared, and submit_from_midi() drops commands until
+    // it is set.
     apply(command);
     return true;
   }

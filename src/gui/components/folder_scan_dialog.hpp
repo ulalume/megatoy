@@ -2,13 +2,8 @@
 
 namespace ui {
 
-/**
- * Drive the background folder scan and show its progress modal.
- *
- * Called every frame: this is also what runs a finished scan's completion
- * callback on the UI thread. The modal only appears once a scan has run long
- * enough to be worth interrupting the user for.
- */
+/// Shows the background folder scan's progress once it has run for a while, and
+/// runs a finished scan's callback. Called every frame.
 void render_folder_scan_dialog();
 
 } // namespace ui

@@ -67,14 +67,8 @@ inline bool parse_midi_message(std::uint8_t status, std::uint8_t data1,
 
 class MidiBackend {
 public:
-  /**
-   * Called the moment a note arrives, on whatever thread the driver delivers
-   * it on -- not once per rendered frame.
-   *
-   * Polling for notes in the UI loop would quantize their timing to the
-   * render rate and make input jitter with drawing. Set this before
-   * initialize().
-   */
+  /// Called as a note arrives, on the driver's thread. To be set before
+  /// initialize().
   using NoteSink = std::function<void(const MidiMessage &)>;
 
   void set_note_sink(NoteSink sink) { note_sink_ = std::move(sink); }

@@ -28,27 +28,17 @@ constexpr uint16_t kEnvelopeFloor = 0x3ff;
  */
 constexpr int32_t kAccumulatedFullScale = 3 * 6 * 256;
 
-/**
- * Internal clocks between one bus write and the next.
- *
- * A write is latched by a pipeline that only advances while the chip is
- * clocked: two writes issued closer together than this overwrite each other
- * before the first is seen. An address/data pair spends one spacing between
- * its halves, so a key-off followed by a key-on leaves two of them -- more
- * than the 24 clocks a key-on latch takes to come round.
- */
+/// Internal clocks between one bus write and the next. Closer writes overwrite
+/// each other. The data of a key-off and of the key-on after it are two of
+/// these apart, which has to be more than the 24 clocks a key-on latch takes to
+/// come round.
 constexpr uint32_t kWriteSpacingClocks = 15;
 
 /// Room for every write a full patch update issues, several times over.
 constexpr std::size_t kWriteQueueSize = 2048;
 
-/**
- * Frames of unchanging output required before the core stops being clocked.
- *
- * A bus write reaches the envelope state through latches that only advance
- * while the chip is clocked, so the count restarts at every write and has to
- * outlast those latches before the envelopes read as settled.
- */
+/// Frames of unchanging output, counted from the last write, before the core
+/// stops being clocked: longer than a write takes to reach the envelopes.
 constexpr uint32_t kSettledFramesBeforeRest = 4;
 
 Bit32u nuked_mode(ChipType type) {

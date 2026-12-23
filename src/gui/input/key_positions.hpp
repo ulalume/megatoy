@@ -89,14 +89,9 @@ inline SDL_Scancode place_of(ImGuiKey key) {
   return SDL_SCANCODE_UNKNOWN;
 }
 
-/**
- * The character the key at each place types, which is the key's name.
- *
- * SDL has it from the layout in use on the desktop. In a browser SDL starts
- * from a US keyboard and comes to know a key's own character with the key's
- * press: what a press or the browser's layout map shows is taken in with
- * learn(), and until then at() is a guess, which knows() tells.
- */
+/// The character the key at each place types. In a browser SDL starts from a US
+/// keyboard, so there at() is a guess, as knows() tells, until learn() is given
+/// the key's own.
 class TypedCharacters {
 public:
   SDL_Keycode at(SDL_Scancode place) {

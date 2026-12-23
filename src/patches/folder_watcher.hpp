@@ -7,13 +7,9 @@
 
 namespace patches {
 
-/**
- * Notices when anything under a set of folders changes outside the app.
- * Notices arrive on a background thread and are only noted there; they are
- * picked up with take_settled_change(). Hidden entries, such as the
- * .DS_Store Finder writes when a folder is merely looked at, are ignored.
- * In the browser there is nothing outside to watch, and it never reports.
- */
+/// Notices when anything but hidden entries changes under a set of folders.
+/// Notices arrive on a background thread and wait for take_settled_change(). In
+/// the browser it never reports.
 class FolderWatcher {
 public:
   FolderWatcher();
