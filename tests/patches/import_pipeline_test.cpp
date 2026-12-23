@@ -6,6 +6,7 @@
 #include "ym2612/patch.hpp"
 
 #include "support/files.hpp"
+#include "support/package.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
 #include "support/vgm.hpp"
@@ -241,6 +242,26 @@ TEST_CASE("a validated package is not parsed again by the first scan") {
   storage.append_entries(tree);
   CHECK(storage.containers_parsed() == 0);
   CHECK(!tree.empty());
+}
+
+TEST_CASE("a package needs only the versions of its history to be whole") {
+  const TempDir root;
+  const auto package = root / "package.ginpkg";
+  CHECK(formats::ginpkg::save_patch(package, sample_patch()));
+  CHECK(formats::ginpkg::save_patch(package, sample_patch()));
+  auto files = read_package_files(package);
+
+  files.emplace_back(std::string(32, 'a') + ".gin", "not a patch");
+  write_package_files(package, files);
+  CHECK(pipeline::validate_file(package).valid);
+
+  for (auto &[name, text] : files) {
+    if (name.ends_with(".gin") && name != "current.gin") {
+      text = "not a patch";
+    }
+  }
+  write_package_files(package, files);
+  CHECK(!pipeline::validate_file(package).valid);
 }
 
 TEST_CASE("only metadata and patches with a plain path are importable") {

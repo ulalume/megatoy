@@ -71,6 +71,7 @@ TEST_CASE("versions missing from the history are kept") {
   CHECK(before.size() == 2);
 
   std::optional<std::string> history;
+  std::vector<std::string> names{"first", "second", "third"};
   DOCTEST_SUBCASE("no history") {}
   DOCTEST_SUBCASE("not JSON") { history = "{\"versions\": [{\"uu"; }
   DOCTEST_SUBCASE("no versions") { history = "{}"; }
@@ -78,9 +79,10 @@ TEST_CASE("versions missing from the history are kept") {
     history = "{\"versions\": [{\"uuid\": \"" + before[1].uuid +
               "\", \"timestamp\": \"2026-12-23T00:00:00Z\"}]}";
   }
-  DOCTEST_SUBCASE("a version without its time") {
-    history = "{\"versions\": [{\"uuid\": \"" + before[0].uuid +
-              "\"}, {\"uuid\": \"" + before[1].uuid + "\"}]}";
+  DOCTEST_SUBCASE("versions without their time, in another order") {
+    history = "{\"versions\": [{\"uuid\": \"" + before[1].uuid +
+              "\"}, {\"uuid\": \"" + before[0].uuid + "\"}]}";
+    names = {"second", "first", "third"};
   }
   auto files = read_package_files(package.path);
   std::erase_if(files,
@@ -94,7 +96,6 @@ TEST_CASE("versions missing from the history are kept") {
   package.save("fourth", 4);
   const auto after = package.history();
   CHECK(after.size() == 3);
-  const std::vector<std::string> names{"first", "second", "third"};
   for (std::size_t index = 0; index < after.size(); ++index) {
     const auto patch =
         formats::ginpkg::load_patch(package.path, after[index].uuid);

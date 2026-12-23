@@ -142,7 +142,9 @@ ValidationResult validate_file(const std::filesystem::path &path) {
       return invalid(extension);
     }
     for (const auto &version : package->versions) {
-      if (!formats::ginpkg::read_patch(version.snapshot)) {
+      // One without a time was found beside the history and may be no patch.
+      if (!version.timestamp.empty() &&
+          !formats::ginpkg::read_patch(version.snapshot)) {
         return invalid(extension, "invalid package history");
       }
     }

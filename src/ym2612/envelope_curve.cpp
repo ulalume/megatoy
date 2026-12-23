@@ -1,5 +1,6 @@
 #include "ym2612/envelope_curve.hpp"
 
+#include "ym2612/note.hpp"
 #include <algorithm>
 
 namespace ym2612 {
@@ -17,7 +18,13 @@ void set_reference_midi_note(int midi_note) {
 int reference_midi_note() { return g_reference_midi_note; }
 
 ym2612_eg::NotePitch reference_pitch() {
-  return ym2612_eg::NotePitch::from_midi(g_reference_midi_note);
+  return pitch_of(g_reference_midi_note);
+}
+
+ym2612_eg::NotePitch pitch_of(int midi_note) {
+  const auto [fnum, block] = frequency_with_bend(
+      Note::from_midi_note(static_cast<uint8_t>(midi_note)), 0.0f);
+  return {fnum, block};
 }
 
 uint8_t packed_ssg(const OperatorSettings &op) {

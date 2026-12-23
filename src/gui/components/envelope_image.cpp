@@ -575,8 +575,7 @@ envelope::EnvelopeHandles render_envelope_image(
       continue; // this note is over on this operator
     }
     const EnvelopeCurve *voice_curve = slot.voices.get(
-        params, ym2612_eg::NotePitch::from_midi(voice.midi_note), curve, pitch,
-        build_budget);
+        params, ym2612::pitch_of(voice.midi_note), curve, pitch, build_budget);
     // From here the next frame draws something new: a curve built, or a
     // cursor further along.
     keep_drawing();
