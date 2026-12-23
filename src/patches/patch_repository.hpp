@@ -144,8 +144,6 @@ public:
   /// megatoy and settled since this last returned true.
   bool take_outside_change();
 
-  static std::vector<std::string> supported_extensions();
-
   std::filesystem::path
   to_relative_path(const std::filesystem::path &path) const;
   std::filesystem::path

@@ -712,7 +712,7 @@ void request_patch_duplicate(AppContext &ctx,
   const auto selected =
       patches::with_save_extension(std::move(answer.path), formats, extension);
   patch.name = selected.stem().string();
-  if (!patches::write_patch(patch, selected)) {
+  if (!formats::write_patch(patch, selected)) {
     megatoy::status::error("Failed to write " + selected.string());
     return;
   }

@@ -14,6 +14,7 @@
 #include <miniz.h>
 #include <string>
 #include <vector>
+#include <ym2612_format/converter.hpp>
 
 namespace {
 
@@ -145,26 +146,35 @@ TEST_CASE("many files or large ones ask for confirmation") {
   CHECK(pipeline::needs_confirmation(1, 2 * 1024 * 1024 + 1));
 }
 
-// The web filter and repository browser must never drift apart.
-TEST_CASE("the extensions are those of the repository") {
-  const auto extensions = patches::PatchRepository::supported_extensions();
-  CHECK(extensions == pipeline::supported_extensions());
-  for (const auto &extension : extensions) {
-    CHECK(pipeline::supports_extension(extension));
+/// Every extension a format has.
+std::vector<std::string> known_extensions() {
+  std::vector<std::string> extensions;
+  for (const auto &info : ym2612_format::all_formats()) {
+    extensions.push_back("." + info.extension);
+    for (const auto &alias : info.aliases) {
+      extensions.push_back("." + alias);
+    }
+  }
+  return extensions;
+}
+
+TEST_CASE("every format is read whatever the case of its extension") {
+  for (const auto &extension : known_extensions()) {
+    CHECK(pipeline::is_importable("file" + extension, false));
     std::string uppercase = extension;
     std::transform(
         uppercase.begin(), uppercase.end(), uppercase.begin(),
         [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    CHECK(pipeline::supports_extension(uppercase));
+    CHECK(pipeline::is_importable("file" + uppercase, false));
   }
-  CHECK(!pipeline::supports_extension(".txt"));
+  CHECK(!pipeline::is_importable("file.txt", false));
 }
 
 // Every dispatch branch rejects a missing/corrupted header with a useful
 // reason, including bank/container extensions that have no serializer.
 TEST_CASE("a corrupt file is rejected with a reason") {
   const TempDir root;
-  for (const auto &extension : pipeline::supported_extensions()) {
+  for (const auto &extension : known_extensions()) {
     const auto corrupt = root / ("corrupt" + extension);
     write_bytes(corrupt, {0xff, 0x00, 0xff});
     const auto rejected = pipeline::validate_file(corrupt);
@@ -175,12 +185,12 @@ TEST_CASE("a corrupt file is rejected with a reason") {
 
 TEST_CASE("a file of every writable format is accepted") {
   const auto patch = sample_patch();
-  for (const auto &info : formats::adapter::known_formats()) {
+  for (const auto &info : ym2612_format::all_formats()) {
     if (!info.can_read || !info.can_write ||
         info.format == ym2612_format::Format::Ginpkg) {
       continue;
     }
-    const auto name = "valid" + formats::adapter::extension_for(info.format);
+    const auto name = "valid." + info.extension;
     if (info.is_text) {
       const auto text = formats::adapter::serialize_text(info.format, patch);
       CHECK(text.has_value());

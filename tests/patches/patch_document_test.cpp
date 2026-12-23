@@ -343,7 +343,7 @@ TEST_CASE("open beside preview") {
 /// Write `patch` over `path` as another program would, later than before.
 void write_outside(const ym2612::Patch &patch, const fs::path &path) {
   const auto before = fs::last_write_time(path);
-  CHECK(patches::write_patch(patch, path));
+  CHECK(formats::write_patch(patch, path));
   fs::last_write_time(path, before + std::chrono::seconds(2));
 }
 

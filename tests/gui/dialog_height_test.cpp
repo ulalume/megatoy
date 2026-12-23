@@ -35,7 +35,7 @@ TEST_CASE("new patch dialog keeps its height") {
   HeadlessImGui gui;
   Dialogs dialogs;
   dialogs.new_patch.request(std::filesystem::temp_directory_path(),
-                            {{".dmp", "DefleMask Preset", false}}, {});
+                            {{".dmp", "DefleMask Preset"}}, {});
   const float empty = dialogs.height();
 
   dialogs.new_patch.name = "lead";

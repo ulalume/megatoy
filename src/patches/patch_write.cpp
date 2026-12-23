@@ -1,58 +1,21 @@
 #include "patches/patch_write.hpp"
 
-#include "core/ascii.hpp"
-#include "core/files.hpp"
-#include "formats/ginpkg.hpp"
-#include "formats/patch_registry.hpp"
-#include "formats/ym2612_format_adapter.hpp"
 #include "patches/filename_utils.hpp"
 
 #include <algorithm>
-#include <cctype>
 
 namespace patches {
 
-std::string lowercase_extension(const std::filesystem::path &path) {
-  return megatoy::ascii::lower(path.extension().string());
-}
-
 bool can_overwrite_in_place(const std::filesystem::path &path) {
-  const auto extension = lowercase_extension(path);
-
+  const auto extension = formats::lowercase_extension(path);
   if (extension == ".ginpkg") {
     return true;
   }
-
-  const auto format = formats::adapter::format_for_extension(extension);
-  if (!format || formats::adapter::is_multi_patch(*format)) {
-    return false;
-  }
-  // Only a format offered to save in; .gin, for one, is read only.
-  const auto saves = formats::PatchRegistry::instance().save_formats();
-  return std::any_of(saves.begin(), saves.end(), [&](const auto &info) {
-    return info.extension == extension;
-  });
-}
-
-bool write_patch(const ym2612::Patch &patch,
-                 const std::filesystem::path &path) {
-  const auto extension = lowercase_extension(path);
-
-  if (extension == ".ginpkg") {
-    return formats::ginpkg::save_patch_at(path, patch).has_value();
-  }
-
-  auto &registry = formats::PatchRegistry::instance();
-  const auto formats = registry.save_formats();
-  const bool text =
-      std::any_of(formats.begin(), formats.end(), [&](const auto &format) {
-        return format.extension == extension && format.is_text;
-      });
-  return megatoy::files::write_through_temporary(
-      path, [&](const std::filesystem::path &temporary) {
-        return text ? registry.write_text(extension, patch, temporary)
-                    : registry.write(extension, patch, temporary);
-      });
+  const auto saves = formats::save_formats();
+  return !formats::holds_several_patches(path) &&
+         std::any_of(saves.begin(), saves.end(), [&](const auto &format) {
+           return format.extension == extension;
+         });
 }
 
 std::vector<formats::SaveFormatInfo>
@@ -83,7 +46,7 @@ std::filesystem::path
 with_save_extension(std::filesystem::path path,
                     const std::vector<formats::SaveFormatInfo> &formats,
                     std::string_view fallback) {
-  const auto extension = lowercase_extension(path);
+  const auto extension = formats::lowercase_extension(path);
   const bool writable =
       std::any_of(formats.begin(), formats.end(), [&](const auto &format) {
         return format.extension == extension;

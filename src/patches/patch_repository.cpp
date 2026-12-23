@@ -1,14 +1,11 @@
 #include "patch_repository.hpp"
 #include "core/files.hpp"
-#include "formats/patch_loader.hpp"
-#include "formats/ym2612_format_adapter.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_entry_actions.hpp"
-#include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "platform/host.hpp"
-#include "platform/import_pipeline.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "ym2612/patch.hpp"
@@ -209,11 +206,6 @@ bool PatchRepository::take_outside_change() {
   return folder_watcher_.take_settled_change();
 }
 
-std::vector<std::string> PatchRepository::supported_extensions() {
-  const auto &extensions = platform::import_pipeline::supported_extensions();
-  return {extensions.begin(), extensions.end()};
-}
-
 SavePatchResult
 PatchRepository::save_patch(const ym2612::Patch &patch, const std::string &name,
                             bool overwrite,
@@ -395,11 +387,6 @@ bool for_each_visible_file(const std::filesystem::path &folder, Visit &&visit) {
   return true;
 }
 
-bool is_readable(const std::filesystem::path &file) {
-  return platform::import_pipeline::supports_extension(
-      lowercase_extension(file));
-}
-
 /// The files Windows leaves in folders, unseen there.
 bool is_system_file(const std::filesystem::path &file) {
   const auto name = file.filename().string();
@@ -414,7 +401,7 @@ std::size_t copy_readable_tree(const std::filesystem::path &source,
                                const std::filesystem::path &target) {
   std::size_t copied = 0;
   for_each_visible_file(source, [&](const std::filesystem::path &path) {
-    if (!is_readable(path)) {
+    if (!formats::readable_format(path)) {
       return true;
     }
     const auto copy = target / path.lexically_relative(source);
@@ -474,7 +461,7 @@ PatchRepository::copy_patch(const PatchEntry &entry,
     target = unused_copy_path(destination.full_path, entry_stem(entry),
                               std::string(extension));
     patch.name = target.stem().string();
-    if (!write_patch(patch, target)) {
+    if (!formats::write_patch(patch, target)) {
       std::error_code ec;
       std::filesystem::remove_all(target, ec);
       return std::nullopt;
@@ -514,7 +501,7 @@ PatchRepository::copy_files_in(const std::vector<std::filesystem::path> &files,
       if (copy_readable_tree(file, copy) == 0) {
         copy.clear();
       }
-    } else if (is_readable(file)) {
+    } else if (formats::readable_format(file)) {
       copy = copy_path_into(file, destination.full_path);
     }
     if (copy.empty()) {
@@ -699,7 +686,7 @@ PatchRepository::unlisted_files(const PatchEntry &folder,
   std::size_t unlisted = 0;
   const bool all_seen = for_each_visible_file(
       folder.full_path, [&](const std::filesystem::path &file) {
-        if (!is_readable(file) && !is_system_file(file)) {
+        if (!formats::readable_format(file) && !is_system_file(file)) {
           ++unlisted;
         }
         return ++seen < limit;

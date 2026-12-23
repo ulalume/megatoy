@@ -3,12 +3,10 @@
 #include "core/ascii.hpp"
 #include "core/utc_time.hpp"
 #include "formats/ginpkg.hpp"
-#include "formats/patch_loader.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patch_repository.hpp"
 #include "patches/filename_utils.hpp"
-#include "patches/patch_write.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "platform/file_system.hpp"
 #include "platform/import_pipeline.hpp"
@@ -93,7 +91,7 @@ bool FilesystemPatchStorage::load_patch(const PatchEntry &entry,
     return false;
   }
   if (!entry.container_item_id.empty() &&
-      lowercase_extension(entry.full_path) == ".ginpkg") {
+      formats::lowercase_extension(entry.full_path) == ".ginpkg") {
     if (entry.container_item_id == "__current__") {
       auto patches = formats::ginpkg::read_file(entry.full_path);
       if (patches.size() == 1) {
@@ -148,26 +146,13 @@ FilesystemPatchStorage::save_patch(const ym2612::Patch &patch,
   }
 
   std::error_code ec;
-  if (pref_ext != ".ginpkg") {
-    const auto target = patches_dir / (sanitized + pref_ext);
-    if (!overwrite && std::filesystem::exists(target, ec)) {
-      return SavePatchResult::duplicate();
-    }
-    return patches::write_patch(patch_to_write, target)
-               ? SavePatchResult::success(target)
-               : SavePatchResult::error("Failed to save patch");
-  }
-
-  const auto ginpkg_path =
-      formats::ginpkg::build_package_path(patches_dir, sanitized);
-  if (!overwrite && std::filesystem::exists(ginpkg_path, ec)) {
+  const auto target = patches_dir / (sanitized + pref_ext);
+  if (!overwrite && std::filesystem::exists(target, ec)) {
     return SavePatchResult::duplicate();
   }
-  if (auto path = formats::PatchRegistry::instance().save_package(
-          ".ginpkg", patches_dir, sanitized, patch_to_write)) {
-    return SavePatchResult::success(*path);
-  }
-  return SavePatchResult::error("Failed to save patch");
+  return formats::write_patch(patch_to_write, target)
+             ? SavePatchResult::success(target)
+             : SavePatchResult::error("Failed to save patch");
 }
 
 bool FilesystemPatchStorage::can_rename_patch(const PatchEntry &entry) const {
@@ -369,15 +354,14 @@ std::string bank_instrument_name(const std::filesystem::path &file,
 /// The item of `file` that holds the patch just written to it: "" for a file
 /// that is the patch itself.
 std::string written_item(const std::filesystem::path &file) {
-  const auto extension = lowercase_extension(file);
-  if (extension == ".ginpkg") {
-    return "latest";
-  }
-  const auto format = formats::adapter::format_for_extension(extension);
-  if (!format || !formats::adapter::is_multi_patch(*format)) {
+  if (!formats::holds_several_patches(file)) {
     return {};
   }
-  const auto instruments = formats::adapter::read_file(*format, file);
+  const auto format = *formats::readable_format(file);
+  if (format == ym2612_format::Format::Ginpkg) {
+    return "latest";
+  }
+  const auto instruments = formats::adapter::read_file(format, file);
   return instruments.empty()
              ? std::string{}
              : bank_item(0, bank_instrument_name(file, 0, instruments.front()));
@@ -530,13 +514,12 @@ bool FilesystemPatchStorage::scan_directory(
         return false;
       }
 
-      const std::string extension = lowercase_extension(path);
-
-      const auto format = formats::adapter::format_for_extension(extension);
-      const bool is_ginpkg = extension == ".ginpkg";
-      const bool is_multi_patch =
-          format && formats::adapter::is_multi_patch(*format);
-      if (is_ginpkg || is_multi_patch) {
+      const auto format = formats::readable_format(path);
+      if (!format) {
+        continue;
+      }
+      const bool is_ginpkg = *format == ym2612_format::Format::Ginpkg;
+      if (formats::holds_several_patches(path)) {
         auto cache_path = path.lexically_normal();
         if (!cache_path.is_absolute()) {
           const auto absolute = std::filesystem::absolute(cache_path, ec);
@@ -678,12 +661,8 @@ bool FilesystemPatchStorage::scan_directory(
         continue;
       }
 
-      if (!is_supported_file(path)) {
-        continue;
-      }
-
       info.is_directory = false;
-      info.format = detect_format(path);
+      info.format = ym2612_format::format_to_extension(*format);
       info.name = path.stem().string();
 
       load_metadata_for_entry(info, sidecars_here);
@@ -691,34 +670,6 @@ bool FilesystemPatchStorage::scan_directory(
     }
   }
   return holds_nothing;
-}
-
-std::string
-FilesystemPatchStorage::detect_format(const std::filesystem::path &file_path) {
-  const std::string extension = lowercase_extension(file_path);
-
-  // Derived from the format library rather than a local table, so a format
-  // added there is labelled here without another edit.
-  if (extension == ".ginpkg") {
-    return "ginpkg";
-  }
-  if (const auto format = formats::adapter::format_for_extension(extension)) {
-    // Historical display name; the extension alone would read as just "mml".
-    if (*format == ym2612_format::Format::Mml) {
-      return "ctrmml";
-    }
-    return extension.substr(1);
-  }
-  return "unknown";
-}
-
-bool FilesystemPatchStorage::is_supported_file(
-    const std::filesystem::path &file_path) {
-  const std::string extension = lowercase_extension(file_path);
-
-  const auto &supported = platform::import_pipeline::supported_extensions();
-  return std::find(supported.begin(), supported.end(), extension) !=
-         supported.end();
 }
 
 void FilesystemPatchStorage::load_metadata_for_entry(PatchEntry &entry,

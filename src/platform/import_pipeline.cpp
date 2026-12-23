@@ -1,9 +1,9 @@
 #include "platform/import_pipeline.hpp"
 
-#include "core/ascii.hpp"
 #include "core/files.hpp"
 #include "core/utf8_utils.hpp"
 #include "formats/ginpkg.hpp"
+#include "formats/patch_io.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/patch_metadata.hpp"
 
@@ -101,19 +101,6 @@ void remove_empty_directories(const std::filesystem::path &root) {
 
 } // namespace
 
-const std::vector<std::string> &supported_extensions() {
-  static const std::vector<std::string> extensions = [] {
-    auto result = formats::adapter::readable_extensions();
-    if (std::find(result.begin(), result.end(), ".ginpkg") == result.end()) {
-      result.emplace_back(".ginpkg");
-    }
-    std::sort(result.begin(), result.end());
-    result.erase(std::unique(result.begin(), result.end()), result.end());
-    return result;
-  }();
-  return extensions;
-}
-
 std::string import_summary(const std::string &folder_name, std::size_t imported,
                            std::size_t skipped) {
   const auto files = [](std::size_t count) {
@@ -126,23 +113,15 @@ std::string import_summary(const std::string &folder_name, std::size_t imported,
   return summary + ".";
 }
 
-bool supports_extension(std::string_view extension) {
-  auto normalized = megatoy::ascii::lower(std::string(extension));
-  if (!normalized.empty() && normalized.front() != '.') {
-    normalized.insert(normalized.begin(), '.');
-  }
-  const auto &extensions = supported_extensions();
-  return std::binary_search(extensions.begin(), extensions.end(), normalized);
-}
-
 bool needs_confirmation(std::size_t file_count, std::uint64_t byte_count) {
   return file_count > kConfirmationFileThreshold ||
          byte_count > kConfirmationByteThreshold;
 }
 
 ValidationResult validate_file(const std::filesystem::path &path) {
-  const auto extension = megatoy::ascii::lower(path.extension().string());
-  if (!supports_extension(extension)) {
+  const auto extension = formats::lowercase_extension(path);
+  const auto format = formats::readable_format(path);
+  if (!format) {
     return {.reason = "unsupported file type"};
   }
 
@@ -184,15 +163,11 @@ ValidationResult validate_file(const std::filesystem::path &path) {
     }
   }
 
-  const auto format = formats::adapter::format_for_extension(extension);
-  if (!format) {
-    return invalid(extension);
-  }
   auto patches = formats::adapter::read_file(*format, path);
   if (patches.empty()) {
     return invalid(extension);
   }
-  if (formats::adapter::is_multi_patch(*format)) {
+  if (formats::holds_several_patches(path)) {
     auto warmed = std::make_shared<WarmedContainer>();
     warmed->instruments = std::move(patches);
     return {.valid = true, .warmed_container = std::move(warmed)};
@@ -255,7 +230,7 @@ bool is_patch_metadata(const std::filesystem::path &relative) {
 }
 
 bool is_importable(const std::filesystem::path &relative, bool with_metadata) {
-  return supports_extension(relative.extension().string()) ||
+  return formats::readable_format(relative) ||
          (with_metadata && is_patch_metadata(relative));
 }
 

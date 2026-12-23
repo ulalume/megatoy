@@ -1,10 +1,12 @@
 #include "formats/ym2612_format_adapter.hpp"
-#include "core/ascii.hpp"
 #include "core/files.hpp"
 
-#include <algorithm>
+#include <cstddef>
+#include <ym2612_format/converter.hpp>
+#include <ym2612_format/patch.hpp>
 
 namespace formats::adapter {
+namespace {
 
 ym2612_format::Patch to_library(const ym2612::Patch &patch) {
   ym2612_format::Patch out;
@@ -47,9 +49,8 @@ ym2612::Patch from_library(const ym2612_format::Patch &patch) {
   ym2612::Patch out;
   out.name = patch.name;
 
-  // The DAC and LFO switches, the LFO frequency, the speakers and each
-  // operator's enable are left at their defaults whatever the file holds:
-  // they are how a patch is played, not the patch (ym2612/playback.hpp).
+  // Left out: the DAC, the LFO, the speakers and each operator's enable are
+  // how a patch is played, not the patch (ym2612/playback.hpp).
   out.channel.amplitude_modulation_sensitivity = patch.ams;
   out.channel.frequency_modulation_sensitivity = patch.fms;
 
@@ -73,61 +74,10 @@ ym2612::Patch from_library(const ym2612_format::Patch &patch) {
     target.amplitude_modulation_enable = source.am;
   }
 
-  // patch.macros / patch.operator_macros are intentionally dropped: megatoy
-  // edits a single static patch and has nowhere to put a macro sequence.
-
   return out;
 }
 
-std::string extension_for(ym2612_format::Format format) {
-  return std::string(".") + ym2612_format::format_to_extension(format);
-}
-
-std::optional<ym2612_format::Format>
-format_for_extension(const std::string &extension) {
-  std::string normalized = megatoy::ascii::lower(extension);
-  if (!normalized.empty() && normalized.front() == '.') {
-    normalized.erase(normalized.begin());
-  }
-  return ym2612_format::format_from_string(normalized);
-}
-
-const std::vector<ym2612_format::FormatInfo> &known_formats() {
-  static const std::vector<ym2612_format::FormatInfo> formats =
-      ym2612_format::all_formats();
-  return formats;
-}
-
-const std::vector<std::string> &readable_extensions() {
-  static const std::vector<std::string> extensions = [] {
-    std::vector<std::string> result;
-    for (const auto &info : known_formats()) {
-      if (info.can_read) {
-        result.push_back("." + info.extension);
-        for (const auto &alias : info.aliases) {
-          result.push_back("." + alias);
-        }
-      }
-    }
-    std::sort(result.begin(), result.end());
-    return result;
-  }();
-  return extensions;
-}
-
-bool is_multi_patch(ym2612_format::Format format) {
-  switch (format) {
-  case ym2612_format::Format::Mml:    // one instrument per @ definition
-  case ym2612_format::Format::Dmf:    // module instrument list
-  case ym2612_format::Format::Fur:    // module instrument list
-  case ym2612_format::Format::Opm:    // VOPM bank
-  case ym2612_format::Format::Ginpkg: // current patch plus its history
-  case ym2612_format::Format::Vgm:    // register log, extracted instruments
-    return true;
-  default:
-    return false;
-  }
-}
+} // namespace
 
 std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
                                      const std::filesystem::path &path) {
@@ -167,12 +117,6 @@ std::optional<std::string> serialize_text(ym2612_format::Format format,
     return std::nullopt;
   }
   return ym2612_format::get_ok(result);
-}
-
-bool write_file(ym2612_format::Format format, const ym2612::Patch &patch,
-                const std::filesystem::path &path) {
-  auto bytes = serialize(format, patch);
-  return bytes && megatoy::files::write_bytes(path, *bytes);
 }
 
 } // namespace formats::adapter

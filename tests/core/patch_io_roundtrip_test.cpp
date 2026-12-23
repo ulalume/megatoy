@@ -1,6 +1,5 @@
 #include "formats/ginpkg.hpp"
-#include "formats/patch_loader.hpp"
-#include "formats/patch_registry.hpp"
+#include "formats/patch_io.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
@@ -118,13 +117,11 @@ TEST_CASE("mml names the lfo of a patch it reaches") {
 TEST_CASE("every writable format survives a save and a load") {
   const TempDir dir;
   const auto patch = make_sample_patch();
-  const auto &registry = formats::PatchRegistry::instance();
   std::vector<std::string> covered;
-  for (const auto &info : registry.save_formats()) {
+  for (const auto &info : formats::save_formats()) {
     DOCTEST_CAPTURE(info.extension);
     const auto path = dir / ("roundtrip" + info.extension);
-    CHECK((info.is_text ? registry.write_text(info.extension, patch, path)
-                        : registry.write(info.extension, patch, path)));
+    CHECK(formats::write_patch(patch, path));
 
     const auto loaded = formats::load_patch_from_file(path);
     DOCTEST_CAPTURE(loaded.message);
@@ -137,7 +134,7 @@ TEST_CASE("every writable format survives a save and a load") {
     covered.push_back(info.extension);
   }
 
-  // Guard against the registry quietly losing a format.
+  // Guard against quietly losing a format.
   for (const char *required : {".dmp", ".fui", ".mml", ".vgi", ".eif"}) {
     CHECK(std::find(covered.begin(), covered.end(), required) != covered.end());
   }
@@ -146,7 +143,7 @@ TEST_CASE("every writable format survives a save and a load") {
 }
 
 TEST_CASE("the save formats have an order and are named extension first") {
-  const auto formats = formats::PatchRegistry::instance().save_formats();
+  const auto formats = formats::save_formats();
   const std::vector<std::string> expected_order = {".dmp", ".fui", ".eif",
                                                    ".tfi", ".vgi", ".mml"};
   CHECK(formats.size() >= expected_order.size());
@@ -157,23 +154,22 @@ TEST_CASE("the save formats have an order and are named extension first") {
   CHECK(formats[0].display_name() == ".dmp (DefleMask Preset)");
   CHECK(formats[1].display_name() == ".fui (Furnace Instrument)");
   // A format with only one of the two halves still reads sensibly.
-  const formats::SaveFormatInfo unlabelled{".gin", "", false};
-  const formats::SaveFormatInfo extensionless{"", "megatoy", false};
+  const formats::SaveFormatInfo unlabelled{".gin", ""};
+  const formats::SaveFormatInfo extensionless{"", "megatoy"};
   CHECK(unlabelled.display_name() == ".gin");
   CHECK(extensionless.display_name() == "megatoy");
 }
 
-// A register log holds as many instruments as it keys on, like a bank. The
-// registry has to send .vgz to the handler of .vgm, the one extension
-// ym2612_format lists.
+// A register log holds as many instruments as it keys on, like a bank. .vgz
+// is the same format under another extension.
 TEST_CASE("a register log loads as several instruments") {
-  CHECK(formats::adapter::is_multi_patch(ym2612_format::Format::Vgm));
   const TempDir dir;
   const auto vgm = make_vgm({2, 3});
   write_bytes(dir / "two.vgm", vgm);
   write_bytes(dir / "two.vgz", gzip_wrap(vgm));
   for (const auto *name : {"two.vgm", "two.vgz"}) {
     DOCTEST_CAPTURE(name);
+    CHECK(formats::holds_several_patches(name));
     const auto loaded = formats::load_patch_from_file(dir / name);
     CHECK(loaded.status == formats::PatchLoadStatus::MultiInstrument);
     CHECK(loaded.patches.size() >= 2);
@@ -183,8 +179,8 @@ TEST_CASE("a register log loads as several instruments") {
 }
 
 // A file explicitly named .dmp keeps the legacy best-effort behaviour even
-// when its tail is truncated. The format registry supplies that explicit
-// format choice; hint-less sniffing in ym2612_format remains strict.
+// when its tail is truncated: its extension is the explicit choice of format
+// without which ym2612_format is strict.
 TEST_CASE("a truncated dmp loads as far as it goes") {
   const TempDir dir;
   const auto patch = make_sample_patch();
@@ -199,11 +195,9 @@ TEST_CASE("a truncated dmp loads as far as it goes") {
 }
 
 TEST_CASE("the formats of other programs are readable") {
-  const auto readable = formats::adapter::readable_extensions();
   for (const char *required : {".dmf", ".fur", ".opm", ".tfi", ".rym2612",
                                ".vgi", ".eif", ".vgm", ".vgz"}) {
-    CHECK(std::find(readable.begin(), readable.end(), required) !=
-          readable.end());
+    CHECK(formats::readable_format("file" + std::string(required)));
   }
 }
 

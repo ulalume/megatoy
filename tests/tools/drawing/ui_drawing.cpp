@@ -294,7 +294,7 @@ private:
       settings.multiple = ++op;
     }
     std::filesystem::create_directories(path.parent_path());
-    CHECK(patches::write_patch(patch, path));
+    CHECK(formats::write_patch(patch, path));
   }
 
   static std::string bank_of(std::initializer_list<int> algorithms) {

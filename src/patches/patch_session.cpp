@@ -2,8 +2,7 @@
 
 #include "audio/audio_command.hpp"
 #include "audio/audio_manager.hpp"
-#include "formats/patch_loader.hpp"
-#include "formats/ym2612_format_adapter.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/host.hpp"
 #include "platform/platform_config.hpp"
@@ -134,7 +133,7 @@ void PatchSession::set_document_path(PatchDocument &document,
         (path.is_absolute() ? repository_->to_relative_path(path) : path)
             .generic_string();
     auto selection = stored;
-    if (lowercase_extension(path) == ".ginpkg") {
+    if (formats::lowercase_extension(path) == ".ginpkg") {
       selection += "/latest";
     }
     document.set_path(stored);
@@ -288,9 +287,7 @@ void PatchSession::assign_patch(PatchDocument &document,
   document.patch() = patch;
   set_document_path(document, source_path, remember);
   if (!source_path.empty()) {
-    const auto format = formats::adapter::format_for_extension(
-        lowercase_extension(source_path));
-    if (!format || !formats::adapter::is_multi_patch(*format)) {
+    if (!formats::holds_several_patches(source_path)) {
       document.set_file_identity(source_path);
     }
   }

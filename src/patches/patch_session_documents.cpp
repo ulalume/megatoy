@@ -1,6 +1,6 @@
 #include "patch_session.hpp"
 
-#include "formats/patch_loader.hpp"
+#include "formats/patch_io.hpp"
 #include "platform/host.hpp"
 #include "platform/platform_config.hpp"
 #include <algorithm>

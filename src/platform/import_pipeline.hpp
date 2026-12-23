@@ -36,9 +36,6 @@ struct ValidationFailure {
   std::string reason;
 };
 
-/// The one supported-extension set used by repositories and web imports.
-const std::vector<std::string> &supported_extensions();
-bool supports_extension(std::string_view extension);
 bool needs_confirmation(std::size_t file_count, std::uint64_t byte_count);
 /// What an import tells the user once it is done. `skipped` counts the files
 /// it could not use, for whatever reason.

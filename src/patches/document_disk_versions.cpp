@@ -1,7 +1,6 @@
 #include "document_disk_versions.hpp"
 
-#include "formats/patch_loader.hpp"
-#include "formats/ym2612_format_adapter.hpp"
+#include "formats/patch_io.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
@@ -51,10 +50,7 @@ DocumentDiskVersions::take(const Documents &documents) {
                                 ? document->path()
                                 : document->selection_path();
     const auto *entry = repository_.find_entry(selection);
-    const auto format = formats::adapter::format_for_extension(
-        lowercase_extension(document->path()));
-    const bool multi_patch =
-        format && formats::adapter::is_multi_patch(*format);
+    const bool multi_patch = formats::holds_several_patches(document->path());
     ym2612::Patch patch;
     if (entry != nullptr) {
       if (!repository_.load_patch(*entry, patch)) {

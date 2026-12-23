@@ -109,8 +109,6 @@ private:
   bool scan_directory(const std::filesystem::path &dir_path,
                       std::vector<PatchEntry> &tree,
                       const std::string &relative_path = "") const;
-  static std::string detect_format(const std::filesystem::path &file_path);
-  static bool is_supported_file(const std::filesystem::path &file_path);
   /// `sidecars_here` is whether the entry's folder has a sidecar folder.
   void load_metadata_for_entry(PatchEntry &entry, bool sidecars_here) const;
   void load_metadata_for_subtree(PatchEntry &entry, bool sidecars_here) const;

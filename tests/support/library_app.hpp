@@ -3,7 +3,7 @@
 #include "app/document_actions.hpp"
 #include "core/status.hpp"
 #include "formats/ginpkg.hpp"
-#include "formats/patch_loader.hpp"
+#include "formats/patch_io.hpp"
 #include "support/app.hpp"
 #include "support/fake_desktop.hpp"
 #include "support/files.hpp"
@@ -51,7 +51,7 @@ struct LibraryApp : App {
     auto patch = make_patch(algorithm);
     patch.name = std::filesystem::path(path).stem().string();
     std::filesystem::create_directories((root / path).parent_path());
-    CHECK(patches::write_patch(patch, root / path));
+    CHECK(formats::write_patch(patch, root / path));
     repository.refresh();
   }
 
