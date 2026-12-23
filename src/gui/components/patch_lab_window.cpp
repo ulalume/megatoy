@@ -24,8 +24,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
 #include <ctime>
 #include <imgui.h>
 #include <optional>
@@ -63,55 +61,54 @@ bool icon_selectable(std::string_view icon, const std::string &label,
   return clicked;
 }
 
-/// What a source is called, its icon and what it holds; false when its
-/// entry has gone.
-bool resolve_source(const patches::PatchSession &session,
-                    const PatchLabSource &source, std::string *label,
-                    ym2612::Patch *patch, std::string *icon = nullptr) {
+/// What a source is called and its icon.
+struct SourceLook {
+  std::string name;
+  std::string icon;
+};
+
+/// None when the source's entry has gone.
+std::optional<SourceLook> source_look(const patches::PatchSession &session,
+                                      const PatchLabSource &source) {
   if (source.patch) {
-    if (label != nullptr) {
-      *label = source.label;
-    }
-    if (icon != nullptr) {
-      *icon = source.icon;
-    }
-    if (patch != nullptr) {
-      *patch = *source.patch;
-    }
-    return true;
+    return SourceLook{source.label, source.icon};
   }
   const auto *entry = session.find_entry(source.entry_path);
   if (entry == nullptr) {
-    return false;
+    return std::nullopt;
   }
-  if (icon != nullptr) {
-    *icon = patches::icon_of(entry);
+  return SourceLook{entry->name.empty()
+                        ? display_preset_path(session.repository().display_path(
+                              entry->relative_path))
+                        : entry->name,
+                    std::string(patches::icon_of(entry))};
+}
+
+/// None when the source's entry has gone or cannot be read.
+std::optional<ym2612::Patch> source_patch(const patches::PatchSession &session,
+                                          const PatchLabSource &source) {
+  if (source.patch) {
+    return source.patch;
   }
-  if (label != nullptr) {
-    *label = entry->name.empty()
-                 ? display_preset_path(session.repository().display_path(
-                       entry->relative_path))
-                 : entry->name;
+  const auto *entry = session.find_entry(source.entry_path);
+  ym2612::Patch patch;
+  if (entry == nullptr || !session.repository().load_patch(*entry, patch)) {
+    return std::nullopt;
   }
-  return patch == nullptr || session.repository().load_patch(*entry, *patch);
+  return patch;
 }
 
 /// The list a source slot opens: the open documents first, then every patch
 /// in the browser.
 bool render_source_list(const patches::PatchSession &session,
                         const std::vector<EntryDisplay> &entries,
-                        PatchLabSource &source, std::string &filter_text) {
+                        PatchLabSource &source, char (&filter)[256]) {
   // -FLT_MIN, not -1.0f: a negative width is relative to what is available,
   // so -1.0f makes this the widest content by one pixel less each frame.
   ImGui::SetNextItemWidth(-FLT_MIN);
-  static char filter_buffer[256];
-  std::snprintf(filter_buffer, sizeof(filter_buffer), "%s",
-                filter_text.c_str());
-  if (ImGui::InputTextWithHint("##filter",
-                               ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
-                               filter_buffer, sizeof(filter_buffer))) {
-    filter_text = filter_buffer;
-  }
+  ImGui::InputTextWithHint("##filter",
+                           ICON_MEGATOY_MAGNIFYING_GLASS " Search...", filter,
+                           sizeof(filter));
   if (ImGui::IsWindowAppearing()) {
     ImGui::SetKeyboardFocusHere(-1);
   }
@@ -123,7 +120,7 @@ bool render_source_list(const patches::PatchSession &session,
   ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, list_row_spacing());
   if (ImGui::BeginChild("##sources", ImVec2(0.0f, 0.0f),
                         ImGuiChildFlags_AutoResizeY)) {
-    const auto sources = patch_lab_sources(session, entries, filter_text);
+    const auto sources = patch_lab_sources(session, entries, filter);
     for (const auto &item : sources) {
       if (item.kind == SourceRowKind::Heading) {
         ImGui::SeparatorText(item.text().c_str());
@@ -181,14 +178,13 @@ float centred_start(float left, float right, float icon_width,
 /// dragged from the browser drops into it.
 void render_source_slot(const char *id, AppContext &ctx,
                         const std::vector<EntryDisplay> &entries,
-                        PatchLabSource &source, std::string &filter_text,
+                        PatchLabSource &source, char (&filter)[256],
                         float width) {
   const patches::PatchSession &session = ctx.services.patch_session;
-  std::string name;
-  std::string icon;
-  if (!source.empty() &&
-      !resolve_source(session, source, &name, nullptr, &icon)) {
+  auto look = source_look(session, source);
+  if (!look) {
     source = {};
+    look.emplace();
   }
 
   ImGui::PushID(id);
@@ -231,7 +227,7 @@ void render_source_slot(const char *id, AppContext &ctx,
 
   const ImGuiID popup_id = ImGui::GetID("##source_list");
   if (clicked) {
-    filter_text.clear();
+    filter[0] = '\0';
     ImGui::OpenPopupEx(popup_id);
   }
   const bool open = ImGui::IsPopupOpen(popup_id, ImGuiPopupFlags_None);
@@ -259,9 +255,9 @@ void render_source_slot(const char *id, AppContext &ctx,
     const float room =
         std::max(width - style.FramePadding.x * 2.0f - icon_width - gap, 0.0f);
     const float name_width =
-        std::min(ImGui::CalcTextSize(name.c_str()).x, room);
+        std::min(ImGui::CalcTextSize(look->name.c_str()).x, room);
     const float left = centred_start(min.x, max.x, icon_width, name_width);
-    draw_instrument_icon(icon, ImVec2(left, min.y),
+    draw_instrument_icon(look->icon, ImVec2(left, min.y),
                          ImVec2(left + icon_width, max.y),
                          kLargeButtonIconScale);
     const float text_x = left + icon_width + gap;
@@ -269,14 +265,11 @@ void render_source_slot(const char *id, AppContext &ctx,
         std::round((min.y + max.y - ImGui::GetTextLineHeight()) * 0.5f);
     ImGui::RenderTextEllipsis(
         draw_list, ImVec2(text_x, top), ImVec2(text_x + name_width, max.y),
-        text_x + name_width, name.c_str(), nullptr, nullptr);
+        text_x + name_width, look->name.c_str(), nullptr, nullptr);
   }
   if (hovered) {
-    if (source.empty()) {
-      ImGui::SetTooltip("Choose a patch, or drop one here");
-    } else {
-      ImGui::SetTooltip("%s", name.c_str());
-    }
+    ImGui::SetTooltip("%s", source.empty() ? "Choose a patch, or drop one here"
+                                           : look->name.c_str());
   }
 
   // Laid out as a combo's list, which opens above when there is no room
@@ -288,8 +281,8 @@ void render_source_slot(const char *id, AppContext &ctx,
                                       ImVec2(list_width, FLT_MAX));
   if (ImGui::BeginComboPopup(popup_id, ImRect(min, max),
                              ImGuiComboFlags_None)) {
-    if (render_source_list(session, entries, source, filter_text)) {
-      filter_text.clear();
+    if (render_source_list(session, entries, source, filter)) {
+      filter[0] = '\0';
       ImGui::CloseCurrentPopup();
     }
     ImGui::EndCombo();
@@ -307,18 +300,6 @@ void render_source_slots(AppContext &ctx, PatchLabState &state,
   ImGui::SameLine();
   render_source_slot("b", ctx, entries, state.mix.source_b, state.picker_filter,
                      width);
-}
-
-/// Both sources' patches, or why they cannot be had.
-std::optional<std::string> load_sources(const patches::PatchSession &session,
-                                        const PatchLabState &state,
-                                        ym2612::Patch &patch_a,
-                                        ym2612::Patch &patch_b) {
-  if (!resolve_source(session, state.mix.source_a, nullptr, &patch_a) ||
-      !resolve_source(session, state.mix.source_b, nullptr, &patch_b)) {
-    return "Failed to load one or both patches.";
-  }
-  return std::nullopt;
 }
 
 void apply_patch_result(AppContext &ctx, const std::string &history_label,
@@ -405,13 +386,7 @@ void render_random_section(AppContext &ctx, PatchLabState &state) {
   ImGui::Spacing();
 
   if (generate_button()) {
-    state.random_template_iterations =
-        std::clamp(state.random_template_iterations, 0, 8);
-    patch_lab::RandomOptions options;
-    options.mode = patch_lab::RandomOptions::Mode::Wild;
-    options.mutate_iterations = state.random_template_iterations;
-
-    auto result = patch_lab::random_patch(options);
+    auto result = patch_lab::random_patch({.mutate_iterations = 4});
     const auto key = "patch_lab.random: " + std::to_string(result.seed);
     remember_result(state, PatchLabState::Page::Random, {}, result.patch);
     apply_patch_result(ctx, "Patch Lab Random", key, result.patch);
@@ -430,16 +405,11 @@ void render_mutate_section(AppContext &ctx, PatchLabState &state) {
   named_percent_slider("Probability", state.mutate.probability);
   ImGui::PopItemWidth();
   ImGui::Checkbox("Allow algorithm change",
-                  &state.mutate.allow_algorithm_change);
+                  &state.mutate.allow_algorithm_variation);
 
   if (generate_button()) {
-    patch_lab::MutateOptions options;
-    options.amount = state.mutate.amount;
-    options.probability = state.mutate.probability;
-    options.allow_algorithm_variation = state.mutate.allow_algorithm_change;
-
     auto before = ctx.services.patch_session.current_patch();
-    patch_lab::mutate_in_place(before, options);
+    patch_lab::mutate_in_place(before, state.mutate);
     remember_result(state, PatchLabState::Page::Mutate,
                     "Depth " + std::to_string(state.mutate.amount) + ", " +
                         std::to_string(percent(state.mutate.probability)) + "%",
@@ -457,17 +427,6 @@ bool described_radio(const char *label, bool active, const char *description) {
   ImGui::Unindent(ImGui::GetFrameHeight() +
                   ImGui::GetStyle().ItemInnerSpacing.x);
   return clicked;
-}
-
-ym2612::Patch mixed(const PatchLabState &state, const ym2612::Patch &a,
-                    const ym2612::Patch &b) {
-  if (state.mix.mode == PatchLabState::MixMode::Pick) {
-    return patch_lab::merge(a, b).patch;
-  }
-  patch_lab::MorphOptions options;
-  options.mix = state.mix.blend;
-  options.interpolate_algorithm = state.mix.interpolate_algorithm;
-  return patch_lab::morph(a, b, options).patch;
 }
 
 void render_mix_section(AppContext &ctx, PatchLabState &state,
@@ -493,35 +452,36 @@ void render_mix_section(AppContext &ctx, PatchLabState &state,
     ImGui::Indent(indent);
     // Its own id: the radio button above is "Blend" too.
     ImGui::SetNextItemWidth(-FLT_MIN);
-    named_percent_slider("Blend##amount", state.mix.blend);
-    ImGui::Checkbox("Interpolate algorithm", &state.mix.interpolate_algorithm);
+    named_percent_slider("Blend##amount", state.mix.blend.mix);
+    ImGui::Checkbox("Interpolate algorithm",
+                    &state.mix.blend.interpolate_algorithm);
     ImGui::Unindent(indent);
   }
 
   ImGui::BeginDisabled(state.mix.source_a.empty() ||
                        state.mix.source_b.empty());
   if (generate_button()) {
-    ym2612::Patch patch_a;
-    ym2612::Patch patch_b;
-    if (auto error =
-            load_sources(ctx.services.patch_session, state, patch_a, patch_b)) {
-      state.mix_error = std::move(*error);
-    } else {
-      const auto patch = mixed(state, patch_a, patch_b);
-      const std::string settings =
-          state.mix.mode == MixMode::Pick
-              ? "Pick"
-              : "Blend " + std::to_string(percent(state.mix.blend)) + "%";
-      remember_result(state, PatchLabState::Page::Mix, settings, patch);
+    const auto a = source_patch(ctx.services.patch_session, state.mix.source_a);
+    const auto b = source_patch(ctx.services.patch_session, state.mix.source_b);
+    state.mix_failed = !a || !b;
+    if (a && b) {
+      const bool pick = state.mix.mode == MixMode::Pick;
+      const auto patch = (pick ? patch_lab::merge(*a, *b)
+                               : patch_lab::morph(*a, *b, state.mix.blend))
+                             .patch;
+      remember_result(
+          state, PatchLabState::Page::Mix,
+          pick ? "Pick"
+               : "Blend " + std::to_string(percent(state.mix.blend.mix)) + "%",
+          patch);
       apply_patch_result(ctx, "Patch Lab Mix", patch.hash(), patch);
-      state.mix_error.clear();
     }
   }
   ImGui::EndDisabled();
 
-  if (!state.mix_error.empty()) {
-    ImGui::TextColored(styles::color(styles::MegatoyCol::TextMuted), "%s",
-                       state.mix_error.c_str());
+  if (state.mix_failed) {
+    ImGui::TextColored(styles::color(styles::MegatoyCol::TextMuted),
+                       "Failed to load one or both patches.");
   }
 }
 
