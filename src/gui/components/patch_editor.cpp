@@ -66,11 +66,6 @@ void register_slider(const DrawnDocument &drawn, const char *slider,
 
 namespace {
 
-/// Bottom-left of the item just drawn, where a menu it opens belongs.
-ImVec2 menu_anchor_below_last_item() {
-  return ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
-}
-
 /// The glyph of the patch's instrument icon, or the none icon.
 const char *document_icon(const patches::PatchSession &session,
                           const patches::PatchDocument &document) {
@@ -200,47 +195,39 @@ void render_history_buttons(const DrawnDocument &drawn) {
 void render_save_buttons(const DrawnDocument &drawn,
                          const patches::SaveControls &controls) {
   auto &ctx = drawn.ctx;
-  const bool save_button_is_disabled = !controls.save_enabled;
-
-  if (save_button_is_disabled) {
-    ImGui::BeginDisabled(true);
-  }
-
-  const char *save_label = controls.save_label;
-  ImVec2 pos = ImGui::GetCursorPos();
-  if (ImGui::Button(save_label)) {
+  const auto pressed = [&](const char *label) {
+    if (!ImGui::Button(label)) {
+      return false;
+    }
     app::activate_document(ctx, drawn.document.id());
+    return true;
+  };
+  const auto save_as = [&ctx] {
+    ctx.state.save_as_state.requested = true;
+    ctx.view.save_as_menu.clicked =
+        ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
+  };
+
+  ImGui::BeginDisabled(!controls.save_enabled);
+  if (pressed(controls.save_label)) {
     if (controls.saves_in_place) {
       app::save_in_place(ctx.services.patch_session);
     } else {
-      ctx.state.save_as_state.requested = true;
-      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
+      save_as();
     }
   }
-
-  // for hover
-  if (save_button_is_disabled) {
-    ImGui::SetCursorPos(pos);
-    ImGui::EndDisabled();
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
-    std::string dummy_label = std::string(save_label) + "##dummy";
-    ImGui::Button(dummy_label.c_str());
-    ImGui::PopStyleVar();
-    ImGui::BeginDisabled(true);
-  }
-  if (ImGui::IsItemHovered() && !controls.save_tooltip.empty()) {
+  ImGui::EndDisabled();
+  // A press on a disabled Save hides what it tells.
+  if (!controls.save_tooltip.empty() &&
+      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
+      (controls.save_enabled || !ImGui::IsAnyItemActive())) {
     ImGui::SetTooltip("%s", controls.save_tooltip.c_str());
-  }
-  if (save_button_is_disabled) {
-    ImGui::EndDisabled();
   }
 
   if (controls.show_save_as) {
     ImGui::SameLine();
-    if (ImGui::Button("Save As...")) {
-      app::activate_document(ctx, drawn.document.id());
-      ctx.state.save_as_state.requested = true;
-      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
+    if (pressed("Save As...")) {
+      save_as();
     }
   }
   render_history_buttons(drawn);
