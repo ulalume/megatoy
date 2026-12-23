@@ -29,7 +29,7 @@ void begin_frame(AppContext &ctx) {
 
 void end_frame(AppContext &ctx) {
   auto &[services, state] = ctx;
-  services.patch_session.apply_patch_to_audio_if_changed();
+  services.patch_player.update();
   services.patch_session.remember_open_documents();
 
   auto &audio = services.audio_manager;

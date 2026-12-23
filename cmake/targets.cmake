@@ -65,6 +65,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/app/library_undo.cpp
   src/app/operator_commands.cpp
   src/app/operator_selection.cpp
+  src/app/patch_player.cpp
   src/app/save_actions.cpp
   src/app/services.cpp
   src/audio/channel_allocator.cpp

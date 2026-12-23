@@ -1,7 +1,5 @@
 #include "patch_session.hpp"
 
-#include "audio/audio_command.hpp"
-#include "audio/audio_manager.hpp"
 #include "formats/patch_io.hpp"
 #include "platform/host.hpp"
 #include <algorithm>
@@ -12,9 +10,9 @@
 namespace patches {
 
 PatchSession::PatchSession(megatoy::system::PathService &directories,
-                           PreferenceManager &preferences, AudioManager &audio,
+                           PreferenceManager &preferences,
                            PersistentParseCache *persistent_cache)
-    : directories_(directories), preferences_(preferences), audio_(audio),
+    : directories_(directories), preferences_(preferences),
       repository_(std::make_unique<PatchRepository>(
           preferences_.workspace(), directories_.paths().builtin_presets_root,
           directories_.paths().builtin_presets_metadata, persistent_cache)) {
@@ -77,7 +75,7 @@ void PatchSession::set_source(PatchDocument &document, PatchSource source,
     source.item = "latest";
   }
   document.set_source(std::move(source));
-  if (remember && is_active(document)) {
+  if (remember && document.id() == active_id_) {
     remember_last_patch();
   }
 }
@@ -176,7 +174,6 @@ PatchSession::document_entry(const PatchDocument &document) const {
 void PatchSession::set_current_patch(const ym2612::Patch &patch,
                                      PatchSource source) {
   assign_patch(active_document(), patch, std::move(source));
-  apply_patch_to_audio();
   platform::host::current_patch_changed(current_patch());
 }
 
@@ -211,57 +208,7 @@ void PatchSession::accept_disk_version(DocumentId id, ym2612::Patch patch,
   document->set_original_patch(patch);
   if (replace) {
     document->patch() = patch;
-    if (is_active(*document)) {
-      apply_patch_to_audio();
-    }
   }
-}
-
-ym2612::Patch PatchSession::played_patch() const {
-  return ym2612::played(current_patch(), playback_);
-}
-
-ym2612::Patch PatchSession::written_patch() const {
-  return ym2612::written(current_patch(), playback_);
-}
-
-void PatchSession::apply_patch_to_audio() {
-  // Patch edits take the same route as notes so that a slider drag cannot
-  // rewrite registers underneath the renderer.
-  const auto patch = played_patch();
-  if (audio_.submit(audio::AudioCommand::apply_patch(
-          patch.global, patch.channel, patch.instrument))) {
-    last_applied_ = patch;
-    has_applied_patch_ = true;
-  }
-}
-
-bool PatchSession::apply_patch_to_audio_if_changed() {
-  const auto patch = played_patch();
-  const bool audio_settings_changed =
-      !has_applied_patch_ || patch.global != last_applied_.global ||
-      patch.channel != last_applied_.channel ||
-      patch.instrument != last_applied_.instrument;
-  if (!audio_settings_changed) {
-    return false;
-  }
-
-  apply_patch_to_audio();
-  return has_applied_patch_ && patch.global == last_applied_.global &&
-         patch.channel == last_applied_.channel &&
-         patch.instrument == last_applied_.instrument;
-}
-
-bool PatchSession::note_on(ym2612::Note note, uint8_t velocity,
-                           const PreferenceManager::UIPreferences &prefs) {
-  // Handed to the audio thread rather than written here: the chip has exactly
-  // one writer, and the note starts on the next audio callback instead of
-  // waiting for whenever this frame happens to finish.
-  audio_.set_note_options(prefs.use_velocity, prefs.velocity_sensitivity_depth,
-                          prefs.steal_oldest_note_when_full);
-  const uint8_t clamped_velocity =
-      std::min<uint8_t>(velocity, static_cast<uint8_t>(127));
-  return audio_.submit(audio::AudioCommand::note_on(note, clamped_velocity));
 }
 
 void PatchSession::restore_snapshot(DocumentId id,
@@ -272,9 +219,6 @@ void PatchSession::restore_snapshot(DocumentId id,
   }
   document->restore_contents(snapshot);
   set_source(*document, snapshot.source);
-  if (is_active(*document)) {
-    apply_patch_to_audio();
-  }
 }
 
 void PatchSession::restore_contents(DocumentId id, ym2612::Patch patch) {
@@ -284,9 +228,6 @@ void PatchSession::restore_contents(DocumentId id, ym2612::Patch patch) {
   }
   patch.name = document->patch().name;
   document->patch() = std::move(patch);
-  if (is_active(*document)) {
-    apply_patch_to_audio();
-  }
 }
 
 } // namespace patches

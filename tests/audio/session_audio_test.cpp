@@ -4,37 +4,51 @@
 
 namespace {
 
-using session_tests::LaunchedEnvironment;
+using session_tests::PlayedEnvironment;
+
+void play_with_velocity(AudioManager &audio) {
+  const PreferenceManager::UIPreferences prefs;
+  audio.set_note_options(/*use_velocity=*/true,
+                         prefs.velocity_sensitivity_depth,
+                         /*steal_oldest=*/true);
+}
 
 TEST_CASE("session applies direct patch mutation") {
-  LaunchedEnvironment env;
+  PlayedEnvironment env;
   auto *test_transport = env.transport;
   auto &audio = env.audio;
   auto &session = env.session;
   CHECK(audio.initialize(44100));
 
   session.current_patch() = make_tone(20);
-  CHECK(session.apply_patch_to_audio_if_changed());
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(env.player.update());
+  CHECK(!env.player.update());
 
-  PreferenceManager::UIPreferences prefs{};
-  prefs.use_velocity = true;
-  prefs.steal_oldest_note_when_full = true;
-  CHECK(session.note_on(ym2612::Note::from_midi_note(60), 127, prefs));
+  play_with_velocity(env.audio);
+  CHECK(env.player.note_on(ym2612::Note::from_midi_note(60)));
   const float before = test_transport->render_ac_peak(4410);
 
   session.current_patch().instrument.operators[0].total_level = 110;
-  CHECK(session.apply_patch_to_audio_if_changed());
+  CHECK(env.player.update());
   const float after = test_transport->render_ac_peak(4410);
   CHECK(after < before * 0.9f);
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(!env.player.update());
 
   session.current_patch().name = "name only";
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(!env.player.update());
+}
+
+TEST_CASE("a note plays the patch as it was just changed") {
+  PlayedEnvironment env;
+  CHECK(env.audio.initialize(44100));
+  env.session.current_patch() = make_tone(20);
+  CHECK(env.player.note_on(ym2612::Note::from_midi_note(60)));
+  CHECK(!env.player.update());
+  CHECK(env.transport->render_ac_peak(4410) > 0.0f);
 }
 
 TEST_CASE("performance commands do not dirty session") {
-  LaunchedEnvironment env;
+  PlayedEnvironment env;
   auto *test_transport = env.transport;
   auto &audio = env.audio;
   auto &session = env.session;
@@ -42,10 +56,10 @@ TEST_CASE("performance commands do not dirty session") {
 
   session.current_patch() = make_tone(20);
   session.active_document().mark_as_clean();
-  session.apply_patch_to_audio();
+  env.player.update();
   test_transport->render_ac_peak(64);
   CHECK(!session.is_modified());
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(!env.player.update());
   const auto patch_before = session.current_patch();
 
   CHECK(audio.submit(audio::AudioCommand::pitch_bend(12288)));
@@ -55,14 +69,14 @@ TEST_CASE("performance commands do not dirty session") {
 
   CHECK(session.current_patch() == patch_before);
   CHECK(!session.is_modified());
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(!env.player.update());
 }
 
 // A buffer size change reopens the device while the app runs. The patch has
 // to survive it, nothing may be left keyed on, and the load history cannot
 // carry entries recorded at the previous size.
 TEST_CASE("buffer size change reopens the device") {
-  LaunchedEnvironment env;
+  PlayedEnvironment env;
   auto *test_transport = env.transport;
   auto &audio = env.audio;
   auto &session = env.session;
@@ -72,13 +86,11 @@ TEST_CASE("buffer size change reopens the device") {
   CHECK(test_transport->start_count() == 1);
 
   session.current_patch() = make_tone(20);
-  session.apply_patch_to_audio();
+  env.player.update();
 
-  PreferenceManager::UIPreferences prefs{};
-  prefs.use_velocity = true;
-  prefs.steal_oldest_note_when_full = true;
+  play_with_velocity(env.audio);
   const auto c4 = ym2612::Note::from_midi_note(60);
-  CHECK(session.note_on(c4, 127, prefs));
+  CHECK(env.player.note_on(c4));
   const float sounding = test_transport->render_ac_peak(4410);
   CHECK(sounding > 0.0f);
   CHECK(audio.note_sounding(c4));
@@ -100,7 +112,7 @@ TEST_CASE("buffer size change reopens the device") {
   CHECK(audio.load_meter().history().count == 0);
 
   // The patch came across, so the same note plays at the same level.
-  CHECK(session.note_on(c4, 127, prefs));
+  CHECK(env.player.note_on(c4));
   const float after = test_transport->render_ac_peak(4410);
   CHECK(after > sounding * 0.5f);
   audio.submit(audio::AudioCommand::all_notes_off());
@@ -111,23 +123,21 @@ TEST_CASE("buffer size change reopens the device") {
   CHECK(audio.is_running());
   CHECK(audio.buffer_frames() == 1024);
   CHECK(test_transport->buffer_frames() == 1024);
-  CHECK(session.note_on(c4, 127, prefs));
+  CHECK(env.player.note_on(c4));
   CHECK(test_transport->render_ac_peak(4410) > sounding * 0.5f);
   audio.submit(audio::AudioCommand::all_notes_off());
 }
 
 TEST_CASE("note allocation") {
-  LaunchedEnvironment env;
-  PreferenceManager::UIPreferences prefs{};
-  prefs.use_velocity = true;
-  prefs.steal_oldest_note_when_full = true;
+  PlayedEnvironment env;
+  play_with_velocity(env.audio);
 
   ym2612::Note c4 = ym2612::Note::from_midi_note(60);
   ym2612::Note e4 = ym2612::Note::from_midi_note(64);
 
-  CHECK(env.session.note_on(c4, 90, prefs));
+  CHECK(env.audio.submit(audio::AudioCommand::note_on(c4, 90)));
   CHECK(env.audio.note_sounding(c4));
-  CHECK(env.session.note_on(e4, 70, prefs));
+  CHECK(env.audio.submit(audio::AudioCommand::note_on(e4, 70)));
   CHECK(env.audio.note_sounding(e4));
 
   CHECK(env.audio.submit(audio::AudioCommand::note_off(c4)));

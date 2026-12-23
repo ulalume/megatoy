@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/patch_player.hpp"
 #include "audio/audio_manager.hpp"
 #include "patches/patch_session.hpp"
 #include "preferences/preference_manager.hpp"
@@ -56,10 +57,7 @@ struct Environment {
   std::filesystem::path folder = root / "patches";
   megatoy::system::PathService directories{root / "config", own_presets()};
   PreferenceManager preferences{directories};
-  /// Owned by `audio`.
-  SilentTransport *transport = new SilentTransport;
-  AudioManager audio{std::unique_ptr<AudioTransport>(transport)};
-  patches::PatchSession session{directories, preferences, audio};
+  patches::PatchSession session{directories, preferences};
 
   explicit Environment(bool read_only = false) {
     std::filesystem::create_directories(folder);
@@ -106,6 +104,14 @@ private:
 /// A session that opened the patch a fresh launch does.
 struct LaunchedEnvironment : Environment {
   LaunchedEnvironment() { session.initialize_patch_defaults(); }
+};
+
+/// The same with the chip that plays it.
+struct PlayedEnvironment : LaunchedEnvironment {
+  /// Owned by `audio`.
+  SilentTransport *transport = new SilentTransport;
+  AudioManager audio{std::unique_ptr<AudioTransport>(transport)};
+  app::PatchPlayer player{session, audio};
 };
 
 } // namespace session_tests

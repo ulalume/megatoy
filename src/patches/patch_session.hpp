@@ -8,7 +8,6 @@
 #include "patches/patch_write.hpp"
 #include "preferences/preference_manager.hpp"
 #include "system/path_service.hpp"
-#include "ym2612/note.hpp"
 #include "ym2612/patch.hpp"
 #include "ym2612/playback.hpp"
 #include <cstdint>
@@ -19,8 +18,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-class AudioManager;
 
 namespace patches {
 
@@ -41,7 +38,7 @@ struct SaveAsRequest {
 class PatchSession {
 public:
   PatchSession(megatoy::system::PathService &directories,
-               PreferenceManager &preferences, AudioManager &audio,
+               PreferenceManager &preferences,
                PersistentParseCache *persistent_cache = nullptr);
 
   using PatchSnapshot = PatchDocument::Snapshot;
@@ -140,12 +137,14 @@ public:
   /// Load the entry at `relative_path` into the active document.
   bool restore_patch(const std::filesystem::path &relative_path);
 
-  /// How the current patch is played, taken up at the next audio update. It
-  /// marks nothing modified and is not part of the history.
+  /// How the current patch is played. It marks nothing modified and is not
+  /// part of the history.
   ym2612::PlaybackSettings &playback() { return playback_; }
   const ym2612::PlaybackSettings &playback() const { return playback_; }
-  void apply_patch_to_audio();
-  bool apply_patch_to_audio_if_changed();
+  /// The current patch as the playback settings play it.
+  ym2612::Patch played_patch() const {
+    return ym2612::played(current_patch(), playback_);
+  }
 
   /// Write back to the source file where can_save_in_place(), else Save As.
   SaveResult save_current_patch();
@@ -186,9 +185,6 @@ public:
   bool move_patch(const PatchEntry &entry, const PatchEntry &destination);
   std::vector<formats::SaveFormatInfo> save_formats() const;
 
-  bool note_on(ym2612::Note note, uint8_t velocity,
-               const PreferenceManager::UIPreferences &prefs);
-
   PatchSnapshot capture_snapshot() const {
     return active_document().capture_snapshot();
   }
@@ -227,23 +223,20 @@ private:
   };
   DefaultPatch default_patch_source() const;
 
-  bool is_active(const PatchDocument &document) const {
-    return document.id() == active_id_;
-  }
   std::optional<DocumentId> preview_document_id() const;
   PatchDocument &create_document(bool pinned);
   /// Make the document active and keep it open when `pinned`.
   DocumentId show(PatchDocument &document, bool pinned);
   void set_current_patch(const ym2612::Patch &patch, PatchSource source);
-  /// What set_current_patch() does to the document, short of audio.
+  /// What set_current_patch() does to the document.
   void assign_patch(PatchDocument &document, const ym2612::Patch &patch,
                     PatchSource source, bool remember = true);
   void assign_default_patch(PatchDocument &document);
-  /// The current patch as the playback settings play it, which is also what
-  /// it is saved as: the settings reach only formats that keep them, such
-  /// as MML's comments.
-  ym2612::Patch played_patch() const;
-  ym2612::Patch written_patch() const;
+  /// The current patch as it is saved. The playback settings reach only
+  /// formats that keep them, such as MML's comments.
+  ym2612::Patch written_patch() const {
+    return ym2612::written(current_patch(), playback_);
+  }
   /// Fold every workspace folder inside another into the outer one, which
   /// takes its place in the list, and re-point what named files by it. My
   /// Patches is never let go of.
@@ -266,7 +259,6 @@ private:
 
   megatoy::system::PathService &directories_;
   PreferenceManager &preferences_;
-  AudioManager &audio_;
   std::unique_ptr<PatchRepository> repository_;
   Documents documents_;
   /// The repository's revision when take_disk_versions() last looked.
@@ -275,9 +267,6 @@ private:
   DocumentId next_id_ = 1;
   ym2612::PlaybackSettings playback_;
   SavePathPrompt save_path_prompt_;
-  /// What the chip has, whichever document it came from.
-  ym2612::Patch last_applied_;
-  bool has_applied_patch_ = false;
 };
 
 } // namespace patches

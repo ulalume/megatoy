@@ -361,19 +361,21 @@ TEST_CASE("a typed note is as loud as one at full velocity") {
   const ym2612::Note note{4, Key::C};
   const auto peak = [&note](auto play) {
     TestEnvironment env;
-    auto &session = env.app.services.patch_session;
+    auto &services = env.app.services;
     env.app.state.prefs.use_velocity = true;
-    session.current_patch() = make_tone(24);
-    session.apply_patch_to_audio();
-    play(env, session);
+    app::apply_audio_preferences(services.audio_manager, env.app.state.prefs);
+    services.patch_session.current_patch() = make_tone(24);
+    services.patch_player.update();
+    play(env);
     return env.app.transport->render_ac_peak(4410);
   };
-  const float typed = peak([&note](TestEnvironment &env, auto &) {
+  const float typed = peak([&note](TestEnvironment &env) {
     env.press(SDL_SCANCODE_A, true, {{SDL_SCANCODE_A, note}});
   });
   const auto played = [&](std::uint8_t velocity) {
-    return peak([&](TestEnvironment &env, patches::PatchSession &session) {
-      session.note_on(note, velocity, env.app.state.prefs);
+    return peak([&](TestEnvironment &env) {
+      env.app.services.audio_manager.submit(
+          audio::AudioCommand::note_on(note, velocity));
       env.frame({});
     });
   };

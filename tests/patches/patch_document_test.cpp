@@ -112,18 +112,18 @@ TEST_CASE("last default document cannot close") {
 }
 
 TEST_CASE("activation reaches the chip") {
-  LaunchedEnvironment env;
+  session_tests::PlayedEnvironment env;
   auto &session = env.session;
   CHECK(env.audio.initialize(44100));
   session.current_patch() = make_patch(1);
-  CHECK(session.apply_patch_to_audio_if_changed());
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(env.player.update());
+  CHECK(!env.player.update());
 
   const auto other = session.open_document(make_patch(6), {});
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(!env.player.update());
   CHECK(session.activate(other));
-  CHECK(session.apply_patch_to_audio_if_changed());
-  CHECK(!session.apply_patch_to_audio_if_changed());
+  CHECK(env.player.update());
+  CHECK(!env.player.update());
   env.audio.shutdown();
 }
 
@@ -505,7 +505,7 @@ TEST_CASE("nesting saved earlier is folded when a session starts") {
   CHECK(env.session.set_entry_rating(env.entry_at(lead), 2));
 
   env.preferences.workspace().set_paths({bass, env.folder});
-  patches::PatchSession started(env.directories, env.preferences, env.audio);
+  patches::PatchSession started(env.directories, env.preferences);
   CHECK(env.preferences.workspace().folders().size() == 1);
   CHECK(env.preferences.workspace().folders().front().path == env.folder);
   const auto *entry = started.find_entry(
@@ -869,8 +869,7 @@ TEST_CASE("open documents round trip") {
   PreferenceManager preferences(env.directories);
   CHECK(preferences.open_patches() == env.preferences.open_patches());
   CHECK(preferences.active_open_patch() == 1);
-  AudioManager audio(std::make_unique<SilentTransport>());
-  patches::PatchSession restored(env.directories, preferences, audio);
+  patches::PatchSession restored(env.directories, preferences);
   restored.sync_workspace();
   restored.initialize_patch_defaults();
   CHECK(restored.restore_open_documents());
@@ -892,8 +891,7 @@ TEST_CASE("open documents round trip") {
   // A file that is gone is skipped.
   fs::remove(env.warm);
   restored.repository().refresh();
-  AudioManager audio_again(std::make_unique<SilentTransport>());
-  patches::PatchSession again(env.directories, preferences, audio_again);
+  patches::PatchSession again(env.directories, preferences);
   again.sync_workspace();
   CHECK(again.restore_open_documents());
   CHECK(again.documents().size() == 2);

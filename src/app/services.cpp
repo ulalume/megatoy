@@ -35,9 +35,9 @@ std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
 AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
     : preference_manager(path_service), audio_manager(std::move(transport)),
       persistent_parse_cache(load_persistent_parse_cache()),
-      patch_session(path_service, preference_manager, audio_manager,
+      patch_session(path_service, preference_manager,
                     persistent_parse_cache.get()),
-      spectrum_analyzer(2048) {
+      patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
   if (megatoy::platform::is_desktop()) {
     patch_session.set_save_path_prompt(app::ask_save_path);
   }
@@ -132,7 +132,7 @@ void AppServices::initialize_app(AppState &state) {
         "Audio device unavailable -- megatoy is running without sound.",
         megatoy::status::lasts::kUntilClosed);
   } else {
-    patch_session.apply_patch_to_audio();
+    patch_player.update();
   }
 
   state.prefs = preference_manager.ui_preferences();

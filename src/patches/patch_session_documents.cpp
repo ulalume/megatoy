@@ -7,16 +7,6 @@
 
 namespace patches {
 
-namespace {
-
-/// Two patches the chip would play the same way, whatever they are called.
-bool same_sound(const ym2612::Patch &a, const ym2612::Patch &b) {
-  return a.global == b.global && a.channel == b.channel &&
-         a.instrument == b.instrument;
-}
-
-} // namespace
-
 DocumentId PatchSession::open_document(const ym2612::Patch &patch,
                                        PatchSource source, bool pinned) {
   auto &document = create_document(pinned);

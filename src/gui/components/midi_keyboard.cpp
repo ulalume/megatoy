@@ -653,7 +653,7 @@ void render_midi_keyboard(const char *title, UiContext &ctx) {
       // Not one another keyboard is already holding.
       if (std::find(held.begin(), held.end(), note) == held.end() &&
           !audio_manager.note_sounding(note)) {
-        ctx.services.patch_session.note_on(note, 127, ui_prefs);
+        ctx.services.patch_player.note_on(note);
         held.push_back(note);
       }
     }

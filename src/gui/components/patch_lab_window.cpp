@@ -324,12 +324,8 @@ std::optional<std::string> load_sources(const patches::PatchSession &session,
 void apply_patch_result(AppContext &ctx, const std::string &history_label,
                         const std::string &history_key,
                         const ym2612::Patch &new_patch) {
-  auto &session = ctx.services.patch_session;
   app::begin_change(ctx, history_label, history_key);
-
-  session.show_untitled(new_patch);
-  session.apply_patch_to_audio();
-
+  ctx.services.patch_session.show_untitled(new_patch);
   app::commit_change(ctx);
 }
 

@@ -10,7 +10,7 @@ set(layers
   "core:"
   "formats: core ym2612"
   "midi: audio core ym2612"
-  "patches: audio core formats platform preferences system workspace ym2612"
+  "patches: core formats platform preferences system workspace ym2612"
   "platform: audio core midi ym2612"
   "platform/web: audio core formats midi patches platform system workspace ym2612"
   "preferences: core platform system workspace ym2612"
