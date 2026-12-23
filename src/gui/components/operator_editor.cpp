@@ -155,8 +155,7 @@ void operator_slider(const DrawnDocument &drawn, int slot,
     // selected operator, which the change spreads to.
     auto &state = drawn.ui.envelope_states[slot];
     push_lit_frame(std::max(state.handles[index], state.echoed[index]));
-    changed =
-        named_vslider_int(labels.slider, vslider_size(), &value, maximum, 0);
+    changed = named_vslider_int(labels.slider, vslider_size(), &value, maximum);
     ImGui::PopStyleColor();
     state.own[index] = last_item_state();
     if (ImGui::IsItemHovered()) {
@@ -251,12 +250,9 @@ void write_handle_value(const DrawnDocument &drawn, int slot,
   ImGui::MarkItemEdited(ImGui::GetItemID());
 }
 
-/**
- * One handle: the invisible button on it, the drag measured from where it was
- * grabbed, and the same write path a slider takes -- so a drag spreads across
- * the selection and comes back in one undo step like any other edit. How it is
- * touched, or nothing while it is not on the graph.
- */
+/// One handle, dragged from where it was grabbed and written as a slider
+/// writes, across the selection and in one undo step. Returns how it is
+/// touched, or None while it is not on the graph.
 std::optional<SliderState>
 operator_handle(const DrawnDocument &drawn, int slot,
                 const envelope::EnvelopeHandles &handles,
@@ -546,29 +542,28 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   const auto &op = ym2612::operator_at(instrument, slot);
 
   const ImGuiStyle &style = ImGui::GetStyle();
+  // Clear of the border at the right by as much as at the left.
   const float content_width = ImGui::GetContentRegionAvail().x;
-
-  const bool sounds = drawn.ctx.services.patch_session.playback()
-                          .operator_enable[static_cast<std::size_t>(slot)];
-  if (!sounds) {
-    ImGui::BeginDisabled();
-  }
-  if (folded) {
-    render_envelope_image(
+  const float left = ImGui::GetCursorPosX();
+  const float right = left + content_width - frame_padding();
+  // Carriers reach the output; modulators only feed other operators. Which
+  // is which moves with the algorithm, so the graph says it on every one.
+  const auto graph = [&](bool selected) {
+    return render_envelope_image(
         op, envelope_state,
         ImVec2(content_width - frame_padding(), envelope_graph_height()),
-        voices, ym2612::is_carrier(slot, instrument.algorithm), false);
+        voices, ym2612::is_carrier(slot, instrument.algorithm), selected);
+  };
+
+  if (folded) {
+    graph(false);
     envelope_state.handles = {};
     envelope_state.handle_active = false;
     end_envelope_image();
-    if (!sounds) {
-      ImGui::EndDisabled();
-    }
     return;
   }
   ImGui::PushItemWidth(hslider_width());
 
-  const float row_left = ImGui::GetCursorPosX();
   operator_checkbox(drawn, slot, "Amplitude Modulation", "Amplitude Modulation",
                     &ym2612::OperatorSettings::amplitude_modulation_enable);
   if (slot == 0) {
@@ -576,11 +571,10 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
     // OP1 the primary operator. It ends at the graph's right edge.
     constexpr float kFeedbackMaxWidth = 150.0f;
     ImGui::SameLine();
-    const float row_end = row_left + content_width - frame_padding();
-    const float width = std::max(std::min(row_end - ImGui::GetCursorPosX(),
+    const float width = std::max(std::min(right - ImGui::GetCursorPosX(),
                                           ui::scale::px(kFeedbackMaxWidth)),
                                  ImGui::GetFrameHeight());
-    ImGui::SetCursorPosX(std::max(row_end - width, ImGui::GetCursorPosX()));
+    ImGui::SetCursorPosX(std::max(right - width, ImGui::GetCursorPosX()));
     ImGui::SetNextItemWidth(width);
     register_slider(drawn, "Feedback", instrument.feedback, 7, "OP1 Feedback",
                     "instrument.feedback");
@@ -590,17 +584,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   }
   ImGui::Spacing();
 
-  // The graph spans the panel, clear of the border at the right by as much as
-  // the contents are at the left.
-  const float block_left = ImGui::GetCursorPosX();
-  // Carriers reach the output; modulators only feed other operators. Which
-  // is which moves with the algorithm, so the graph says it on every one.
-  const bool carrier = ym2612::is_carrier(slot, instrument.algorithm);
-  const ImVec2 graph_size(content_width - frame_padding(),
-                          envelope_graph_height());
-  const envelope::EnvelopeHandles handles =
-      render_envelope_image(op, envelope_state, graph_size, voices, carrier,
-                            selection.contains(slot));
+  const envelope::EnvelopeHandles handles = graph(selection.contains(slot));
   // Inside the graph's own window, which render_envelope_image leaves open:
   // an item anywhere else could not be hovered over the graph.
   render_envelope_handles(drawn, slot, handles);
@@ -611,17 +595,16 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   // SSG-EG and the controls under it stand right of the sliders, as tall as
   // they are, where the narrowest fits, and under them otherwise. Either way
   // they reach the graph's right edge.
-  const float side_right = block_left + content_width - frame_padding();
-  const float side_left = block_left + hslider_width() + style.ItemSpacing.x;
+  const float side_left = left + hslider_width() + style.ItemSpacing.x;
   const bool beside_rates =
-      side_right - side_left >= named_slider_fit_width("SSG EG Type", "0");
+      right - side_left >= named_slider_fit_width("SSG EG Type", "0");
   if (beside_rates) {
     ImGui::SetCursorPos(ImVec2(side_left, sliders_top));
     ImGui::BeginGroup();
   } else {
     ImGui::Spacing();
   }
-  ImGui::PushItemWidth(side_right - ImGui::GetCursorPosX());
+  ImGui::PushItemWidth(right - ImGui::GetCursorPosX());
   // The rows side_row_gap() apart, the SSG-EG ones and the rest the spacing
   // between items, as vslider_height() counts them.
   const float group_gap = style.ItemSpacing.y;
@@ -631,8 +614,7 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
   // row, down to twice its height; the checkbox is named while the name
   // fits as well, and the slider below names it anyway.
   const float ssg_height = ImGui::GetFrameHeight();
-  const float row_room = block_left + content_width - frame_padding() -
-                         ImGui::GetCursorPosX() - style.ItemSpacing.x -
+  const float row_room = right - ImGui::GetCursorPosX() - style.ItemSpacing.x -
                          ImGui::GetFrameHeight();
   const float ssg_name_width =
       style.ItemInnerSpacing.x + ImGui::CalcTextSize("SSG-EG").x;
@@ -650,14 +632,9 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
     ImGui::SetTooltip("SSG-EG");
   }
 
-  const bool ssg_enable = op.ssg_enable;
-  if (!ssg_enable) {
-    ImGui::BeginDisabled();
-  }
+  ImGui::BeginDisabled(!op.ssg_enable);
   operator_slider(drawn, slot, ym2612::OperatorField::SsgType);
-  if (!ssg_enable) {
-    ImGui::EndDisabled();
-  }
+  ImGui::EndDisabled();
 
   ImGui::Dummy(ImVec2(0.0f, group_gap - side_row_gap() * 2.0f));
 
@@ -681,10 +658,6 @@ void render_operator_contents(const DrawnDocument &drawn, int slot,
     ImGui::EndGroup();
   }
   ImGui::PopItemWidth();
-
-  if (!sounds) {
-    ImGui::EndDisabled();
-  }
 }
 
 } // namespace
@@ -718,7 +691,6 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
   ImGui::BeginDisabled(!sounds);
   const OperatorHeader header = render_operator_header(
       drawn.document.id(), slot, ImVec2(header_x, block_min.y));
-  ImGui::EndDisabled();
   const float gap_from_x = header_x - header_gap();
   const float gap_to_x =
       std::min(header.end_x + header_gap(), frame_min.x + frame_width);
@@ -731,6 +703,7 @@ void render_operator_editor(const DrawnDocument &drawn, int slot,
   render_operator_contents(drawn, slot, voices,
                            stacked && !selection.contains(slot));
   ImGui::EndGroup();
+  ImGui::EndDisabled();
 
   const float content_height =
       ImGui::GetItemRectMax().y - frame_min.y + frame_padding();

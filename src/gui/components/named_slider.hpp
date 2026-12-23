@@ -23,18 +23,12 @@ inline float named_slider_fit_width(const char *label, const char *value_text) {
          style.ItemInnerSpacing.x * 2.0f;
 }
 
-/**
- * A horizontal slider with its name inside it, muted, at the left, and its
- * value at the right, rather than the name beside it. `label` is read as ImGui
- * reads one: the name is what comes before "##", the ID all of it. `format`
- * gives the value's text, as for ImGui::SliderInt.
- */
+/// A horizontal slider with its name, muted, inside it at the left and its
+/// value at the right. The name is what comes before "##" in `label`, the ID
+/// all of it; `format` is as for ImGui::SliderInt.
 inline bool named_slider_int(const char *label, int *value, int min, int max,
                              const char *format = "%d",
                              ImGuiSliderFlags flags = 0) {
-  if (format == nullptr) {
-    format = "%d";
-  }
   ImGui::PushID(label);
   // Typed into after a ctrl-click, the slider shows its own text field.
   const bool typing = ImGui::TempInputIsActive(ImGui::GetID("##slider"));
@@ -77,15 +71,15 @@ inline bool named_slider_int(const char *label, int *value, int min, int max,
 }
 
 /**
- * A vertical slider with its value inside at the top and its name, muted,
- * inside at the bottom, both centred. `label` is read as for
- * named_slider_int().
+ * A vertical slider from `maximum` at its foot to 0 at its top, its value
+ * inside at the top and its name, muted, inside at the bottom, both centred.
+ * `label` is read as for named_slider_int().
  */
 inline bool named_vslider_int(const char *label, const ImVec2 &size, int *value,
-                              int min, int max) {
+                              int maximum) {
   ImGui::PushID(label);
   ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(0, 0, 0, 0));
-  const bool changed = ImGui::VSliderInt("##slider", size, value, min, max);
+  const bool changed = ImGui::VSliderInt("##slider", size, value, maximum, 0);
   ImGui::PopStyleColor();
   ImGui::PopID();
 
