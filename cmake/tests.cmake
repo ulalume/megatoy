@@ -21,8 +21,7 @@ function(megatoy_add_test name library)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-megatoy_add_test(megatoy_tests megatoy_logic ${MEGATOY_TEST_SOURCES}
-  src/platform/web/web_patch_url.cpp)
+megatoy_add_test(megatoy_tests megatoy_logic ${MEGATOY_TEST_SOURCES})
 # Defines what the libraries have for the system's Trash, dialogs and browser,
 # so that those are not linked.
 megatoy_add_test(megatoy_gui_tests megatoy_core

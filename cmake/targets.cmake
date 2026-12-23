@@ -82,6 +82,7 @@ set(MEGATOY_LOGIC_SOURCES
   src/core/utf8_utils.cpp
   src/formats/ginpkg.cpp
   src/formats/patch_io.cpp
+  src/formats/patch_url.cpp
   src/formats/ym2612_format_adapter.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
@@ -190,8 +191,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/platform/web/web_folder_import.cpp
     src/platform/web/web_storage.cpp
     src/platform/web/web_storage_bootstrap.cpp
-    src/platform/web/web_workspace_download.cpp
-    src/platform/web/web_patch_url.cpp
     src/platform/web/web_midi_backend.cpp
   )
   list(APPEND MEGATOY_CORE_SOURCES
@@ -388,7 +387,6 @@ add_embedded_assets(megatoy
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set_target_properties(megatoy PROPERTIES SUFFIX ".html")
   target_link_options(megatoy PRIVATE
-    "--bind"
     "-sFORCE_FILESYSTEM=1"
     "-sFULL_ES3=1"
     "-sMAX_WEBGL_VERSION=2"

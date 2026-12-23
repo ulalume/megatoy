@@ -4,12 +4,10 @@
 #include "app/file_prompts.hpp"
 #include "core/status.hpp"
 #include "patches/background_folder_scan.hpp"
+#include "platform/host.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
 #include "update/changelog_gate.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_patch_url.hpp"
-#endif
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -103,14 +101,9 @@ void AppServices::initialize_app(AppState &state) {
   patches::background_folder_scan::configure(persistent_parse_cache.get());
 #endif
   patch_session.initialize_patch_defaults();
-  std::optional<ym2612::Patch> url_patch;
-#if defined(MEGATOY_PLATFORM_WEB)
   // Read against the defaults, before anything else is opened.
-  if (auto patch = platform::web::patch_url::load_patch_from_current_url(
-          patch_session.current_patch())) {
-    url_patch = std::move(*patch);
-  }
-#endif
+  const auto url_patch =
+      platform::host::shared_patch(patch_session.current_patch());
   bool opened = patch_session.restore_open_documents();
   if (!opened && !url_patch) {
     opened = patch_session.restore_patch(preference_manager.last_patch_path());

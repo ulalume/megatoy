@@ -1,270 +1,148 @@
 #include "platform/web/web_midi_backend.hpp"
 
-#include "platform/platform_config.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#include "platform/web/js_string.hpp"
+
 #include <emscripten.h>
-#include <emscripten/val.h>
-#endif
-#include <vector>
+#include <sstream>
+#include <utility>
+
+namespace platform::web {
+
+EM_JS_DEPS(megatoy_web_midi, "$stringToNewUTF8");
+
+// clang-format off
+EM_JS(bool, megatoy_web_midi_supported, (), {
+  return typeof navigator.requestMIDIAccess === "function";
+});
+
+EM_JS(void, megatoy_web_midi_request, (int last_source), {
+  navigator.requestMIDIAccess().then(function(access) {
+    // Each input plays as a source of its own, numbered from 1; those past
+    // the last number share it.
+    var sources = new Map();
+    function sourceOf(input) {
+      if (!sources.has(input.id)) {
+        var taken = Array.from(sources.values());
+        var source = 1;
+        while (source < last_source && taken.includes(source)) source++;
+        sources.set(input.id, source);
+      }
+      return sources.get(input.id);
+    }
+    function listen() {
+      var names = [];
+      access.inputs.forEach(function(input) {
+        names.push(input.name || input.id || "MIDI");
+        input.onmidimessage = function(event) {
+          var data = event.data;
+          Module["_megatoy_web_midi_message"](sourceOf(input), data[0],
+                                              data[1], data[2]);
+        };
+      });
+      Module["_megatoy_web_midi_ports"](stringToNewUTF8(names.join("\n")));
+    }
+    access.onstatechange = function(event) {
+      var id = event.port.id;
+      if (event.port.state === "disconnected" && sources.has(id)) {
+        // What it held is let go, and its number is free again.
+        Module["_megatoy_web_midi_closed"](sources.get(id));
+        sources.delete(id);
+      }
+      listen();
+    };
+    listen();
+  }).catch(function(error) {
+    Module["_megatoy_web_midi_failed"](
+        stringToNewUTF8(error.message || "Failed to access WebMIDI."));
+  });
+});
+// clang-format on
 
 namespace {
-platform::web::WebMidiBackend *g_active_backend = nullptr;
+
+class WebMidiBackend : public MidiBackend {
+public:
+  bool initialize() override { return true; }
+
+  std::optional<std::vector<std::string>> poll() override {
+    return std::exchange(ports_, std::nullopt);
+  }
+
+  StatusInfo status() const override { return status_; }
+
+  void request_access() override {
+    if (status_.show_enable_button) {
+      status_ = {.message = "Requesting WebMIDI access…",
+                 .enable_button_disabled = true};
+      megatoy_web_midi_request(kLastSource);
+    }
+  }
+
+  void set_ports(std::vector<std::string> names) {
+    status_ = {.message = "WebMIDI enabled. Awaiting input…"};
+    ports_ = std::move(names);
+  }
+
+  void fail(std::string reason) {
+    status_ = {.message = std::move(reason), .show_enable_button = true};
+  }
+
+  using MidiBackend::emit;
+
+private:
+  StatusInfo status_ =
+      megatoy_web_midi_supported()
+          ? StatusInfo{.message = "WebMIDI requires permission. Click Enable "
+                                  "WebMIDI.",
+                       .show_enable_button = true}
+          : StatusInfo{.message = "WebMIDI unsupported in this browser."};
+  std::optional<std::vector<std::string>> ports_;
+};
+
+/// The one there is, for JavaScript to call.
+WebMidiBackend *backend = nullptr;
+
 } // namespace
 
 extern "C" {
 
+/// Bytes the message does not have are 0.
 EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_message(int source, int status,
                                                    int data1, int data2) {
-  if (g_active_backend == nullptr) {
-    return;
+  MidiMessage message;
+  message.source = static_cast<std::uint8_t>(source);
+  if (parse_midi_message(static_cast<std::uint8_t>(status),
+                         static_cast<std::uint8_t>(data1),
+                         static_cast<std::uint8_t>(data2), message)) {
+    backend->emit(message);
   }
-  g_active_backend->deliver(static_cast<unsigned char>(source),
-                            static_cast<unsigned char>(status),
-                            static_cast<unsigned char>(data1),
-                            static_cast<unsigned char>(data2));
 }
 
 EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_closed(int source) {
-  if (g_active_backend != nullptr) {
-    g_active_backend->closed(static_cast<unsigned char>(source));
+  backend->emit({.type = MidiMessage::Type::SourceClosed,
+                 .source = static_cast<std::uint8_t>(source)});
+}
+
+/// The inputs' names, one a line.
+EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_ports(char *lines) {
+  std::istringstream input(take_js_string(lines).value_or(""));
+  std::vector<std::string> names;
+  for (std::string name; std::getline(input, name);) {
+    names.push_back(std::move(name));
   }
+  backend->set_ports(std::move(names));
+}
+
+EMSCRIPTEN_KEEPALIVE void megatoy_web_midi_failed(char *reason) {
+  backend->fail(take_js_string(reason).value_or(""));
 }
 
 } // extern "C"
 
-namespace platform::web {
-
-void WebMidiBackend::deliver(unsigned char source, unsigned char status,
-                             unsigned char data1, unsigned char data2) {
-  MidiMessage message;
-  message.source = source;
-  if (parse_midi_message(status, data1, data2, message)) {
-    emit(message);
-  }
-}
-
-void WebMidiBackend::closed(unsigned char source) {
-  MidiMessage message;
-  message.type = MidiMessage::Type::SourceClosed;
-  message.source = source;
-  emit(message);
-}
-
-namespace {
-#if defined(MEGATOY_PLATFORM_WEB)
-void request_access_js() {
-  // clang-format off
-  EM_ASM({
-    var state = Module['megatoyMidiState'];
-    if (!state || !state.available) {
-      return;
-    }
-    if (state.pending || state.status === "enabled") {
-      return;
-    }
-    state.pending = true;
-    state.status = "pending";
-    state.error = "";
-
-    function installHandlers(access) {
-      Module['megatoyMidiAccess'] = access;
-      // Each input plays as a source of its own, numbered from 1; those past
-      // the last number share it.
-      var sources = {};
-      function sourceOf(port) {
-        if (!sources[port.id]) {
-          var taken = Object.keys(sources).map(function(id) {
-            return sources[id];
-          });
-          var source = 1;
-          while (source < $0 && taken.indexOf(source) >= 0) {
-            source++;
-          }
-          sources[port.id] = source;
-        }
-        return sources[port.id];
-      }
-      function refreshPorts() {
-        Module['megatoyMidiPorts'] = [];
-        access.inputs.forEach(function(input) {
-          Module['megatoyMidiPorts'].push(input.name || input.id || 'MIDI');
-        });
-        Module['megatoyMidiPortsChanged'] = true;
-      }
-
-      function handleMessage(event) {
-        // Dispatched immediately rather than queued for the next rendered
-        // frame. Emscripten runs the audio callback on this same thread, so
-        // there is nothing to race with.
-        var d = event.data || [];
-        if (d.length < 2 || !Module['_megatoy_web_midi_message']) {
-          return;
-        }
-        var type = d[0] & 0xf0;
-        if (type !== 0x80 && type !== 0x90 && type !== 0xb0 && type !== 0xe0) {
-          return;
-        }
-        Module['_megatoy_web_midi_message'](sourceOf(event.target), d[0], d[1],
-                                            d.length > 2 ? d[2] : 0);
-      }
-
-      access.inputs.forEach(
-          function(input) { input.onmidimessage = handleMessage; });
-
-      access.onstatechange = function(event) {
-        var port = event.port;
-        if (port && port.type === 'input') {
-          if (port.state === 'connected') {
-            port.onmidimessage = handleMessage;
-          } else if (sources[port.id]) {
-            // What it held is let go, and its number is free again.
-            if (Module['_megatoy_web_midi_closed']) {
-              Module['_megatoy_web_midi_closed'](sources[port.id]);
-            }
-            delete sources[port.id];
-          }
-        }
-        refreshPorts();
-      };
-
-      refreshPorts();
-    }
-
-    navigator.requestMIDIAccess()
-        .then(function(access) {
-          state.pending = false;
-          state.status = "enabled";
-          installHandlers(access);
-        })
-        .catch(function(err) {
-          state.pending = false;
-          state.status = "error";
-          state.error =
-              (err && err.message) ? err.message : "Failed to access WebMIDI.";
-        });
-  }, MidiBackend::kLastSource);
-  // clang-format on
-}
-#endif
-} // namespace
-
-void WebMidiBackend::setup_js_state() const {
-#if defined(MEGATOY_PLATFORM_WEB)
-  // clang-format off
-  EM_ASM({
-    if (Module['megatoyMidiSetup']) {
-      return;
-    }
-    Module['megatoyMidiSetup'] = true;
-    Module['megatoyMidiPorts'] = [];
-    Module['megatoyMidiPortsChanged'] = false;
-
-    var available = typeof navigator !== 'undefined' &&
-        typeof navigator.requestMIDIAccess === 'function';
-    Module['megatoyMidiState'] = {};
-    Module['megatoyMidiState'].available = available;
-    Module['megatoyMidiState'].status =
-        available ? "needs-permission" : "unavailable";
-    Module['megatoyMidiState'].pending = false;
-    Module['megatoyMidiState'].error = "";
-  });
-  // clang-format on
-#endif
-}
-
-WebMidiBackend::WebStatus WebMidiBackend::read_status_from_js() const {
-#if defined(MEGATOY_PLATFORM_WEB)
-  setup_js_state();
-  using emscripten::val;
-  WebStatus info;
-  val module = val::global("Module");
-  val state = module["megatoyMidiState"];
-  if (state.isUndefined()) {
-    info.state = State::Unavailable;
-    info.message = "WebMIDI unavailable.";
-    return info;
-  }
-  std::string status = state["status"].isUndefined()
-                           ? "unavailable"
-                           : state["status"].as<std::string>();
-  std::string error =
-      state["error"].isUndefined() ? "" : state["error"].as<std::string>();
-  if (status == "enabled") {
-    info.state = State::Enabled;
-    info.message = "WebMIDI enabled. Awaiting input…";
-  } else if (status == "pending") {
-    info.state = State::Pending;
-    info.message = "Requesting WebMIDI access…";
-  } else if (status == "needs-permission") {
-    info.state = State::NeedsPermission;
-    info.message = "WebMIDI requires permission. Click Enable WebMIDI.";
-  } else if (status == "error") {
-    info.state = State::Error;
-    info.message = error.empty() ? "WebMIDI permission was denied." : error;
-  } else {
-    info.state = State::Unavailable;
-    info.message = "WebMIDI unsupported in this browser.";
-  }
-  return info;
-#else
-  return {State::Unavailable, "WebMIDI unavailable on this platform."};
-#endif
-}
-
-bool WebMidiBackend::initialize() {
-  g_active_backend = this;
-#if defined(MEGATOY_PLATFORM_WEB)
-  setup_js_state();
-  return true;
-#else
-  return false;
-#endif
-}
-
-WebMidiBackend::~WebMidiBackend() {
-  if (g_active_backend == this) {
-    g_active_backend = nullptr;
-  }
-}
-
-MidiBackend::StatusInfo WebMidiBackend::status() const {
-  auto web_status = read_status_from_js();
-  MidiBackend::StatusInfo info;
-  info.message = web_status.message;
-  info.show_enable_button = web_status.state == State::NeedsPermission ||
-                            web_status.state == State::Error;
-  info.enable_button_disabled = web_status.state == State::Pending;
-  return info;
-}
-
-void WebMidiBackend::request_access() {
-#if defined(MEGATOY_PLATFORM_WEB)
-  setup_js_state();
-  request_access_js();
-#endif
-}
-
-std::optional<std::vector<std::string>> WebMidiBackend::poll() {
-#if defined(MEGATOY_PLATFORM_WEB)
-  setup_js_state();
-  using emscripten::val;
-  val module = val::global("Module");
-
-  val ports_flag = module["megatoyMidiPortsChanged"];
-  if (!ports_flag.isUndefined() && ports_flag.as<bool>()) {
-    std::vector<std::string> available_ports;
-    val ports = module["megatoyMidiPorts"];
-    if (!ports.isUndefined()) {
-      int len = ports["length"].as<int>();
-      for (int i = 0; i < len; ++i) {
-        available_ports.push_back(ports[i].as<std::string>());
-      }
-    }
-    module.set("megatoyMidiPortsChanged", val(false));
-    return available_ports;
-  }
-#endif
-  return std::nullopt;
+std::unique_ptr<MidiBackend> make_midi_backend() {
+  auto made = std::make_unique<WebMidiBackend>();
+  backend = made.get();
+  return made;
 }
 
 } // namespace platform::web

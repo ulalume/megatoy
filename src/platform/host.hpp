@@ -31,6 +31,10 @@ std::unique_ptr<MidiBackend> make_midi_backend();
 /// flushed on request flushes it.
 void files_written();
 
+/// The patch the app was opened with, as the page's address may name one; what
+/// it leaves out is as in `defaults`.
+std::optional<ym2612::Patch> shared_patch(const ym2612::Patch &defaults);
+
 /// `patch` is the one being edited. A host that shows it outside the app,
 /// as the page's address does, follows.
 void current_patch_changed(const ym2612::Patch &patch);

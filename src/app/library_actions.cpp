@@ -15,9 +15,9 @@
 #include "platform/trash.hpp"
 #include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
+#include "platform/web/web_download.hpp"
 #include "platform/web/web_files.hpp"
 #include "platform/web/web_storage.hpp"
-#include "platform/web/web_workspace_download.hpp"
 #include "platform/web/web_storage_bootstrap.hpp"
 #include "system/path_service.hpp"
 #include "workspace/path_policy.hpp"

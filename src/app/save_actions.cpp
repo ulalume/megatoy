@@ -7,8 +7,8 @@
 #include "patches/save_as_dialog.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "patches/filename_utils.hpp"
+#include "platform/web/web_download.hpp"
 #include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_workspace_download.hpp"
 #endif
 
 namespace app {

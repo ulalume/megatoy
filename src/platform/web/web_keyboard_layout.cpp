@@ -1,11 +1,11 @@
 #include "platform/web/web_keyboard_layout.hpp"
 
+#include "platform/web/js_string.hpp"
+
 #include <emscripten.h>
 #include <utility>
 
-namespace {
-
-std::vector<platform::host::LayoutKey> g_arrived;
+namespace platform::web {
 
 EM_JS_DEPS(megatoy_keyboard_layout, "$stringToNewUTF8");
 
@@ -16,34 +16,29 @@ EM_JS(void, megatoy_ask_keyboard_layout, (), {
   keyboard.getLayoutMap().then(function(map) {
     map.forEach(function(typed, place) {
       if (Array.from(typed).length !== 1) return;
-      var name = stringToNewUTF8(place);
-      Module["_megatoy_keyboard_layout_key"](name, typed.codePointAt(0));
-      _free(name);
+      Module["_megatoy_keyboard_layout_key"](stringToNewUTF8(place),
+                                             typed.codePointAt(0));
     });
   }).catch(function() {});
 });
 // clang-format on
 
-} // namespace
-
-extern "C" {
-
-EMSCRIPTEN_KEEPALIVE void megatoy_keyboard_layout_key(const char *place,
-                                                      int typed) {
-  g_arrived.push_back({place, static_cast<char32_t>(typed)});
+namespace {
+std::vector<host::LayoutKey> arrived;
 }
 
-} // extern "C"
-
-namespace platform::web {
+extern "C" EMSCRIPTEN_KEEPALIVE void megatoy_keyboard_layout_key(char *place,
+                                                                 int typed) {
+  arrived.push_back(
+      {take_js_string(place).value_or(""), static_cast<char32_t>(typed)});
+}
 
 std::vector<host::LayoutKey> take_keyboard_layout() {
   static bool asked = false;
-  if (!asked) {
-    asked = true;
+  if (!std::exchange(asked, true)) {
     megatoy_ask_keyboard_layout();
   }
-  return std::exchange(g_arrived, {});
+  return std::exchange(arrived, {});
 }
 
 } // namespace platform::web

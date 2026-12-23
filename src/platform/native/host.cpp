@@ -23,6 +23,10 @@ std::unique_ptr<MidiBackend> make_midi_backend() {
 
 void files_written() {}
 
+std::optional<ym2612::Patch> shared_patch(const ym2612::Patch &) {
+  return std::nullopt;
+}
+
 void current_patch_changed(const ym2612::Patch &) {}
 
 bool seed_workspace(megatoy::workspace::Workspace &) { return false; }
