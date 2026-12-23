@@ -48,14 +48,10 @@ target_link_libraries(ui_drawing PRIVATE
 megatoy_add_test(folder_watcher_test megatoy_logic
   ${MEGATOY_FOLDER_WATCHER_TEST_SOURCES})
 
-foreach(script core/logic_include_test platform/platform_macro_include_test)
-  get_filename_component(name ${script} NAME)
-  add_test(NAME ${name}
-    COMMAND ${CMAKE_COMMAND} -DMEGATOY_SOURCE_DIR=${CMAKE_SOURCE_DIR}
-            -P ${CMAKE_SOURCE_DIR}/tests/${script}.cmake)
-endforeach()
+add_test(NAME logic_include_test
+  COMMAND ${CMAKE_COMMAND} -DMEGATOY_SOURCE_DIR=${CMAKE_SOURCE_DIR}
+          -P ${CMAKE_SOURCE_DIR}/tests/core/logic_include_test.cmake)
 
-# Convenience target to build and run tests
 add_custom_target(check
   DEPENDS megatoy_tests megatoy_gui_tests folder_watcher_test
   COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure

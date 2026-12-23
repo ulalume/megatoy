@@ -26,7 +26,6 @@
 #include "patch_editor_tools.hpp"
 #include "patches/instrument_icons.hpp"
 #include "patches/save_controls.hpp"
-#include "platform/platform_config.hpp"
 #include "star_rating.hpp"
 #include "view_patch_drop.hpp"
 #include <algorithm>

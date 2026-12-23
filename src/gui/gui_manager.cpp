@@ -17,11 +17,10 @@
 #include "patches/instrument_icons.hpp"
 #include "platform/file_dialog.hpp"
 #include "platform/host.hpp"
-#include "platform/platform_config.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <imgui.h>
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "gui/web_layout_storage.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
@@ -46,7 +45,7 @@ bool GuiManager::initialize(const char *title, int width, int height) {
 
   // The fingers drive the mouse instead: see ui::touch::drag_to_scroll().
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // A lift the browser loses is made good when it says none is left.
   const auto all_lifted = [](int, const EmscriptenTouchEvent *event, void *) {
     for (int i = 0; i < event->numTouches; ++i) {
@@ -69,7 +68,7 @@ bool GuiManager::initialize(const char *title, int width, int height) {
 
   int context_flags = 0;
   int profile = SDL_GL_CONTEXT_PROFILE_CORE;
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   profile = SDL_GL_CONTEXT_PROFILE_ES;
   constexpr int kGlVersion[] = {3, 0};
   constexpr const char *kGlslVersion = "#version 300 es";
@@ -116,7 +115,7 @@ bool GuiManager::initialize(const char *title, int width, int height) {
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard |
                     ImGuiConfigFlags_NavEnableGamepad |
                     ImGuiConfigFlags_DockingEnable;
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // On a phone a finger on a window's empty space means to scroll it.
   io.ConfigWindowsMoveFromTitleBarOnly = true;
 #endif
@@ -130,7 +129,7 @@ bool GuiManager::initialize(const char *title, int width, int height) {
   }
   ImGui_ImplOpenGL3_Init(kGlslVersion);
 
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   platform::file_dialog::initialize();
 #endif
 
@@ -146,7 +145,7 @@ void GuiManager::shutdown() {
   if (window_ == nullptr) {
     return;
   }
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   platform::file_dialog::shutdown();
 #endif
   ImGui_ImplOpenGL3_Shutdown();
@@ -171,7 +170,7 @@ bool GuiManager::take_close_request() {
 
 namespace {
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 // clang-format off
 EM_JS(int, browser_on_apple_system, (), {
   const platform = navigator.userAgentData?.platform || navigator.platform || "";
@@ -184,7 +183,7 @@ EM_JS(int, browser_on_apple_system, (), {
 bool command_hides_key_releases() {
 #if defined(__APPLE__)
   return true;
-#elif defined(MEGATOY_PLATFORM_WEB)
+#elif defined(__EMSCRIPTEN__)
   static const bool apple = browser_on_apple_system() != 0;
   return apple;
 #else
@@ -289,7 +288,7 @@ void GuiManager::end_frame() {
     return;
   }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   ui::save_web_layout();
 #endif
   ui::finish_tab_bars();
@@ -483,7 +482,7 @@ void GuiManager::apply_ui_scale(float preference) {
 
 void GuiManager::load_layout() {
   ImGuiIO &io = ImGui::GetIO();
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // Kept in the page's storage instead: ImGui only says when it changed, and
   // save_web_layout() writes it.
   io.IniFilename = nullptr;

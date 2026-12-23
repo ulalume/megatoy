@@ -40,7 +40,7 @@ void render_add_folder_button(UiContext &ctx) {
   }
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Import Files, a header button at the cursor.
 void render_import_files_button(UiContext &ctx) {
   if (tab_style_button("##import_files", ICON_MEGATOY_FILE_PLUS,
@@ -66,7 +66,7 @@ float render_header_end_buttons(UiContext &ctx, bool folded) {
     ImGui::SetCursorScreenPos(ImVec2(left, row.y));
   };
   if (folded) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
     next();
     render_import_files_button(ctx);
 #endif
@@ -172,7 +172,7 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
       ImGui::SameLine();
     }
     render_add_folder_button(ctx);
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
     ImGui::SameLine();
     render_import_files_button(ctx);
 #endif

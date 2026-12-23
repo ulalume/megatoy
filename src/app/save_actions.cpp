@@ -5,7 +5,7 @@
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/save_as_dialog.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "patches/filename_utils.hpp"
 #include "web/download.hpp"
 #include "workspace/stored_folders.hpp"
@@ -31,7 +31,7 @@ std::string suggested_extension(const patches::PatchSession &session) {
       session.save_formats());
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 std::string suggested_stem(const patches::PatchSession &session) {
   // An instrument of a bank has a name of its own; a package is one patch.
   const auto &[file, item] = session.active_document().source();
@@ -57,7 +57,7 @@ void save_in_place(patches::PatchSession &session) {
   announce_save(session, session.save_current_patch());
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
                        const std::string &stem) {
   if (web::download_patch(patch, extension, stem)) {

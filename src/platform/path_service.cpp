@@ -2,7 +2,6 @@
 
 #include "core/files.hpp"
 #include "core/utf8_utils.hpp"
-#include "platform/platform_config.hpp"
 
 #include <SDL3/SDL_filesystem.h>
 #include <cstdlib>
@@ -16,7 +15,7 @@ namespace platform {
 namespace fs = std::filesystem;
 
 static fs::path home_path() {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   return fs::path("/app");
 #else
 #if defined(_WIN32)
@@ -33,7 +32,7 @@ static fs::path home_path() {
 }
 
 static fs::path config_path(std::string_view filename) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   return fs::path("/app/config") / filename;
 #else
 #if defined(_WIN32)
@@ -45,7 +44,7 @@ static fs::path config_path(std::string_view filename) {
 }
 
 fs::path PathService::builtin_presets_directory() {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   return fs::path("/app/assets/presets");
 #else
   // The executable's folder or, in a macOS bundle, Contents/Resources.
@@ -58,7 +57,7 @@ fs::path PathService::builtin_presets_directory() {
 }
 
 fs::path PathService::web_storage_root() {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // Must match the mount point in dist/web_pre.js.
   return fs::path("/megatoy");
 #else
@@ -67,7 +66,7 @@ fs::path PathService::web_storage_root() {
 }
 
 fs::path PathService::default_documents_directory() {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   return web_storage_root();
 #else
   const auto documents = home_path() / "Documents";
@@ -88,7 +87,7 @@ fs::path PathService::imgui_ini_file_path() { return config_path("imgui.ini"); }
 PathService::PathService(fs::path config_root, fs::path builtin_presets) {
   paths_.builtin_presets_root = std::move(builtin_presets);
   if (config_root.empty()) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
     // Inside the persistent mount, unlike the rest of the configuration.
     paths_.builtin_presets_metadata =
         web_storage_root() / ".builtin-presets.json";

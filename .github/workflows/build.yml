@@ -2,6 +2,7 @@ name: CI
 
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main]
     paths-ignore:
@@ -16,177 +17,88 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# --parallel without a number starts every compile at once under make.
-env:
-  CMAKE_BUILD_PARALLEL_LEVEL: 4
-
 jobs:
-  build-linux:
-    name: Build Linux
-    runs-on: ubuntu-latest
-    container: ubuntu:22.04
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Build Linux
+            os: ubuntu-latest
+            container: ubuntu:22.04
+            package: linux-x64
+          - name: Sanitize Linux
+            os: ubuntu-latest
+            container: ubuntu:22.04
+            configure: -DCMAKE_BUILD_TYPE=Debug -DMEGATOY_SANITIZE=ON
+          # Built for both processors on Intel, where only the Intel half can
+          # be tested.
+          - name: Build macOS
+            os: macos-15-intel
+            configure: '"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"'
+            package: macos-universal
+          - name: Build Windows
+            os: windows-2022
+            configure: >-
+              -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+              -DVCPKG_TARGET_TRIPLET=x64-windows-static
+            package: windows-x64
+          - name: Build Web (WASM)
+            os: ubuntu-latest
+            wrapper: emcmake
+            package: wasm
+    defaults:
+      run:
+        shell: bash
+    env:
+      # --parallel without a number starts every compile at once under make.
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      PACKAGE: megatoy-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}-${{ matrix.package }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install dependencies
-        run: |
-          export DEBIAN_FRONTEND=noninteractive
-          export TZ=UTC
-          apt-get update
-          apt-get install -y \
-            build-essential \
-            libgl1-mesa-dev \
-            libglu1-mesa-dev \
-            libx11-dev \
-            libxrandr-dev \
-            libxinerama-dev \
-            libxcursor-dev \
-            libxi-dev \
-            libwayland-dev \
-            libxkbcommon-dev \
-            libgtk-3-dev \
-            xorg-dev \
-            libasound2-dev \
-            libpulse-dev \
-            cmake pkg-config git tzdata curl gnupg \
-            libcurl4-openssl-dev
-          curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware-archive-keyring.gpg
-          echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ jammy main' > /etc/apt/sources.list.d/kitware.list
-          apt-get update
-          apt-get install -y cmake
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=install
-
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Test
-        run: ctest --test-dir build --timeout 120 --output-on-failure
-
-      - name: Install artifacts
-        run: cmake --install build --config Release
-
-  sanitize-linux:
-    name: Sanitize Linux
-    runs-on: ubuntu-latest
-    container: ubuntu:22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install dependencies
-        run: |
-          export DEBIAN_FRONTEND=noninteractive
-          export TZ=UTC
-          apt-get update
-          apt-get install -y \
-            build-essential \
-            libgl1-mesa-dev \
-            libglu1-mesa-dev \
-            libx11-dev \
-            libxrandr-dev \
-            libxinerama-dev \
-            libxcursor-dev \
-            libxi-dev \
-            libwayland-dev \
-            libxkbcommon-dev \
-            libgtk-3-dev \
-            xorg-dev \
-            libasound2-dev \
-            libpulse-dev \
-            cmake pkg-config git tzdata curl gnupg \
-            libcurl4-openssl-dev
-          curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware-archive-keyring.gpg
-          echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ jammy main' > /etc/apt/sources.list.d/kitware.list
-          apt-get update
-          apt-get install -y cmake
-      - name: Configure
-        run: cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DMEGATOY_SANITIZE=ON
-
-      - name: Build
-        run: cmake --build build-asan
-
-      - name: Test
+      - name: Install dependencies for Linux
+        if: matrix.container
         env:
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: ctest --test-dir build-asan --timeout 120 --output-on-failure
-
-  build-macos:
-    name: Build macOS
-    # Built for both processors on Intel, where only the Intel half can be tested.
-    runs-on: macos-15-intel
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_INSTALL_PREFIX=install
-
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Test
-        run: ctest --test-dir build --timeout 120 --output-on-failure
-
-      - name: Install artifacts
-        run: cmake --install build --config Release
-
-  build-windows:
-    name: Build Windows
-    runs-on: windows-2022
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup vcpkg
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          git clone https://github.com/Microsoft/vcpkg.git ${{ runner.temp }}\vcpkg
-          ${{ runner.temp }}\vcpkg\bootstrap-vcpkg.bat
-          ${{ runner.temp }}\vcpkg\vcpkg.exe install curl[core,ssl]:x64-windows-static
+          apt-get update
+          apt-get install -y build-essential pkg-config git curl \
+            libgl1-mesa-dev libwayland-dev libxkbcommon-dev xorg-dev \
+            libgtk-3-dev libasound2-dev libpulse-dev libcurl4-openssl-dev
+          curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz |
+            tar -xz --strip-components=1 -C /usr/local
+
+      - name: Install dependencies for Windows
+        if: runner.os == 'Windows'
+        run: '"$VCPKG_INSTALLATION_ROOT/vcpkg" install "curl[core,ssl]:x64-windows-static"'
+
+      - name: Install dependencies for the web
+        if: matrix.package == 'wasm'
+        uses: emscripten-core/setup-emsdk@v16
 
       - name: Configure
-        shell: pwsh
-        run: >
-          cmake -S . -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -G "Visual Studio 17 2022"
-          -A x64
-          -DCMAKE_INSTALL_PREFIX=install
-          -DCMAKE_TOOLCHAIN_FILE="${{ runner.temp }}\vcpkg\scripts\buildsystems\vcpkg.cmake"
-          -DVCPKG_TARGET_TRIPLET=x64-windows-static
+        run: ${{ matrix.wrapper }} cmake -S . -B build ${{ matrix.configure }}
 
       - name: Build
-        shell: pwsh
         run: cmake --build build --config Release
 
       - name: Test
-        shell: pwsh
-        run: ctest --test-dir build --timeout 120 --build-config Release --output-on-failure
+        run: ctest --test-dir build --build-config Release --timeout 120 --output-on-failure
 
-      - name: Install artifacts
-        shell: pwsh
-        run: cmake --install build --config Release
-  build-web:
-    name: Build Web (WASM)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Package
+        if: matrix.package
+        run: |
+          cmake --install build --config Release --component megatoy --prefix "$PACKAGE"
+          cmake -E tar cf "$PACKAGE.zip" --format=zip "$PACKAGE"
 
-      - name: Setup Emscripten SDK
-        uses: mymindstorm/setup-emsdk@v14
+      - name: Upload the package
+        if: matrix.package
+        uses: actions/upload-artifact@v7
         with:
-          version: latest
-
-      - name: Configure
-        run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build-web --target megatoy
-
-      - name: Upload web-dist
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: build-web/web_dist
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.PACKAGE }}.zip

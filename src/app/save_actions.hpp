@@ -1,7 +1,6 @@
 #pragma once
 
 #include "app/state.hpp"
-#include "platform/platform_config.hpp"
 #include <filesystem>
 #include <string>
 
@@ -18,7 +17,7 @@ std::string saved_path_label(const patches::PatchSession &session,
 /// Save a patch the session can save in place.
 void save_in_place(patches::PatchSession &session);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Hand `patch` to the browser as a download named `stem`, and say how it
 /// went.
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,

@@ -89,7 +89,7 @@ MenuRows entry_rows(UiContext &ctx, const patches::PatchEntry &entry,
           [&session] { app::save_in_place(session); });
     rows.back().enabled = actions.save_enabled;
   }
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   offer(actions.download_folder, "Download",
         [folder = entry.full_path] { app::download_folder(folder); });
   if (actions.save_to_storage) {

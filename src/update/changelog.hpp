@@ -4,7 +4,7 @@
 #include <string_view>
 
 /// What each release changed, in the user's terms, newest first. `version`
-/// must match MEGATOY_VERSION_TAG for the release it describes, or the update
+/// must match kVersionTag of the release it describes, or the update
 /// notice points at a heading that is not there.
 namespace megatoy {
 
