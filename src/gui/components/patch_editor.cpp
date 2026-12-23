@@ -176,16 +176,12 @@ void render_history_buttons(const DrawnDocument &drawn) {
   };
   ImGui::SameLine();
   if (render_history_button("##undo", ICON_MEGATOY_UNDO, history.can_undo(),
-                            named("Undo", history.can_undo()
-                                              ? history.undo_label()
-                                              : std::string_view()))) {
+                            named("Undo", history.undo_label()))) {
     app::undo(drawn.ctx, document);
   }
   ImGui::SameLine(0.0f, ui::scale::px(1.0f));
   if (render_history_button("##redo", ICON_MEGATOY_REDO, history.can_redo(),
-                            named("Redo", history.can_redo()
-                                              ? history.redo_label()
-                                              : std::string_view()))) {
+                            named("Redo", history.redo_label()))) {
     app::redo(drawn.ctx, document);
   }
 }

@@ -107,20 +107,16 @@ struct EnvelopeSlot {
   double drawn_span_ms = 0.0;
   /// The voices this operator has already watched fade out. A released voice
   /// only ever gets quieter, so one that has gone is never drawn again. Six
-  /// voices can sound, so six sequence numbers are enough.
+  /// voices can sound, so six sequence numbers are enough. 0 is no voice's.
   std::array<uint64_t, envelope::VoiceCurveCache::kMaxEntries> finished{};
 };
 
 bool already_finished(const EnvelopeSlot &slot, uint64_t sequence) {
-  return sequence != 0 &&
-         std::find(slot.finished.begin(), slot.finished.end(), sequence) !=
-             slot.finished.end();
+  return std::find(slot.finished.begin(), slot.finished.end(), sequence) !=
+         slot.finished.end();
 }
 
 void remember_finished(EnvelopeSlot &slot, uint64_t sequence) {
-  if (sequence == 0) {
-    return;
-  }
   // Sequences only grow, so the smallest entry is the one furthest in the past
   // and the safest to forget.
   *std::min_element(slot.finished.begin(), slot.finished.end()) = sequence;
@@ -183,7 +179,7 @@ void draw_time_grid(ImDrawList *draw_list, const PlotArea &plot,
   const int lines = static_cast<int>(drawn_ms / step + 1e-6);
 
   char widest[16];
-  format_ms(widest, step * static_cast<int>(drawn_ms / step + 1e-6), step);
+  format_ms(widest, step * lines, step);
   const float needed = ImGui::CalcTextSize(widest).x + ui::scale::px(6.0f);
   const float pitch = plot.width() * static_cast<float>(step / drawn_ms);
   const int label_every =
@@ -261,10 +257,9 @@ void draw_release_area(ImDrawList *draw_list, const EnvelopeCurve &curve,
   to_pixels(path, plot);
   const ImDrawListFlags saved_flags = draw_list->Flags;
   draw_list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
-  const size_t edges = path.pixels.size() < 2 ? 0 : path.pixels.size() - 1;
-  for (size_t i = 0; i < edges; ++i) {
-    const ImVec2 &a = path.pixels[i];
-    const ImVec2 &b = path.pixels[i + 1];
+  for (size_t i = 1; i < path.pixels.size(); ++i) {
+    const ImVec2 &a = path.pixels[i - 1];
+    const ImVec2 &b = path.pixels[i];
     if (b.x <= a.x) {
       continue;
     }
