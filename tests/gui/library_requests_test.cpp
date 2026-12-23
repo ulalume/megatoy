@@ -280,21 +280,21 @@ TEST_CASE("a new patch opens and a new folder leaves the editor alone") {
   app.edit(5);
 
   request_new_patch(app.context, app.folder);
-  auto &prompt = app.state.new_patch_prompt_state;
-  CHECK(prompt.requested);
-  CHECK(prompt.folder == app.folder);
-  CHECK(prompt.extension == ".dmp");
-  CHECK(prompt.formats.size() == app.session.save_formats().size());
-  prompt.on_confirm("bass", ".tfi");
+  const auto &prompt = app.state.new_patch_prompt;
+  CHECK(prompt.has_value());
+  CHECK(prompt->folder == app.folder);
+  CHECK(prompt->extension == ".dmp");
+  CHECK(prompt->formats.size() == app.session.save_formats().size());
+  prompt->on_confirm("bass", ".tfi");
   CHECK(app.state.reveal_document == app.session.active_document_id());
-  prompt.on_confirm("bass", ".tfi");
+  prompt->on_confirm("bass", ".tfi");
 
   request_new_folder(app.context, app.folder);
   CHECK(app.question() == "New Folder\nFolder name: New folder 2\n[Create]");
   CHECK(app.refusal("") == "Folder name cannot be empty.");
   CHECK(app.refusal("a/b") == "Folder name contains invalid characters.");
   CHECK(app.refusal("New folder") == "\"New folder\" already exists.");
-  const auto create = app.state.text_prompt_state.on_confirm;
+  const auto create = app.state.text_prompt->on_confirm;
   app.answer("drums");
   create("drums");
   app.expect(R"(
@@ -326,11 +326,11 @@ TEST_CASE("a name can be typed as soon as its prompt opens") {
   };
   request_new_folder(app.context, app.folder);
   type("drums");
-  CHECK(app.state.text_prompt_state.buffer == "drums");
-  app.state.text_prompt_state.clear();
+  CHECK(app.state.text_prompt->text == "drums");
+  app.state.text_prompt.reset();
   request_new_patch(app.context, app.folder);
   type("bass");
-  CHECK(app.state.new_patch_prompt_state.name == "bass");
+  CHECK(app.state.new_patch_prompt->name == "bass");
 }
 
 TEST_CASE("a copy named in the app's own dialog is written and opened") {
@@ -339,13 +339,10 @@ TEST_CASE("a copy named in the app's own dialog is written and opened") {
   auto &duplicate = app.state.patch_duplicate_state;
   const auto copy = [&](int algorithm, const char *button) {
     duplicate.patch = make_patch(algorithm);
-    duplicate.dialog = {.requested = true,
-                        .stem = "lead copy",
-                        .extension = ".dmp",
-                        .folder = app.folder};
+    duplicate.dialog = {"lead copy", ".dmp", app.folder};
     press_in_dialog(button,
                     [&] { ui::render_patch_duplicate_dialog(app.context); });
-    CHECK(!duplicate.dialog.open);
+    CHECK(!duplicate.dialog.has_value());
   };
   const auto before = app.text();
   copy(5, "Cancel");
@@ -370,7 +367,7 @@ TEST_CASE("a read only folder is not asked about") {
   set_read_only(app.services.preference_manager.workspace(), app.folder);
   app.repository.refresh();
   request_new_patch(app.context, app.folder);
-  CHECK(!app.state.new_patch_prompt_state.requested);
+  CHECK(!app.state.new_patch_prompt.has_value());
   request_new_folder(app.context, app.folder);
   CHECK(app.question() == "");
 }

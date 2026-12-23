@@ -102,11 +102,11 @@ void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
         }
       }
     }
-#endif
     if (actions.save_to_storage &&
         ImGui::MenuItem("Save to Browser Storage...")) {
-      ctx.state.save_as_state.to_storage_requested = true;
+      app::ask_save_to_storage(session, ctx.state.save_as_state);
     }
+#endif
     if (actions.save_as && ImGui::MenuItem("Save As...")) {
       ctx.state.save_as_state.requested = true;
     }

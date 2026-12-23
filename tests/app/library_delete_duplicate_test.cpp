@@ -137,7 +137,7 @@ TEST_CASE("banks are deleted as files and the workspace folder never") {
   request_patch_deletion(app.context, app.entry("patches/pads/bank.opm"));
   CHECK(app.question() == "Move to Bin?\nMove \"bank\" to the Bin?\n\nThis "
                           "moves it to the Bin.\n[Move to Bin]");
-  app.state.danger_confirmation_state.clear();
+  app.state.danger_confirmation.reset();
   request_patch_deletion(app.context, app.entry("patches/pads/bank.opm/1_v2"));
   request_patch_deletion(app.context, app.entry("patches"));
   request_patch_rename(app.context, app.entry("patches/pads/bank.opm/1_v2"));

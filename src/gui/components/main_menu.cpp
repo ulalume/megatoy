@@ -67,7 +67,7 @@ void file_menu_items(MenuBuilder &menu, UiContext &ctx) {
     app::download_current_patch(session, *extension);
   }
   if (menu.item("Save to Browser Storage...")) {
-    save_as.to_storage_requested = true;
+    app::ask_save_to_storage(session, save_as);
   }
 #else
   if (menu.item(controls.save_label, save_shortcut, false, !save_disabled)) {

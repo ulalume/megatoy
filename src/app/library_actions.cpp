@@ -47,7 +47,7 @@ void request_workspace_folder_removal(AppContext &ctx,
   if (name.empty()) {
     name = path.string();
   }
-  ctx.state.danger_confirmation_state.request(
+  ctx.state.danger_confirmation = {
       "Delete Folder?",
       "Delete \"" + name +
           "\"?\n\nThis permanently deletes the folder and all of its patches "
@@ -88,7 +88,7 @@ void request_workspace_folder_removal(AppContext &ctx,
         if (!started) {
           megatoy::status::warning("Another folder deletion is in progress.");
         }
-      });
+      }};
 #else
   if (preferences.remove_workspace_folder(path)) {
     ctx.services.patch_session.sync_workspace();
@@ -120,11 +120,11 @@ static void confirm_large_folder_change(AppContext &ctx,
   constexpr std::size_t kWarnThreshold = 200;
   const std::size_t patches = count_patches(entry);
   if (patches::is_folder(entry) && patches >= kWarnThreshold) {
-    ctx.state.danger_confirmation_state.request(
-        title,
-        "\"" + entry.name + "\" holds " + std::to_string(patches) +
-            " patches.\n\n" + consequence,
-        button, std::move(action));
+    ctx.state.danger_confirmation = {title,
+                                     "\"" + entry.name + "\" holds " +
+                                         std::to_string(patches) +
+                                         " patches.\n\n" + consequence,
+                                     button, std::move(action)};
     return;
   }
 #else
@@ -312,20 +312,20 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
   const auto perform = [&ctx, entry]() { perform_patch_deletion(ctx, entry); };
   if (platform::trash::available()) {
     const std::string trash = platform::trash::name();
-    ctx.state.danger_confirmation_state.request(
-        "Move to " + trash + "?",
-        "Move \"" + entry.name + "\" to the " + trash + "?\n\nThis moves " +
-            what + " to the " + trash + "." + others,
-        "Move to " + trash, perform);
+    ctx.state.danger_confirmation = {"Move to " + trash + "?",
+                                     "Move \"" + entry.name + "\" to the " +
+                                         trash + "?\n\nThis moves " + what +
+                                         " to the " + trash + "." + others,
+                                     "Move to " + trash, perform};
     return;
   }
   const std::string location =
       megatoy::platform::is_web() ? "from browser storage" : "from disk";
-  ctx.state.danger_confirmation_state.request(
-      folder ? "Delete Folder?" : "Delete Patch?",
-      "Delete \"" + entry.name + "\"?\n\nThis deletes " + what + " " +
-          location + "." + others,
-      "Delete", perform);
+  ctx.state.danger_confirmation = {folder ? "Delete Folder?" : "Delete Patch?",
+                                   "Delete \"" + entry.name +
+                                       "\"?\n\nThis deletes " + what + " " +
+                                       location + "." + others,
+                                   "Delete", perform};
 }
 
 /// The entry listed at `path`, as the tree has it now, copied: the change it
@@ -534,8 +534,11 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
   const std::string label = folder ? "Folder name" : "Filename";
   const std::string initial = patches::renamable_name(entry);
 
-  ctx.state.text_prompt_state.request(
-      title, label, initial, "Rename",
+  ctx.state.text_prompt = {
+      title,
+      label,
+      initial,
+      "Rename",
       [&ctx, entry](const std::string &new_stem) {
         confirm_large_folder_change(
             ctx, entry, "Rename Folder?", "Renaming may take a while.",
@@ -564,7 +567,7 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
         }
         return std::string(folder ? "A folder with that name already exists."
                                   : "A file with that name already exists.");
-      });
+      }};
 }
 
 /// Ask for a name and a format, then write the new patch and open it.
@@ -573,8 +576,10 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
   if (!session.can_create_patch_in(folder)) {
     return;
   }
-  ctx.state.new_patch_prompt_state.request(
-      folder, session.save_formats(),
+  auto formats = session.save_formats();
+  const std::string extension = formats.front().extension;
+  ctx.state.new_patch_prompt = {
+      folder, std::move(formats), extension,
       [&ctx, folder](const std::string &name, const std::string &extension) {
         auto &patch_session = ctx.services.patch_session;
         const auto result =
@@ -586,7 +591,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
         } else {
           megatoy::status::error(result.error_message);
         }
-      });
+      }};
 }
 
 /// Ask for a name, then create the folder. The editor is left as it is.
@@ -598,9 +603,11 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
   for (const auto &item : platform::read_directory(parent)) {
     existing.push_back(item.path.filename().string());
   }
-  ctx.state.text_prompt_state.request(
-      "New Folder", "Folder name",
-      patches::unused_folder_name(existing, "New folder"), "Create",
+  ctx.state.text_prompt = {
+      "New Folder",
+      "Folder name",
+      patches::unused_folder_name(existing, "New folder"),
+      "Create",
       [&ctx, parent](const std::string &name) {
         const auto result =
             ctx.services.patch_session.create_folder_in(parent, name);
@@ -612,7 +619,7 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
       },
       [parent](const std::string &name) {
         return patches::new_folder_name_error(name, parent);
-      });
+      }};
 }
 
 /// The entry's own folder, when a copy may be written into it.
@@ -686,13 +693,12 @@ void request_patch_duplicate(AppContext &ctx,
   auto &duplicate = ctx.state.patch_duplicate_state;
   duplicate.patch = std::move(patch);
   duplicate.metadata = entry.metadata;
-  duplicate.dialog.stem = stem;
-  duplicate.dialog.extension = extension;
-  duplicate.dialog.folder = patches::save_as_initial_folder(
-      patches::save_as_folder_choices(
-          session.repository().workspace().folders()),
-      source_folder.value_or(platform::web::default_workspace_folder()));
-  duplicate.dialog.requested = true;
+  duplicate.dialog = {
+      stem, extension,
+      patches::save_as_initial_folder(
+          patches::save_as_folder_choices(
+              session.repository().workspace().folders()),
+          source_folder.value_or(platform::web::default_workspace_folder()))};
 #else
   const auto start_directory = source_folder.value_or(
       ctx.services.preference_manager.last_save_directory());
@@ -724,10 +730,10 @@ void request_patch_duplicate(AppContext &ctx,
 #endif
 }
 
-void save_patch_duplicate(AppContext &ctx) {
+void save_patch_duplicate(AppContext &ctx,
+                          const AppState::PatchSaveRequest &answer) {
   auto &repository = ctx.services.patch_session.repository();
   const auto &duplicate = ctx.state.patch_duplicate_state;
-  const auto &answer = duplicate.dialog;
   const auto result =
       repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
                                answer.overwrites, answer.extension);

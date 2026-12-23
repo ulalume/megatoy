@@ -2,10 +2,14 @@
 
 #include "gui/ui_scale.hpp"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <functional>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <iterator>
+#include <string>
 
 namespace ui {
 
@@ -88,6 +92,47 @@ inline bool begin_combo(const char *label, const char *preview,
 inline void end_combo() {
   ImGui::PopStyleVar();
   ImGui::EndCombo();
+}
+
+/// A combo of `choices`, at least one, as `text` names them. `value` is what
+/// `value_of` takes from one of them; the first is shown when it is of none.
+/// Returns whether one was picked.
+template <typename Value, typename Choices, typename Text,
+          typename ValueOf = std::identity>
+bool choice_combo(const char *label, Value &value, const Choices &choices,
+                  Text text, ValueOf value_of = {}) {
+  const auto name = [&text](const auto &choice) {
+    return std::string(std::invoke(text, choice));
+  };
+  auto current = std::find_if(std::begin(choices), std::end(choices),
+                              [&](const auto &choice) {
+                                return std::invoke(value_of, choice) == value;
+                              });
+  if (current == std::end(choices)) {
+    current = std::begin(choices);
+  }
+  if (!begin_combo(label, name(*current).c_str())) {
+    return false;
+  }
+  bool picked = false;
+  int row = 0;
+  for (auto choice = std::begin(choices); choice != std::end(choices);
+       ++choice) {
+    // Two may have the same name.
+    ImGui::PushID(row++);
+    const bool selected = choice == current;
+    if (ImGui::Selectable(name(*choice).c_str(), selected)) {
+      current = choice;
+      value = std::invoke(value_of, *choice);
+      picked = true;
+    }
+    if (selected) {
+      ImGui::SetItemDefaultFocus();
+    }
+    ImGui::PopID();
+  }
+  end_combo();
+  return picked;
 }
 
 /// ImGui::Combo over `items`, its list spaced like list rows.

@@ -805,8 +805,7 @@ void dialogs(Stage &s) {
   s.shot("quit with changes");
   s.click("Cancel");
   const auto ask = [&s](const char *title, const char *confirm) {
-    s.app.state.danger_confirmation_state.request(title, "Message", confirm,
-                                                  [] {});
+    s.app.state.danger_confirmation = {title, "Message", confirm, [] {}};
   };
   ask("Title", "Do It");
   s.shot("danger");
@@ -823,10 +822,7 @@ void dialogs(Stage &s) {
   s.add_workspace_folder(s.app.root / "other");
   auto &duplicate = s.app.state.patch_duplicate_state;
   duplicate.patch = make_patch(1);
-  duplicate.dialog = {.requested = true,
-                      .stem = "solo copy",
-                      .extension = ".dmp",
-                      .folder = s.app.root / "patches"};
+  duplicate.dialog = {"solo copy", ".dmp", s.app.root / "patches"};
   s.shot("duplicate");
   s.type("solo");
   s.click("Filename");
@@ -846,8 +842,7 @@ void dialogs(Stage &s) {
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
   s.shot("not duplicated");
-  duplicate.dialog.requested = true;
-  duplicate.dialog.stem = "again";
+  duplicate.dialog = {"again", ".tfi", s.app.root / "other"};
   s.frames(3);
   s.press(ImGuiKey_Enter);
   s.shot("duplicated");

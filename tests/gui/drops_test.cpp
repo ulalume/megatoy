@@ -152,7 +152,7 @@ TEST_CASE("adding a chosen folder asks before merging") {
   CHECK(app.question().find("\"bass\"") != std::string::npos);
   // Nothing changes until the answer.
   CHECK(workspace.paths() == std::vector<fs::path>{bass});
-  app.state.danger_confirmation_state.clear();
+  app.state.danger_confirmation.reset();
 
   // A folder inside one already there is turned away without asking.
   workspace.set_paths({app.folder});

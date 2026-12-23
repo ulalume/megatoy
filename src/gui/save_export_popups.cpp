@@ -31,7 +31,7 @@ void render_save_as_menu(patches::PatchSession &session,
     app::download_current_patch(session, *extension);
   }
   if (ImGui::MenuItem("Save to Browser Storage...")) {
-    app::ask_save_to_storage(session, state.dialog);
+    app::ask_save_to_storage(session, state);
   }
   ui::end_popup();
 }
@@ -57,19 +57,15 @@ void render_save_export_popups(patches::PatchSession &session,
                                AppState::SaveAsState &state,
                                SaveAsMenuPlace &menu) {
 #if defined(MEGATOY_PLATFORM_WEB)
-  if (state.to_storage_requested) {
-    state.to_storage_requested = false;
-    app::ask_save_to_storage(session, state.dialog);
-  }
   if (state.requested) {
     ImGui::OpenPopup(kSaveAsMenuId);
     state.requested = false;
     menu.anchor = std::exchange(menu.clicked, std::nullopt);
   }
   render_save_as_menu(session, state, menu.anchor);
-  if (render_patch_save_dialog("Save to Browser Storage", "Save", state.dialog,
-                               session)) {
-    app::save_to_storage(session, state.dialog);
+  if (const auto answer = render_patch_save_dialog(
+          "Save to Browser Storage", "Save", state.dialog, session)) {
+    app::save_to_storage(session, *answer);
   }
 #else
   (void)menu;
