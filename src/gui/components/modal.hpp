@@ -60,6 +60,9 @@ begin_modal(const char *title, ModalDismiss dismiss, float width = kDialogWidth,
 /// Only when the scope was visible.
 void end_modal();
 
+/// Closes a modal from outside it, if it is open.
+void close_modal(const char *title);
+
 /// A field for a name, with the keyboard once the dialog is there. As
 /// ImGui::InputText, with `hint` while it is empty unless that is null.
 bool name_field(const char *label, const char *hint, std::string &name,
@@ -69,14 +72,6 @@ bool name_field(const char *label, const char *hint, std::string &name,
 /// nothing to say too, so the dialog keeps its height as a warning comes and
 /// goes.
 void warning_line(std::string_view message);
-
-/**
- * A modal for work that cannot be stopped and reports only its end: `title`
- * and `detail` over a bar that keeps moving. Closed on the frame `finished`
- * is true, shown while `active`.
- */
-void progress_modal(const char *popup_id, bool finished, bool active,
-                    const char *title, const char *detail);
 
 enum class Answer { None, Cancel, Confirm };
 

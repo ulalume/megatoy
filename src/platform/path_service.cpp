@@ -1,8 +1,8 @@
-#include "path_service.hpp"
+#include "platform/path_service.hpp"
 
+#include "core/files.hpp"
 #include "core/utf8_utils.hpp"
 #include "platform/platform_config.hpp"
-#include "workspace/path_policy.hpp"
 
 #include <SDL3/SDL_filesystem.h>
 #include <cstdlib>
@@ -11,7 +11,7 @@
 #include <system_error>
 #include <utility>
 
-namespace megatoy::system {
+namespace platform {
 
 namespace fs = std::filesystem;
 
@@ -50,9 +50,10 @@ fs::path PathService::builtin_presets_directory() {
 #else
   // The executable's folder or, in a macOS bundle, Contents/Resources.
   const char *folder = SDL_GetBasePath();
-  return workspace::normalize_path(
-      (folder != nullptr ? utf8::to_path(folder) : fs::current_path()) /
-      "presets");
+  return megatoy::files::normalize_path((folder != nullptr
+                                             ? megatoy::utf8::to_path(folder)
+                                             : fs::current_path()) /
+                                        "presets");
 #endif
 }
 
@@ -114,4 +115,4 @@ bool PathService::ensure_directories() const {
   return true;
 }
 
-} // namespace megatoy::system
+} // namespace platform

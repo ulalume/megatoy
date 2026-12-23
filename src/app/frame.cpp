@@ -3,7 +3,9 @@
 #include "app/document_actions.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
+#include "formats/patch_url.hpp"
 #include "platform/host.hpp"
+#include "platform/platform_config.hpp"
 #include <chrono>
 
 namespace app {
@@ -35,7 +37,10 @@ void end_frame(AppContext &ctx) {
   const auto &document = services.patch_session.active_document();
   if (state.told_patch != document.patch() &&
       !services.history().is_editing(document)) {
-    platform::host::current_patch_changed(document.patch());
+    if (platform::is_web()) {
+      platform::host::set_page_query(
+          formats::patch_url::build_query(document.patch()));
+    }
     state.told_patch = document.patch();
   }
   services.patch_session.remember_open_documents();

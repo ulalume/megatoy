@@ -1,39 +1,40 @@
 #include "platform/host.hpp"
 
-#include "audio/audio_transport.hpp"
+#include "platform/web/js_string.hpp"
 #include "platform/web/local_storage.hpp"
-#include "platform/web/web_keyboard_layout.hpp"
-#include "platform/web/web_midi_backend.hpp"
-#include "platform/web/web_patch_url.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_storage_persistence.hpp"
-#include "system/path_service.hpp"
+#include "platform/web/storage.hpp"
+
+#include <emscripten.h>
 
 namespace platform::host {
+
+EM_JS_DEPS(megatoy_host, "$stringToNewUTF8");
+
+// clang-format off
+EM_JS(char *, megatoy_page_query, (), {
+  return stringToNewUTF8(location.search);
+});
+
+EM_JS(void, megatoy_set_page_query, (const char *query), {
+  query = UTF8ToString(query);
+  if (query !== location.search) {
+    history.replaceState(null, "", location.pathname + query + location.hash);
+  }
+});
+// clang-format on
 
 namespace {
 constexpr const char *kSettingsKey = "megatoy_preferences";
 }
 
-std::unique_ptr<AudioTransport> make_audio_transport() { return nullptr; }
-
-std::unique_ptr<MidiBackend> make_midi_backend() {
-  return std::make_unique<web::WebMidiBackend>();
-}
-
 void files_written() { web::request_storage_persist(); }
 
-void current_patch_changed(const ym2612::Patch &patch) {
-  web::patch_url::sync_patch_to_url_if_needed(patch);
+std::string page_query() {
+  return web::take_js_string(megatoy_page_query()).value_or("");
 }
 
-bool seed_workspace(megatoy::workspace::Workspace &workspace) {
-  return web::bootstrap_workspace(
-      workspace, megatoy::system::PathService::web_storage_root());
-}
-
-std::filesystem::path required_workspace_folder() {
-  return web::default_workspace_folder();
+void set_page_query(const std::string &query) {
+  megatoy_set_page_query(query.c_str());
 }
 
 bool keeps_settings() { return true; }
@@ -47,9 +48,5 @@ bool write_settings(const std::string &text) {
 }
 
 bool has_keyboard_layout() { return false; }
-
-std::vector<LayoutKey> take_keyboard_layout() {
-  return web::take_keyboard_layout();
-}
 
 } // namespace platform::host

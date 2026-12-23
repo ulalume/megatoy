@@ -1,9 +1,5 @@
 #pragma once
 
-#include "platform/platform_config.hpp"
-
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 #include <atomic>
 #include <cstddef>
 #include <filesystem>
@@ -88,5 +84,3 @@ void shutdown();
 } // namespace background_folder_scan
 
 } // namespace patches
-
-#endif

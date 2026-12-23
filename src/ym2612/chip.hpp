@@ -23,7 +23,6 @@ public:
   /// Native chip sample rate in Hz (clock / 144 for the YM2612).
   virtual uint32_t native_sample_rate() const = 0;
 
-  virtual ChipType chip_type() const = 0;
   virtual void set_chip_type(ChipType type) = 0;
 
   virtual void reset() = 0;
@@ -33,8 +32,6 @@ public:
    * @param offset 0/1 = port 0 address/data, 2/3 = port 1 address/data.
    */
   virtual void write(uint8_t offset, uint8_t data) = 0;
-
-  virtual uint8_t read(uint8_t offset) = 0;
 
   /// Render `frames` samples into two separate 32-bit channel buffers.
   virtual void render(int32_t *left, int32_t *right, uint32_t frames) = 0;

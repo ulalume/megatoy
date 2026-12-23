@@ -1,9 +1,10 @@
 #include "patch_lab.hpp"
-#include "core/random_utils.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <random>
@@ -12,11 +13,46 @@
 namespace patch_lab {
 namespace {
 
-using core::lerp_value;
-using core::make_rng;
-using core::random_bool;
-using core::Range;
 using ym2612::OperatorSettings;
+
+/// A register's values, or those one is drawn from.
+struct Range {
+  int min;
+  int max;
+
+  uint8_t clamp(int value) const {
+    return static_cast<uint8_t>(std::clamp(value, min, max));
+  }
+
+  uint8_t random(std::mt19937 &rng) const {
+    return static_cast<uint8_t>(std::uniform_int_distribution(min, max)(rng));
+  }
+
+  /// The more towards one end the greater `exponent` is.
+  uint8_t random_biased(std::mt19937 &rng, double exponent,
+                        bool towards_min) const {
+    const double u = std::uniform_real_distribution(0.0, 1.0)(rng);
+    const double sample =
+        towards_min ? std::pow(u, exponent) : 1.0 - std::pow(1.0 - u, exponent);
+    return static_cast<uint8_t>(std::llround(min + sample * (max - min)));
+  }
+};
+
+/// Seeded with `seed`, or at random when it is negative; `used` is told with
+/// what.
+std::mt19937 make_rng(int seed, std::uint32_t &used) {
+  used = seed < 0 ? std::random_device{}() : static_cast<std::uint32_t>(seed);
+  return std::mt19937{used};
+}
+
+bool random_bool(std::mt19937 &rng, double probability = 0.5) {
+  return std::bernoulli_distribution(probability)(rng);
+}
+
+template <typename T> T lerp_value(T a, T b, float t) {
+  const auto from = static_cast<float>(a);
+  return static_cast<T>(std::round(from + (static_cast<float>(b) - from) * t));
+}
 
 /// What a random operator is drawn from.
 struct OperatorRanges {
@@ -157,8 +193,9 @@ void limit_carrier_level(ym2612::ChannelInstrument &instrument, int index,
 }
 
 void vary(uint8_t &value, const Range &range, int amount, std::mt19937 &rng) {
-  const int delta = amount > 0 ? Range{-amount, amount}.random(rng) : 0;
-  value = static_cast<uint8_t>(range.clamp(value + delta));
+  const int delta =
+      amount > 0 ? std::uniform_int_distribution(-amount, amount)(rng) : 0;
+  value = range.clamp(value + delta);
 }
 
 void mutate_operator(OperatorSettings &op, std::mt19937 &rng,
@@ -191,16 +228,14 @@ void mutate_operator(OperatorSettings &op, std::mt19937 &rng,
 void randomize_operator(OperatorSettings &op, const OperatorRanges &ranges,
                         float level_exponent, bool prefer_loud,
                         std::mt19937 &rng) {
-  const auto draw = [&](const Range &range) {
-    return static_cast<uint8_t>(range.random(rng));
-  };
+  const auto draw = [&](const Range &range) { return range.random(rng); };
   op.attack_rate = draw(ranges.attack_rate);
   op.decay_rate = draw(ranges.decay_rate);
   op.sustain_rate = draw(ranges.sustain_rate);
   op.release_rate = draw(ranges.release_rate);
   op.sustain_level = draw(ranges.sustain_level);
-  op.total_level = static_cast<uint8_t>(
-      ranges.total_level.random_biased(rng, level_exponent, prefer_loud));
+  op.total_level =
+      ranges.total_level.random_biased(rng, level_exponent, prefer_loud);
   op.key_scale = draw(kKeyScale);
   op.multiple = draw(ranges.multiple);
   op.detune = draw(ranges.detune);
@@ -210,14 +245,12 @@ ym2612::Patch make_template_patch(const CategoryDefinition &definition,
                                   std::mt19937 &rng) {
   ym2612::Patch patch;
   auto &instrument = patch.instrument;
-  patch.channel.amplitude_modulation_sensitivity =
-      static_cast<uint8_t>(definition.ams.random(rng));
-  patch.channel.frequency_modulation_sensitivity =
-      static_cast<uint8_t>(definition.pms.random(rng));
+  patch.channel.amplitude_modulation_sensitivity = definition.ams.random(rng);
+  patch.channel.frequency_modulation_sensitivity = definition.pms.random(rng);
   std::uniform_int_distribution<size_t> algorithm_index(
       0, definition.algorithms.size() - 1);
   instrument.algorithm = definition.algorithms[algorithm_index(rng)];
-  instrument.feedback = static_cast<uint8_t>(definition.feedback.random(rng));
+  instrument.feedback = definition.feedback.random(rng);
 
   for (int i = 0; i < 4; ++i) {
     auto &op = instrument.operators[i];
@@ -234,12 +267,10 @@ ym2612::Patch make_template_patch(const CategoryDefinition &definition,
 ym2612::Patch make_wild_patch(std::mt19937 &rng) {
   ym2612::Patch patch;
   auto &instrument = patch.instrument;
-  patch.channel.amplitude_modulation_sensitivity =
-      static_cast<uint8_t>(kAms.random(rng));
-  patch.channel.frequency_modulation_sensitivity =
-      static_cast<uint8_t>(kPms.random(rng));
-  instrument.feedback = static_cast<uint8_t>(kFeedback.random(rng));
-  instrument.algorithm = static_cast<uint8_t>(kAlgorithm.random(rng));
+  patch.channel.amplitude_modulation_sensitivity = kAms.random(rng);
+  patch.channel.frequency_modulation_sensitivity = kPms.random(rng);
+  instrument.feedback = kFeedback.random(rng);
+  instrument.algorithm = kAlgorithm.random(rng);
 
   for (int i = 0; i < 4; ++i) {
     auto &op = instrument.operators[i];
@@ -250,7 +281,7 @@ ym2612::Patch make_wild_patch(std::mt19937 &rng) {
     }
     op.ssg_enable = random_bool(rng, 0.1);
     if (op.ssg_enable) {
-      op.ssg_type_envelope_control = static_cast<uint8_t>(kSsgType.random(rng));
+      op.ssg_type_envelope_control = kSsgType.random(rng);
     }
     op.amplitude_modulation_enable = random_bool(rng, 0.3);
   }

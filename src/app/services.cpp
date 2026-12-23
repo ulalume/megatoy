@@ -3,13 +3,12 @@
 #include "app/context.hpp"
 #include "app/file_prompts.hpp"
 #include "core/status.hpp"
+#include "formats/patch_url.hpp"
 #include "patches/background_folder_scan.hpp"
+#include "platform/host.hpp"
 #include "platform/platform_config.hpp"
 #include "project_info.hpp"
 #include "update/changelog_gate.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_patch_url.hpp"
-#endif
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -20,12 +19,10 @@ namespace {
 std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
   auto cache = std::make_unique<patches::PersistentParseCache>();
 #if defined(MEGATOY_PLATFORM_WEB)
-  cache->load(megatoy::system::PathService::web_storage_root() /
-              ".parse-cache.json");
+  cache->load(platform::PathService::web_storage_root() / ".parse-cache.json");
 #else
-  cache->load(
-      megatoy::system::PathService::preferences_file_path().parent_path() /
-      "parse_cache.json");
+  cache->load(platform::PathService::preferences_file_path().parent_path() /
+              "parse_cache.json");
 #endif
   return cache;
 }
@@ -38,9 +35,9 @@ AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
       patch_session(path_service, preference_manager,
                     persistent_parse_cache.get()),
       patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
-  if (megatoy::platform::is_desktop()) {
-    patch_session.set_save_path_prompt(app::ask_save_path);
-  }
+#if defined(MEGATOY_PLATFORM_DESKTOP)
+  patch_session.set_save_path_prompt(app::ask_save_path);
+#endif
 }
 
 namespace app {
@@ -103,14 +100,9 @@ void AppServices::initialize_app(AppState &state) {
   patches::background_folder_scan::configure(persistent_parse_cache.get());
 #endif
   patch_session.initialize_patch_defaults();
-  std::optional<ym2612::Patch> url_patch;
-#if defined(MEGATOY_PLATFORM_WEB)
   // Read against the defaults, before anything else is opened.
-  if (auto patch = platform::web::patch_url::load_patch_from_current_url(
-          patch_session.current_patch())) {
-    url_patch = std::move(*patch);
-  }
-#endif
+  const auto url_patch = formats::patch_url::parse_query(
+      platform::host::page_query(), patch_session.current_patch());
   bool opened = patch_session.restore_open_documents();
   if (!opened && !url_patch) {
     opened = patch_session.restore_patch(preference_manager.last_patch_path());

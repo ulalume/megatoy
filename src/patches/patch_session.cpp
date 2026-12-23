@@ -8,7 +8,7 @@
 
 namespace patches {
 
-PatchSession::PatchSession(megatoy::system::PathService &directories,
+PatchSession::PatchSession(platform::PathService &directories,
                            PreferenceManager &preferences,
                            PersistentParseCache *persistent_cache)
     : directories_(directories), preferences_(preferences),

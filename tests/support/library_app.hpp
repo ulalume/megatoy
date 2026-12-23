@@ -34,7 +34,7 @@ struct LibraryApp : App {
     fake_desktop = {};
     fake_desktop.bin = root / "bin";
     // Some builds have presets beside the executable; here there are none.
-    const_cast<megatoy::system::DirectoryPaths &>(services.path_service.paths())
+    const_cast<platform::DirectoryPaths &>(services.path_service.paths())
         .builtin_presets_root = root / "presets";
     services.preference_manager.set_show_builtin_presets(false);
     add_workspace_folder(folder);

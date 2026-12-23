@@ -6,8 +6,8 @@
 #include "audio/spectrum_analyzer.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/persistent_parse_cache.hpp"
+#include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
-#include "system/path_service.hpp"
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -24,7 +24,7 @@ struct AppServices {
   void initialize_app(AppState &state);
   void shutdown_app();
 
-  megatoy::system::PathService path_service;
+  platform::PathService path_service;
   PreferenceManager preference_manager;
   AudioManager audio_manager;
   std::unique_ptr<patches::PersistentParseCache> persistent_parse_cache;

@@ -1,9 +1,5 @@
 #pragma once
 
-#include "platform/platform_config.hpp"
-
-#if defined(MEGATOY_PLATFORM_WEB)
-
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -11,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace platform::web {
+namespace web {
 
 /**
  * Which of the files the browser hands over are read, and where each goes.
@@ -47,8 +43,8 @@ private:
   std::vector<unsigned char> decisions_;
 };
 
-/// Sets up the page's side of reading files the browser hands over. Safe to
-/// call more than once.
+/// Sets up the page's side of reading files the browser hands over, once and
+/// before anything else here.
 void install_web_files();
 
 /**
@@ -75,6 +71,4 @@ void set_file_drop_handler(FileDropHandler handler);
 /// a drag from outside is carried.
 void deliver_staged_files();
 
-} // namespace platform::web
-
-#endif
+} // namespace web

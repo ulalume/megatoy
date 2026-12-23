@@ -3,6 +3,7 @@
 #include "ym2612/note.hpp"
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -81,7 +82,6 @@ public:
   struct StatusInfo {
     std::string message;
     bool show_enable_button = false;
-    bool enable_button_disabled = false;
   };
 
   virtual ~MidiBackend() = default;
@@ -94,7 +94,7 @@ public:
 
   // Optional status reporting (e.g., WebMIDI permission state).
   virtual StatusInfo status() const {
-    return {"System MIDI backend active.", false, false};
+    return {.message = "System MIDI backend active."};
   }
 
   // Optional permission request hook (WebMIDI).
@@ -113,3 +113,6 @@ protected:
 private:
   NoteSink note_sink_;
 };
+
+/// The backend of what the app runs in; never null.
+std::unique_ptr<MidiBackend> make_midi_backend();

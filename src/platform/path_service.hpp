@@ -2,7 +2,7 @@
 
 #include <filesystem>
 
-namespace megatoy::system {
+namespace platform {
 
 /**
  * The few paths megatoy owns.
@@ -56,4 +56,4 @@ private:
   DirectoryPaths paths_;
 };
 
-} // namespace megatoy::system
+} // namespace platform

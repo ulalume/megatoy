@@ -35,7 +35,7 @@ struct AppState {
   bool open_about = false;
   bool open_change_log = false;
 
-  /// The patch platform::host::current_patch_changed() last had.
+  /// The patch the page's address last had.
   std::optional<ym2612::Patch> told_patch;
   /// The document whose editor window is brought to the front next frame.
   std::optional<patches::DocumentId> reveal_document;

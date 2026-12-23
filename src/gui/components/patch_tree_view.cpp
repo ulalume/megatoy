@@ -469,7 +469,7 @@ void render_directory_row(UiContext &ctx, const patches::TreeRow &row,
     draw_list->ChannelsMerge();
   }
   // On the desktop a top folder is a place on disk, named in full.
-  if (heading && !megatoy::platform::is_web() &&
+  if (heading && !platform::is_web() &&
       ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
     ImGui::SetTooltip("%s", item.full_path.string().c_str());
   }

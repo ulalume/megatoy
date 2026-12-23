@@ -154,9 +154,6 @@ struct NukedChip::Impl {
     settled_frames = 1;
   }
 
-  /// Anything that can change the core puts it back on the clocked path.
-  void disturb() { settled_frames = 0; }
-
   uint32_t clock_hz;
   ChipType chip_type = ChipType::Ym2612;
   ym3438_t chip{};
@@ -178,12 +175,11 @@ uint32_t NukedChip::native_sample_rate() const {
   return impl_->clock_hz / (kClocksPerSample * kMasterClocksPerClock);
 }
 
-ChipType NukedChip::chip_type() const { return impl_->chip_type; }
-
 void NukedChip::set_chip_type(ChipType type) {
   impl_->chip_type = type;
   impl_->select_mode();
-  impl_->disturb();
+  // The other chip has to be clocked to come to rest again.
+  impl_->settled_frames = 0;
 }
 
 void NukedChip::reset() {
@@ -196,16 +192,7 @@ void NukedChip::write(uint8_t offset, uint8_t data) {
   impl_->queue_write(offset, data);
 }
 
-uint8_t NukedChip::read(uint8_t offset) {
-  impl_->select_mode();
-  impl_->disturb();
-  return OPN2_Read(&impl_->chip, offset);
-}
-
 void NukedChip::render(int32_t *left, int32_t *right, uint32_t frames) {
-  if (left == nullptr || right == nullptr) {
-    return;
-  }
   impl_->select_mode();
 
   for (uint32_t frame = 0; frame < frames; ++frame) {

@@ -1,8 +1,8 @@
+#include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include "system/path_service.hpp"
 
 #include <filesystem>
 #include <vector>
@@ -13,7 +13,7 @@ namespace {
 
 struct TestEnvironment {
   fs::path root;
-  megatoy::system::PathService directories;
+  platform::PathService directories;
 
   explicit TestEnvironment(const fs::path &path)
       : root(path), directories(root / "config") {
@@ -106,7 +106,7 @@ TEST_CASE("last save directory falls back when the remembered folder is gone") {
   fs::create_directories(exported);
   PreferenceManager preferences(env.directories);
   CHECK(preferences.last_save_directory() ==
-        megatoy::system::PathService::default_documents_directory());
+        platform::PathService::default_documents_directory());
   CHECK(preferences.add_workspace_folder(workspace));
   CHECK(preferences.last_save_directory() == workspace);
   preferences.set_last_save_directory(exported);
@@ -122,7 +122,7 @@ TEST_CASE("last save directory falls back when the remembered folder is gone") {
   CHECK(preferences.refresh_workspace_availability());
   CHECK(!preferences.refresh_workspace_availability());
   CHECK(preferences.last_save_directory() ==
-        megatoy::system::PathService::default_documents_directory());
+        platform::PathService::default_documents_directory());
 }
 
 TEST_CASE("malformed reload and failed save preserve current settings") {
@@ -160,7 +160,7 @@ TEST_CASE("failed preferences load can be repaired") {
   write_text(config / "preferences.json", R"({"workspace_folders":[)");
 
   {
-    megatoy::system::PathService paths(config);
+    platform::PathService paths(config);
     PreferenceManager preferences(paths);
     CHECK(preferences.workspace().empty());
     CHECK(preferences.save_preferences());
@@ -189,7 +189,7 @@ TEST_CASE("normal workspace folder removal") {
   const auto config = root / "normal-removal-config";
   const auto folder = root / "normal-removal-folder";
   std::filesystem::create_directories(folder);
-  megatoy::system::PathService paths(config);
+  platform::PathService paths(config);
   PreferenceManager preferences(paths);
   CHECK(preferences.workspace().empty());
   CHECK(preferences.add_workspace_folder(folder));

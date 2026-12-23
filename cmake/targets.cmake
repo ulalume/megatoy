@@ -74,14 +74,13 @@ set(MEGATOY_LOGIC_SOURCES
   src/audio/scope_buffer.cpp
   src/audio/scope_trigger.cpp
   src/audio/spectrum_analyzer.cpp
-  src/audio/audio_manager.cpp
   src/core/files.cpp
-  src/core/random_utils.cpp
   src/core/status.cpp
   src/core/utc_time.cpp
   src/core/utf8_utils.cpp
   src/formats/ginpkg.cpp
   src/formats/patch_io.cpp
+  src/formats/patch_url.cpp
   src/formats/ym2612_format_adapter.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
@@ -100,7 +99,6 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/patch_session_workspace.cpp
   src/patches/document_disk_versions.cpp
   src/patches/filename_utils.cpp
-  src/workspace/path_policy.cpp
   src/workspace/workspace.cpp
   src/patches/patch_lab.cpp
   src/patches/patch_tweak.cpp
@@ -111,21 +109,19 @@ set(MEGATOY_LOGIC_SOURCES
   src/patches/filesystem_patch_storage.cpp
   src/patches/patch_metadata.cpp
   src/platform/clipboard.cpp
-  src/platform/file_dialog.cpp
   src/preferences/preference_manager.cpp
   src/preferences/preference_storage_json.cpp
   src/preferences/theme.cpp
   src/platform/file_system.cpp
   src/platform/open_url.cpp
-  src/system/file_manager.cpp
-  src/system/path_service.cpp
+  src/platform/file_manager.cpp
+  src/platform/path_service.cpp
   src/update/changelog.cpp
   src/update/changelog_gate.cpp
   src/update/version.cpp
   src/ym2612/channel.cpp
   src/ym2612/device.cpp
   src/ym2612/envelope_curve.cpp
-  src/ym2612/operator.cpp
   src/ym2612/operator_edit.cpp
   src/ym2612/operator_text.cpp
   src/ym2612/nuked_chip.cpp
@@ -181,25 +177,20 @@ set(MEGATOY_CORE_SOURCES
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   list(APPEND MEGATOY_LOGIC_SOURCES
-    src/platform/web/web_audio_worklet.cpp
+    src/audio/web_audio_worklet.cpp
+    src/midi/web_midi_backend.cpp
     src/platform/web/host.cpp
-    src/platform/web/web_download.cpp
-    src/platform/web/web_keyboard_layout.cpp
+    src/platform/web/keyboard_layout.cpp
     src/platform/web/local_storage.cpp
-    src/platform/web/web_folder_delete.cpp
-    src/platform/web/web_files.cpp
-    src/platform/web/web_folder_import.cpp
-    src/platform/web/web_storage_bootstrap.cpp
-    src/platform/web/web_storage_flush.cpp
-    src/platform/web/web_storage_persistence.cpp
-    src/platform/web/web_workspace_download.cpp
-    src/platform/web/web_patch_url.cpp
-    src/platform/web/web_midi_backend.cpp
+    src/platform/web/storage.cpp
+    src/web/download.cpp
+    src/web/files.cpp
+    src/web/folder_import.cpp
+    src/workspace/stored_folders.cpp
   )
   list(APPEND MEGATOY_CORE_SOURCES
     src/gui/web_layout_storage.cpp
     src/gui/web_folder_import_dialog.cpp
-    src/gui/web_folder_delete_dialog.cpp
     src/gui/web_storage_flush_dialog.cpp
   )
 else()
@@ -207,9 +198,10 @@ else()
     src/gui/components/folder_scan_dialog.cpp
   )
   list(APPEND MEGATOY_LOGIC_SOURCES
-    src/audio/sdl_audio_transport.cpp
+    src/audio/audio_manager.cpp
     src/midi/rtmidi_backend.cpp
     src/patches/background_folder_scan.cpp
+    src/platform/file_dialog.cpp
     src/platform/native/host.cpp
     src/update/update_checker.cpp
   )
@@ -228,6 +220,9 @@ if(APPLE)
                               src/gui/window_chrome_mac.mm
     PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 else()
+  if(NOT EMSCRIPTEN)
+    list(APPEND MEGATOY_LOGIC_SOURCES src/audio/sdl_audio_transport.cpp)
+  endif()
   list(APPEND MEGATOY_CORE_SOURCES src/gui/native_menu.cpp)
   if(WIN32)
     list(APPEND MEGATOY_CORE_SOURCES src/gui/window_chrome_windows.cpp)
@@ -391,7 +386,6 @@ add_embedded_assets(megatoy
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set_target_properties(megatoy PROPERTIES SUFFIX ".html")
   target_link_options(megatoy PRIVATE
-    "--bind"
     "-sFORCE_FILESYSTEM=1"
     "-sFULL_ES3=1"
     "-sMAX_WEBGL_VERSION=2"
@@ -431,7 +425,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     # Presets no longer live under assets/ on disk (they are fetched via
     # FetchContent -- see MEGATOY_PRESETS_SOURCE_DIR above), so they need
     # their own preload to keep landing at the same MEMFS path,
-    # /app/assets/presets, that src/system/path_service.cpp expects.
+    # /app/assets/presets, that src/platform/path_service.cpp expects.
     "SHELL:--preload-file ${MEGATOY_PRESETS_SOURCE_DIR}@/app/assets/presets"
     "SHELL:--exclude-file */.git"
   )
@@ -454,14 +448,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   # rather than the page's: a module of its own with no Emscripten
   # JavaScript, which dist/web_audio_worklet.js instantiates.
   add_executable(megatoy_audio
-    src/platform/web/audio_worklet/worklet_engine.cpp
+    src/audio/worklet_engine.cpp
     src/audio/audio_engine.cpp
     src/audio/scope_buffer.cpp
     src/audio/channel_allocator.cpp
     src/ym2612/channel.cpp
     src/ym2612/device.cpp
-    src/ym2612/operator.cpp
-    src/ym2612/nuked_chip.cpp
+      src/ym2612/nuked_chip.cpp
     src/ym2612/resampler.cpp
     src/ym2612/ymfm_chip.cpp
   )

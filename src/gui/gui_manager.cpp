@@ -130,9 +130,9 @@ bool GuiManager::initialize(const char *title, int width, int height) {
   }
   ImGui_ImplOpenGL3_Init(kGlslVersion);
 
-  if (!platform::file_dialog::initialize()) {
-    std::cerr << "Native File Dialog unavailable; directory picker disabled\n";
-  }
+#if defined(MEGATOY_PLATFORM_DESKTOP)
+  platform::file_dialog::initialize();
+#endif
 
   ui::init_icon_font();
   ui::window_chrome::attach(
@@ -146,7 +146,9 @@ void GuiManager::shutdown() {
   if (window_ == nullptr) {
     return;
   }
+#if defined(MEGATOY_PLATFORM_DESKTOP)
   platform::file_dialog::shutdown();
+#endif
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplSDL3_Shutdown();
   ImGui::DestroyContext();

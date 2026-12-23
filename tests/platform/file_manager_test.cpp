@@ -1,7 +1,7 @@
+#include "platform/file_manager.hpp"
 #include "support/files.hpp"
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include "system/file_manager.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -33,7 +33,7 @@ TEST_CASE("file manager") {
   const auto folder = root / "a \"b\" `touch ran` $(touch ran)";
   fs::create_directories(folder);
   fs::current_path(root);
-  megatoy::system::reveal_in_file_manager(folder / "lead.dmp");
+  platform::reveal_in_file_manager(folder / "lead.dmp");
   for (int i = 0; i < 200 && !fs::exists(seen); ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
   }

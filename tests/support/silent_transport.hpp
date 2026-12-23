@@ -21,7 +21,6 @@ public:
     return true;
   }
   void stop() override { callback_ = {}; }
-  bool is_active() const override { return static_cast<bool>(callback_); }
   void set_buffer_frames(int frames) override { buffer_frames_ = frames; }
 
   int default_buffer_frames() const override { return default_frames; }

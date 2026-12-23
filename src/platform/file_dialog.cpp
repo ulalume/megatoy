@@ -1,116 +1,56 @@
-#include "file_dialog.hpp"
+#include "platform/file_dialog.hpp"
+
 #include "core/utf8_utils.hpp"
 
-#include <filesystem>
 #include <iostream>
-#include <sstream>
+#include <nfd.hpp>
 #include <string>
-
-#if !defined(__EMSCRIPTEN__)
-#include <nfd.h>
-#endif
 
 namespace platform::file_dialog {
 
-#if defined(__EMSCRIPTEN__)
-
-// The browser has no native dialog to call; downloads and localStorage cover
-// saving on the web build.
-
-bool initialize() { return true; }
-void shutdown() {}
-
-DialogResult pick_folder(const std::filesystem::path &,
-                         std::filesystem::path &) {
-  return DialogResult::Cancelled;
-}
-
-DialogResult save_file(const std::filesystem::path &, const std::string &stem,
-                       const std::vector<FileFilter> &,
-                       std::filesystem::path &selected_path) {
-  selected_path = std::filesystem::path(stem);
-  return DialogResult::Cancelled;
-}
-
-#else
-
 namespace {
 
-bool g_nfd_initialized = false;
+bool initialized = false;
 
-// NFD speaks UTF-8 on every platform.
-std::filesystem::path path_from_utf8(const nfdu8char_t *value) {
-  return megatoy::utf8::to_path(value);
-}
-
-std::string path_to_utf8(const std::filesystem::path &path) {
-  return megatoy::utf8::from_path(path);
-}
-
-struct FilterItems {
-  std::vector<std::string> labels;
-  std::vector<std::string> specs;
-  std::vector<nfdu8filteritem_t> items;
-};
-
-FilterItems build_filter_items(const std::vector<FileFilter> &filters) {
-  FilterItems storage;
-  if (filters.empty()) {
-    return storage;
-  }
-
-  storage.labels.reserve(filters.size());
-  storage.specs.reserve(filters.size());
-  storage.items.reserve(filters.size());
-
-  for (const auto &filter : filters) {
-    std::ostringstream spec_stream;
-    bool first = true;
-    for (const auto &extension : filter.extensions) {
-      if (!first) {
-        spec_stream << ',';
-      }
-      first = false;
-      spec_stream << extension;
-    }
-
-    storage.labels.push_back(filter.label);
-    storage.specs.push_back(spec_stream.str());
-
-    const nfdu8char_t *name_ptr =
-        storage.labels.back().empty() ? nullptr : storage.labels.back().c_str();
-    const nfdu8char_t *spec_ptr =
-        storage.specs.back().empty() ? nullptr : storage.specs.back().c_str();
-    storage.items.push_back({name_ptr, spec_ptr});
-  }
-
-  return storage;
-}
-
-void report_error(const char *context) {
-  const char *error = NFD_GetError();
-  std::cerr << context << ": " << (error != nullptr ? error : "unknown error")
+DialogResult failed(const char *what) {
+  const char *error = NFD::GetError();
+  std::cerr << what << ": " << (error != nullptr ? error : "unknown error")
             << std::endl;
+  return DialogResult::Error;
+}
+
+DialogResult answer(nfdresult_t result, const NFD::UniquePathU8 &chosen,
+                    std::filesystem::path &selected_path) {
+  switch (result) {
+  case NFD_OKAY:
+    selected_path = megatoy::utf8::to_path(chosen.get());
+    return DialogResult::Ok;
+  case NFD_CANCEL:
+    return DialogResult::Cancelled;
+  default:
+    return failed("Error in the file dialog");
+  }
+}
+
+/// NFD takes null for none.
+const char *or_null(const std::string &text) {
+  return text.empty() ? nullptr : text.c_str();
 }
 
 } // namespace
 
 bool initialize() {
-  if (g_nfd_initialized) {
-    return true;
+  initialized = initialized || NFD::Init() == NFD_OKAY;
+  if (!initialized) {
+    failed("Failed to initialize Native File Dialog");
   }
-  if (NFD_Init() == NFD_OKAY) {
-    g_nfd_initialized = true;
-    return true;
-  }
-  report_error("Failed to initialize Native File Dialog");
-  return false;
+  return initialized;
 }
 
 void shutdown() {
-  if (g_nfd_initialized) {
-    NFD_Quit();
-    g_nfd_initialized = false;
+  if (initialized) {
+    NFD::Quit();
+    initialized = false;
   }
 }
 
@@ -119,24 +59,10 @@ DialogResult pick_folder(const std::filesystem::path &default_path,
   if (!initialize()) {
     return DialogResult::Error;
   }
-
-  const std::string default_utf8 =
-      default_path.empty() ? std::string() : path_to_utf8(default_path);
-
-  nfdu8char_t *out_path = nullptr;
-  const nfdresult_t result = NFD_PickFolderU8(
-      &out_path, default_utf8.empty() ? nullptr : default_utf8.c_str());
-
-  if (result == NFD_OKAY) {
-    selected_path = path_from_utf8(out_path);
-    NFD_FreePathU8(out_path);
-    return DialogResult::Ok;
-  }
-  if (result == NFD_CANCEL) {
-    return DialogResult::Cancelled;
-  }
-  report_error("Error selecting directory");
-  return DialogResult::Error;
+  NFD::UniquePathU8 chosen;
+  const auto start = megatoy::utf8::from_path(default_path);
+  const auto result = NFD::PickFolder(chosen, or_null(start));
+  return answer(result, chosen, selected_path);
 }
 
 // macOS asks with a Format popup of its own: file_dialog_mac.mm.
@@ -148,43 +74,33 @@ DialogResult save_file(const std::filesystem::path &default_dir,
   if (!initialize()) {
     return DialogResult::Error;
   }
+  std::vector<std::string> extensions;
+  for (const auto &filter : filters) {
+    auto &list = extensions.emplace_back();
+    for (const auto &extension : filter.extensions) {
+      list += (list.empty() ? "" : ",") + extension;
+    }
+  }
+  std::vector<nfdu8filteritem_t> items;
+  for (std::size_t i = 0; i < filters.size(); ++i) {
+    items.push_back({filters[i].label.c_str(), extensions[i].c_str()});
+  }
 
-  FilterItems filter_items = build_filter_items(filters);
-  const std::string default_utf8 =
-      default_dir.empty() ? std::string() : path_to_utf8(default_dir);
-
-  const nfdu8filteritem_t *filter_ptr =
-      filter_items.items.empty() ? nullptr : filter_items.items.data();
-  const nfdfiltersize_t filter_count =
-      static_cast<nfdfiltersize_t>(filter_items.items.size());
-
-  nfdu8char_t *out_path = nullptr;
+  NFD::UniquePathU8 chosen;
+  const auto start = megatoy::utf8::from_path(default_dir);
 #if defined(_WIN32)
   // Windows changes the extension with the format picked.
-  const std::string name = name_with_first_extension(stem, filters);
+  const auto name = name_with_first_extension(stem, filters);
 #else
   // GTK adds the picked format's extension to a name that has none.
-  const std::string &name = stem;
+  const auto &name = stem;
 #endif
-  const nfdresult_t result =
-      NFD_SaveDialogU8(&out_path, filter_ptr, filter_count,
-                       default_utf8.empty() ? nullptr : default_utf8.c_str(),
-                       name.empty() ? nullptr : name.c_str());
-
-  if (result == NFD_OKAY) {
-    selected_path = path_from_utf8(out_path);
-    NFD_FreePathU8(out_path);
-    return DialogResult::Ok;
-  }
-  if (result == NFD_CANCEL) {
-    return DialogResult::Cancelled;
-  }
-  report_error("Error selecting file");
-  return DialogResult::Error;
+  const auto result = NFD::SaveDialog(
+      chosen, items.data(), static_cast<nfdfiltersize_t>(items.size()),
+      or_null(start), or_null(name));
+  return answer(result, chosen, selected_path);
 }
 #endif
-
-#endif // __EMSCRIPTEN__
 
 std::string name_with_first_extension(const std::string &stem,
                                       const std::vector<FileFilter> &filters) {

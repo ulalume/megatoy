@@ -4,7 +4,7 @@
 // that script turns into the calls below.
 
 #include "audio/audio_engine.hpp"
-#include "platform/web/audio_worklet/worklet_protocol.hpp"
+#include "audio/worklet_protocol.hpp"
 
 #include <cstdint>
 #include <cstring>

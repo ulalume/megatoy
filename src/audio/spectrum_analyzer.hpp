@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace audio {
@@ -18,9 +19,6 @@ public:
   /// `fft_size` must be even; it is rounded up to the next power of two.
   explicit SpectrumAnalyzer(std::size_t fft_size = 2048);
   ~SpectrumAnalyzer();
-
-  SpectrumAnalyzer(const SpectrumAnalyzer &) = delete;
-  SpectrumAnalyzer &operator=(const SpectrumAnalyzer &) = delete;
 
   /// Quietest level reported; bins below this are clamped.
   static constexpr float kFloorDb = -100.0f;
@@ -51,7 +49,7 @@ private:
   std::vector<float> window_;
   std::vector<float> magnitudes_db_;
   std::vector<float> input_;
-  Plan *plan_;
+  std::unique_ptr<Plan> plan_;
 };
 
 } // namespace audio

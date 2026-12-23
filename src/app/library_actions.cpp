@@ -10,18 +10,17 @@
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_write.hpp"
 #include "patches/save_as_dialog.hpp"
+#include "platform/file_manager.hpp"
 #include "platform/file_system.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
-#include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
-#include "platform/web/web_files.hpp"
-#include "platform/web/web_folder_delete.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_storage_flush.hpp"
-#include "platform/web/web_workspace_download.hpp"
-#include "system/path_service.hpp"
-#include "workspace/path_policy.hpp"
+#include "core/files.hpp"
+#include "platform/path_service.hpp"
+#include "platform/web/storage.hpp"
+#include "web/download.hpp"
+#include "web/files.hpp"
+#include "workspace/stored_folders.hpp"
 #endif
 #include <algorithm>
 #include <filesystem>
@@ -57,9 +56,9 @@ void request_workspace_folder_removal(AppContext &ctx,
         // still registered in the workspace and sitting directly inside the
         // browser storage root. Anything else means stale UI state.
         if (!ctx.services.preference_manager.workspace().contains(path) ||
-            !megatoy::workspace::paths_equal(
+            !megatoy::files::paths_equal(
                 path.parent_path(),
-                megatoy::system::PathService::web_storage_root())) {
+                platform::PathService::web_storage_root())) {
           megatoy::status::error("Could not delete \"" + name +
                                  "\": not a workspace folder.");
           return;
@@ -68,7 +67,7 @@ void request_workspace_folder_removal(AppContext &ctx,
         // the workspace keeps it until then. The callback runs on the main
         // thread, on a later frame.
         const bool started = platform::web::begin_folder_delete(
-            path, [&ctx, path, name](bool ok, std::string error) {
+            path, [&ctx, path, name](bool ok, const std::string &error) {
               if (!ok) {
                 megatoy::status::error(
                     "Could not persist the deletion: " + error +
@@ -86,7 +85,7 @@ void request_workspace_folder_removal(AppContext &ctx,
               megatoy::status::success("Deleted \"" + name + "\".");
             });
         if (!started) {
-          megatoy::status::warning("Another folder deletion is in progress.");
+          megatoy::status::warning("Another storage operation is in progress.");
         }
       }};
 #else
@@ -116,10 +115,9 @@ static void confirm_large_folder_change(AppContext &ctx,
                                         const std::string &gerund,
                                         std::function<void()> action) {
   constexpr std::size_t kWarnThreshold = 200;
-  const std::size_t patches =
-      megatoy::platform::is_web() && patches::is_folder(entry)
-          ? count_patches(entry)
-          : 0;
+  const std::size_t patches = platform::is_web() && patches::is_folder(entry)
+                                  ? count_patches(entry)
+                                  : 0;
   if (patches < kWarnThreshold) {
     action();
     return;
@@ -151,18 +149,19 @@ static void report_done(bool folder, const std::string &progress,
 #if defined(MEGATOY_PLATFORM_WEB)
   if (folder) {
     const bool started = platform::web::begin_awaited_flush(
-        progress, "Saving the change to browser storage.",
-        [done, failure, undone, failed](bool ok, std::string error) {
-          if (ok) {
-            done();
-            return;
-          }
-          if (failed) {
-            failed();
-          }
-          megatoy::status::error(failure + ": " + error +
-                                 (undone.empty() ? "" : " -- " + undone));
-        });
+        {.progress = progress,
+         .done = [done, failure, undone, failed](bool ok,
+                                                 const std::string &error) {
+           if (ok) {
+             done();
+             return;
+           }
+           if (failed) {
+             failed();
+           }
+           megatoy::status::error(failure + ": " + error +
+                                  (undone.empty() ? "" : " -- " + undone));
+         }});
     if (!started) {
       megatoy::status::warning("Another storage operation is in progress.");
     }
@@ -221,9 +220,9 @@ static void perform_patch_deletion(AppContext &ctx,
                             "Could not move \"" + entry.name + "\" to the " +
                                 trash + ".",
                             megatoy::status::lasts::kUntilClosed,
-                            {megatoy::system::reveal_in_file_manager_label(),
+                            {platform::reveal_in_file_manager_label(),
                              [path = entry.full_path]() {
-                               megatoy::system::reveal_in_file_manager(path);
+                               platform::reveal_in_file_manager(path);
                              }});
       return;
     }
@@ -281,7 +280,7 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
     return;
   }
   const std::string location =
-      megatoy::platform::is_web() ? "from browser storage" : "from disk";
+      platform::is_web() ? "from browser storage" : "from disk";
   ctx.state.danger_confirmation = {folder ? "Delete Folder?" : "Delete Patch?",
                                    "Delete \"" + entry.name +
                                        "\"?\n\nThis deletes " + what + " " +
@@ -459,18 +458,17 @@ void request_files_copy(AppContext &ctx,
 
 #if defined(MEGATOY_PLATFORM_WEB)
 void request_files_import(AppContext &ctx) {
-  platform::web::import_files(
-      [&ctx](const std::vector<std::filesystem::path> &files) {
-        const auto *home =
-            ctx.services.patch_session.repository().find_by_full_path(
-                platform::web::default_workspace_folder());
-        if (home == nullptr) {
-          return;
-        }
-        // Copying rebuilds the tree the entry lives in.
-        const patches::PatchEntry destination = *home;
-        request_files_copy(ctx, files, destination);
-      });
+  web::import_files([&ctx](const std::vector<std::filesystem::path> &files) {
+    const auto *home =
+        ctx.services.patch_session.repository().find_by_full_path(
+            megatoy::workspace::my_patches_folder());
+    if (home == nullptr) {
+      return;
+    }
+    // Copying rebuilds the tree the entry lives in.
+    const patches::PatchEntry destination = *home;
+    request_files_copy(ctx, files, destination);
+  });
 }
 #endif
 
@@ -601,7 +599,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
 
 #if defined(MEGATOY_PLATFORM_WEB)
 void download_folder(const std::filesystem::path &folder) {
-  if (platform::web::download_workspace_path(folder)) {
+  if (web::download_workspace_path(folder)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare download.");
@@ -644,7 +642,7 @@ void request_patch_duplicate(AppContext &ctx,
       patches::save_as_initial_folder(
           patches::save_as_folder_choices(
               session.repository().workspace().folders()),
-          source_folder.value_or(platform::web::default_workspace_folder()))};
+          source_folder.value_or(megatoy::workspace::my_patches_folder()))};
 #else
   const auto start_directory = source_folder.value_or(
       ctx.services.preference_manager.last_save_directory());

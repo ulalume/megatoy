@@ -9,6 +9,17 @@
 
 namespace megatoy::files {
 
+std::filesystem::path normalize_path(const std::filesystem::path &path) {
+  std::error_code ec;
+  auto resolved = std::filesystem::weakly_canonical(path, ec);
+  return ec ? path.lexically_normal() : resolved;
+}
+
+bool paths_equal(const std::filesystem::path &lhs,
+                 const std::filesystem::path &rhs) {
+  return normalize_path(lhs) == normalize_path(rhs);
+}
+
 bool within(const std::filesystem::path &path,
             const std::filesystem::path &folder) {
   const auto relative =

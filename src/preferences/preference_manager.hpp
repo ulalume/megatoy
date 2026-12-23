@@ -1,7 +1,7 @@
 #pragma once
 
+#include "platform/path_service.hpp"
 #include "preferences_data.hpp"
-#include "system/path_service.hpp"
 #include "workspace/workspace.hpp"
 #include <filesystem>
 #include <string>
@@ -19,7 +19,7 @@ class PreferenceManager {
 public:
   using UIPreferences = ::UIPreferences;
 
-  explicit PreferenceManager(megatoy::system::PathService &paths);
+  explicit PreferenceManager(platform::PathService &paths);
 
   megatoy::workspace::Workspace &workspace() { return workspace_; }
   const megatoy::workspace::Workspace &workspace() const { return workspace_; }
@@ -87,7 +87,7 @@ private:
     }
   }
 
-  megatoy::system::PathService &paths_;
+  platform::PathService &paths_;
   megatoy::workspace::Workspace workspace_;
   /// Everything else; its folder list is only set from workspace_ to be saved.
   PreferenceData data_;

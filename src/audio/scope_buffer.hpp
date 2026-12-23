@@ -22,8 +22,6 @@ public:
   /// Must be a power of two.
   static constexpr std::size_t kCapacity = 8192;
 
-  ScopeBuffer();
-
   void clear();
 
   /// Audio thread: append `frames` interleaved stereo samples in [-1, 1].
@@ -40,25 +38,29 @@ public:
   std::uint64_t frames_written() const;
 
   /// True if a sample reached full scale within the last `window` frames.
-  bool clipped_within(std::uint64_t window) const;
+  bool clipped_within(std::uint64_t window) const {
+    return ended_within(clip_end_, window);
+  }
 
   /// True while recent output is strong enough to visibly move the waveform.
-  bool signal_within(std::uint64_t window) const;
+  bool signal_within(std::uint64_t window) const {
+    return ended_within(signal_end_, window);
+  }
 
 private:
-  // Heap-allocated, not std::array: at kCapacity this pair is 64 KB, and a
-  // ScopeBuffer lives inside AudioEngine -> AudioManager -> AppServices,
-  // which main() holds by value. That is fine on a desktop's 8 MB stack and
-  // exactly overflows Emscripten's 64 KB one. Allocated once in the
-  // constructor and never resized, so the audio thread's pointer stays valid.
-  std::vector<float> left_;
-  std::vector<float> right_;
+  bool ended_within(const std::atomic<std::uint64_t> &end,
+                    std::uint64_t window) const;
 
-  std::atomic<std::uint64_t> write_position_;
-  std::atomic<std::uint64_t> last_clip_position_;
-  std::atomic<bool> has_clipped_;
-  std::atomic<std::uint64_t> last_signal_position_;
-  std::atomic<bool> has_signal_;
+  // On the heap: AppServices, which holds them, may be on a browser's stack.
+  // Never resized, as the audio thread writes to them.
+  std::vector<float> left_ = std::vector<float>(kCapacity);
+  std::vector<float> right_ = std::vector<float>(kCapacity);
+
+  std::atomic<std::uint64_t> write_position_{0};
+  /// The position after the last frame that clipped, or that shows; 0 for
+  /// none.
+  std::atomic<std::uint64_t> clip_end_{0};
+  std::atomic<std::uint64_t> signal_end_{0};
 };
 
 } // namespace audio

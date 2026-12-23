@@ -1,4 +1,4 @@
-#include "platform/web/web_patch_url.hpp"
+#include "formats/patch_url.hpp"
 #include "support/test.hpp"
 #include "ym2612/playback.hpp"
 
@@ -6,7 +6,7 @@
 
 namespace {
 
-namespace patch_url = platform::web::patch_url;
+namespace patch_url = formats::patch_url;
 
 ym2612::Patch sample_patch() {
   ym2612::Patch patch;
@@ -72,4 +72,3 @@ TEST_CASE("truncated payloads and versions") {
 }
 
 } // namespace
-

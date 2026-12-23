@@ -1,6 +1,6 @@
 #include "app/library_actions.hpp"
+#include "platform/file_manager.hpp"
 #include "support/library_app.hpp"
-#include "system/file_manager.hpp"
 
 namespace {
 
@@ -117,7 +117,7 @@ TEST_CASE("a trash may refuse a file or not say where it went") {
   request_patch_deletion(app.context, app.entry("patches/lead.dmp"));
   app.confirm();
   app.expect(before + "error: Could not move \"lead\" to the Bin. [" +
-             megatoy::system::reveal_in_file_manager_label() + "]\n");
+             platform::reveal_in_file_manager_label() + "]\n");
 
   megatoy::status::clear();
   fake_desktop.trash = Trash::KeepsPlaceSecret;

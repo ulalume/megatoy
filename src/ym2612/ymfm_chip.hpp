@@ -22,14 +22,11 @@ public:
 
   uint32_t native_sample_rate() const override;
 
-  ChipType chip_type() const override;
   void set_chip_type(ChipType type) override;
 
   void reset() override;
 
   void write(uint8_t offset, uint8_t data) override;
-
-  uint8_t read(uint8_t offset) override;
 
   void render(int32_t *left, int32_t *right, uint32_t frames) override;
 

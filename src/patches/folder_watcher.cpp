@@ -1,5 +1,5 @@
 #include "folder_watcher.hpp"
-#include "workspace/path_policy.hpp"
+#include "core/files.hpp"
 
 #if !defined(__EMSCRIPTEN__)
 #include <efsw/efsw.hpp>
@@ -96,7 +96,7 @@ void FolderWatcher::watch(const std::vector<std::filesystem::path> &folders) {
   // to /private/var.
   std::vector<std::filesystem::path> wanted;
   for (const auto &folder : folders) {
-    wanted.push_back(megatoy::workspace::normalize_path(folder));
+    wanted.push_back(megatoy::files::normalize_path(folder));
   }
   {
     std::lock_guard lock(impl_->mutex);

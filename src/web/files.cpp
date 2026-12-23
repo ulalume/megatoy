@@ -1,6 +1,4 @@
-#include "platform/web/web_files.hpp"
-
-#if defined(MEGATOY_PLATFORM_WEB)
+#include "web/files.hpp"
 
 #include "core/status.hpp"
 #include "patches/import_pipeline.hpp"
@@ -13,7 +11,7 @@
 #include <system_error>
 #include <utility>
 
-namespace platform::web {
+namespace web {
 
 namespace import_pipeline = patches::import_pipeline;
 
@@ -109,14 +107,6 @@ const std::filesystem::path *staged_path(void *staging, int index) {
 
 extern "C" {
 
-EMSCRIPTEN_KEEPALIVE void *megatoy_web_files_scan_begin(int folder) {
-  return new FileScan(folder != 0);
-}
-
-EMSCRIPTEN_KEEPALIVE void megatoy_web_files_scan_end(void *scan) {
-  delete static_cast<FileScan *>(scan);
-}
-
 EMSCRIPTEN_KEEPALIVE const unsigned char *
 megatoy_web_files_decide(void *scan, const char *names, int bytes, int count) {
   if (names == nullptr || bytes < 0 || count <= 0) {
@@ -190,46 +180,25 @@ EMSCRIPTEN_KEEPALIVE void *megatoy_file_drop_begin() {
 
 // clang-format off
 EM_JS(void, megatoy_install_web_files_js, (double chunk_bytes), {
-  if (Module.__megatoyWebFiles) return;
-
   // Entries decided per call to C++, and between yields to the page.
   var ENTRY_CHUNK = 20000;
-
-  function mkdirp(dir) {
-    var parts = dir.split("/").filter(function(part) { return part.length > 0; });
-    var built = "";
-    for (var i = 0; i < parts.length; i++) {
-      built += "/" + parts[i];
-      if (!FS.analyzePath(built).exists) {
-        try { FS.mkdir(built); } catch (error) {
-          if (!FS.analyzePath(built).exists) throw error;
-        }
-      }
-    }
-  }
 
   function yieldToPage() {
     return new Promise(function(resolve) { setTimeout(resolve, 0); });
   }
 
-  // A null `file` writes an empty one. `hooks.cancelled()` and
-  // `hooks.progress(bytes)` are optional.
-  async function write(file, destination, hooks) {
-    hooks = hooks || {};
-    mkdirp(destination.substring(0, destination.lastIndexOf("/")));
+  // A null `file` writes an empty one. `progress` gets the bytes of each part
+  // written, and returns true to stop there.
+  async function write(file, destination, progress) {
+    FS.mkdirTree(destination.substring(0, destination.lastIndexOf("/")));
     var size = file ? file.size : 0;
     var stream = FS.open(destination, "w");
     try {
-      var offset = 0;
-      while (offset < size) {
-        if (hooks.cancelled && hooks.cancelled()) {
-          throw new Error("Import cancelled");
-        }
-        var end = Math.min(offset + chunk_bytes, size);
-        var bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+      for (var offset = 0; offset < size; offset += chunk_bytes) {
+        var part = file.slice(offset, Math.min(offset + chunk_bytes, size));
+        var bytes = new Uint8Array(await part.arrayBuffer());
         FS.write(stream, bytes, 0, bytes.length, offset);
-        offset = end;
-        if (hooks.progress) hooks.progress(bytes.length);
+        if (progress(bytes.length)) return;
         await yieldToPage();
       }
     } finally {
@@ -252,9 +221,7 @@ EM_JS(void, megatoy_install_web_files_js, (double chunk_bytes), {
   // each it does not, then hands them back to it.
   async function stage(staging, files) {
     var scan = Module["_megatoy_web_files_staging_scan"](staging);
-    var hooks = {progress: function() {
-      Module["_megatoy_web_files_reading"](staging);
-    }};
+    function reading() { Module["_megatoy_web_files_reading"](staging); }
     var unread = 0;
     var index = 0;
     try {
@@ -267,12 +234,12 @@ EM_JS(void, megatoy_install_web_files_js, (double chunk_bytes), {
           try {
             var path = UTF8ToString(
                 Module["_megatoy_web_files_staging_path"](staging, staged));
-            await write(decisions[i] === 2 ? chunk[i] : null, path, hooks);
+            await write(decisions[i] === 2 ? chunk[i] : null, path, reading);
             Module["_megatoy_web_files_staged"](staging, staged);
           } catch (error) {
             unread++;
           }
-          hooks.progress();
+          reading();
         }
       }
     } finally {
@@ -280,8 +247,30 @@ EM_JS(void, megatoy_install_web_files_js, (double chunk_bytes), {
     }
   }
 
+  // Opens the browser's picker, for files or a folder. `picked` gets what was
+  // chosen, a FileList; none when it was closed.
+  function pick(folder, picked) {
+    var input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.webkitdirectory = folder;
+    input.style.display = "none";
+    document.body.appendChild(input);
+    var over = false;
+    function finish() {
+      if (over) return;
+      over = true;
+      input.remove();
+      picked(input.files);
+    }
+    input.addEventListener("cancel", finish);
+    input.addEventListener("change", finish);
+    input.click();
+  }
+
   Module.__megatoyWebFiles = {
     ENTRY_CHUNK: ENTRY_CHUNK,
+    pick: pick,
     yieldToPage: yieldToPage,
     write: write,
     decide: decide,
@@ -289,22 +278,9 @@ EM_JS(void, megatoy_install_web_files_js, (double chunk_bytes), {
   };
 });
 
-EM_JS(void, megatoy_open_file_import, (void *staging), {
-  var input = document.createElement("input");
-  input.type = "file";
-  input.multiple = true;
-  input.style.display = "none";
-  document.body.appendChild(input);
-  var settled = false;
-  async function stage(files) {
-    if (settled) return;
-    settled = true;
-    await Module.__megatoyWebFiles.stage(staging, files);
-    input.remove();
-  }
-  input.addEventListener("cancel", function() { stage([]); });
-  input.addEventListener("change", function() { stage(input.files || []); });
-  input.click();
+EM_JS(void, megatoy_pick_files_js, (void *staging), {
+  var webFiles = Module.__megatoyWebFiles;
+  webFiles.pick(false, function(files) { webFiles.stage(staging, files); });
 });
 // clang-format on
 
@@ -315,7 +291,6 @@ void install_web_files() {
 
 void import_files(
     std::function<void(const std::vector<std::filesystem::path> &)> on_files) {
-  install_web_files();
   auto staging = make_staging();
   staging->deliver = [on_files = std::move(on_files)](Staging &picked) {
     if (!picked.files.empty()) {
@@ -325,7 +300,7 @@ void import_files(
     }
     remove_scratch(picked.scratch);
   };
-  megatoy_open_file_import(staging.release());
+  megatoy_pick_files_js(staging.release());
 }
 
 void set_file_drop_handler(FileDropHandler handler) {
@@ -338,6 +313,4 @@ void deliver_staged_files() {
   }
 }
 
-} // namespace platform::web
-
-#endif
+} // namespace web

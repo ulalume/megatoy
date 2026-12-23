@@ -17,7 +17,7 @@ PatchSession::writable_source_folder(const PatchDocument &document) const {
   if (const auto *owner = preferences_.workspace().owner_of(folder)) {
     return owner->writable ? std::optional(folder) : std::nullopt;
   }
-  if (megatoy::platform::is_web()) {
+  if (platform::is_web()) {
     // A file dropped on the page is a copy that goes away with it.
     return std::nullopt;
   }

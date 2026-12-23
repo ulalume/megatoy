@@ -26,7 +26,6 @@ public:
 
   bool start(std::uint32_t sample_rate, RenderCallback callback) override;
   void stop() override;
-  bool is_active() const override { return unit_ != nullptr; }
   void set_buffer_frames(int frames) override { buffer_frames_ = frames; }
   int default_buffer_frames() const override { return kDefaultBufferFrames; }
 

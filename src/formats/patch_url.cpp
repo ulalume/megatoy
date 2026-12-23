@@ -1,7 +1,6 @@
-#include "platform/web/web_patch_url.hpp"
+#include "formats/patch_url.hpp"
 
 #include "core/utf8_utils.hpp"
-#include "platform/platform_config.hpp"
 #include "ym2612/playback.hpp"
 #include "ym2612/types.hpp"
 #include <algorithm>
@@ -13,12 +12,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(MEGATOY_PLATFORM_WEB)
-#include <emscripten.h>
-#include <emscripten/val.h>
-#endif
-
-namespace platform::web::patch_url {
+namespace formats::patch_url {
 namespace {
 
 constexpr uint32_t kBinaryVersion = 1;
@@ -226,34 +220,4 @@ std::optional<ym2612::Patch> parse_query(std::string_view query,
   return patch;
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
-namespace {
-/// The query of the page's address.
-std::string &current_query() {
-  static std::string query =
-      emscripten::val::global("location")["search"].as<std::string>();
-  return query;
-}
-} // namespace
-
-std::optional<ym2612::Patch>
-load_patch_from_current_url(const ym2612::Patch &defaults, std::string *error) {
-  return parse_query(current_query(), defaults, error);
-}
-
-void sync_patch_to_url_if_needed(const ym2612::Patch &patch) {
-  std::string query = build_query(patch);
-  if (query == current_query()) {
-    return;
-  }
-  // clang-format off
-  EM_ASM({
-    history.replaceState(null, "",
-                         location.pathname + UTF8ToString($0) + location.hash);
-  }, query.c_str());
-  // clang-format on
-  current_query() = std::move(query);
-}
-#endif
-
-} // namespace platform::web::patch_url
+} // namespace formats::patch_url

@@ -1,4 +1,4 @@
-#include "system/file_manager.hpp"
+#include "platform/file_manager.hpp"
 
 #include "core/utf8_utils.hpp"
 
@@ -7,7 +7,7 @@
 #include <iostream>
 #include <string>
 
-namespace megatoy::system {
+namespace platform {
 
 void reveal_in_file_manager(const std::filesystem::path &path) {
   const auto properties = SDL_CreateProperties();
@@ -18,7 +18,8 @@ void reveal_in_file_manager(const std::filesystem::path &path) {
   // Explorer reads its command line by rules of its own.
   auto shown = path;
   const std::string command = "explorer.exe /select,\"" +
-                              utf8::from_path(shown.make_preferred()) + "\"";
+                              megatoy::utf8::from_path(shown.make_preferred()) +
+                              "\"";
   SDL_SetStringProperty(properties, SDL_PROP_PROCESS_CREATE_CMDLINE_STRING,
                         command.c_str());
 #else
@@ -41,4 +42,4 @@ void reveal_in_file_manager(const std::filesystem::path &path) {
   SDL_DestroyProperties(properties);
 }
 
-} // namespace megatoy::system
+} // namespace platform

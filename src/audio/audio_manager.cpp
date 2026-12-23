@@ -1,7 +1,5 @@
 #include "audio/audio_manager.hpp"
 
-#if !defined(MEGATOY_PLATFORM_WEB)
-
 #include "audio/performance.hpp"
 #include <algorithm>
 #include <iostream>
@@ -58,16 +56,6 @@ bool AudioManager::set_buffer_frames(int buffer_frames) {
     engine_.suspend();
   }
   return false;
-}
-
-bool AudioManager::reopen_device() {
-  if (!engine_.is_running()) {
-    return false;
-  }
-  transport_->stop();
-  engine_.suspend();
-  engine_.resume();
-  return start_transport(buffer_frames_);
 }
 
 bool AudioManager::start_transport(int buffer_frames) {
@@ -155,5 +143,3 @@ VoiceActivityFrame AudioManager::voice_activity() const {
 bool AudioManager::is_running() const { return engine_.is_running(); }
 
 uint32_t AudioManager::sample_rate() const { return engine_.sample_rate(); }
-
-#endif

@@ -7,8 +7,8 @@
 #include "patches/save_as_dialog.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "patches/filename_utils.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_workspace_download.hpp"
+#include "web/download.hpp"
+#include "workspace/stored_folders.hpp"
 #endif
 
 namespace app {
@@ -60,7 +60,7 @@ void save_in_place(patches::PatchSession &session) {
 #if defined(MEGATOY_PLATFORM_WEB)
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
                        const std::string &stem) {
-  if (platform::web::download_patch(patch, extension, stem)) {
+  if (web::download_patch(patch, extension, stem)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare " + extension + " download.");
@@ -75,13 +75,12 @@ void download_current_patch(patches::PatchSession &session,
 
 void ask_save_to_storage(const patches::PatchSession &session,
                          AppState::SaveAsState &state) {
-  state.dialog = {
-      suggested_stem(session), suggested_extension(session),
-      patches::save_as_initial_folder(
-          patches::save_as_folder_choices(
-              session.repository().workspace().folders()),
-          session.writable_source_folder(session.active_document())
-              .value_or(platform::web::default_workspace_folder()))};
+  state.dialog = {suggested_stem(session), suggested_extension(session),
+                  patches::save_as_initial_folder(
+                      patches::save_as_folder_choices(
+                          session.repository().workspace().folders()),
+                      session.writable_source_folder(session.active_document())
+                          .value_or(megatoy::workspace::my_patches_folder()))};
 }
 
 void save_to_storage(patches::PatchSession &session,

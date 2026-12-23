@@ -3,14 +3,14 @@
 #include "app/context.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#include "platform/file_dialog.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "patches/import_pipeline.hpp"
-#include "platform/web/web_folder_import.hpp"
-#include "system/path_service.hpp"
+#include "platform/path_service.hpp"
+#include "web/folder_import.hpp"
 #else
+#include "core/files.hpp"
 #include "patches/background_folder_scan.hpp"
-#include "workspace/path_policy.hpp"
+#include "platform/file_dialog.hpp"
 #endif
 
 #include <filesystem>
@@ -20,6 +20,7 @@
 
 namespace app {
 
+#if defined(MEGATOY_PLATFORM_DESKTOP)
 patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
   using Status = patches::SavePathAnswer::Status;
   std::vector<platform::file_dialog::FileFilter> filters;
@@ -40,14 +41,11 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
   }
   return {Status::Failed, {}};
 }
+#endif
 
 void request_add_workspace_folder(AppContext &ctx) {
 #if defined(MEGATOY_PLATFORM_WEB)
-  platform::web::import_folder(
-      megatoy::system::PathService::web_storage_root(),
-      [&ctx](platform::web::FolderImportResult result) {
-        add_imported_folder(ctx, result, "Folder import failed: ");
-      });
+  web::import_folder();
 #else
   std::filesystem::path chosen;
   if (platform::file_dialog::pick_folder(
@@ -73,7 +71,7 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
   using megatoy::status::lasts::kMedium;
   const auto &workspace = preferences.workspace();
   // As the workspace will store it, which is what the parse cache is keyed by.
-  const auto folder = megatoy::workspace::normalize_path(chosen);
+  const auto folder = megatoy::files::normalize_path(chosen);
   const std::string name = "\"" + folder.filename().string() + "\"";
   if (const auto *outer = workspace.enclosing(folder)) {
     megatoy::status::warning(name + " is already in the workspace, inside \"" +
@@ -124,25 +122,15 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
-void add_imported_folder(AppContext &ctx,
-                         const platform::web::FolderImportResult &result,
-                         const std::string &failure) {
-  if (result.cancelled) {
-    return;
-  }
-  if (!result.ok) {
-    megatoy::status::error(failure + result.error);
-    return;
-  }
-  if (!ctx.services.preference_manager.add_workspace_folder(result.path)) {
-    megatoy::status::warning("\"" + result.folder_name +
+void add_imported_folder(AppContext &ctx, const web::ImportedFolder &folder) {
+  if (!ctx.services.preference_manager.add_workspace_folder(folder.path)) {
+    megatoy::status::warning("\"" + folder.name +
                              "\" is already in the workspace.");
     return;
   }
   ctx.services.patch_session.sync_workspace();
   megatoy::status::success(patches::import_pipeline::import_summary(
-      result.folder_name, result.file_count,
-      result.filtered_count + result.validation_failures.size()));
+      folder.name, folder.file_count, folder.skipped_count));
 }
 #endif
 
