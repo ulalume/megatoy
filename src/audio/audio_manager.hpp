@@ -5,13 +5,12 @@
 #include "audio/load_meter.hpp"
 #include "audio/scope_buffer.hpp"
 #include "audio/channel_allocator.hpp"
-#include "platform/platform_config.hpp"
 #include "ym2612/note.hpp"
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "audio/worklet_protocol.hpp"
 #else
 #include "audio/audio_engine.hpp"
@@ -106,7 +105,7 @@ public:
 
   uint32_t sample_rate() const;
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   /// From the worklet: `frames` of output, interleaved stereo, and the
   /// engine's state after them; now and then also that the last
   /// `timed_frames` took `elapsed_ms` to render.
@@ -118,7 +117,7 @@ public:
 #endif
 
 private:
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   void post(const audio::AudioCommand &command);
   /// Sends a worklet started anew what the last one had been told.
   void resend_state();

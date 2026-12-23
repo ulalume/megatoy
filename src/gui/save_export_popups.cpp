@@ -2,16 +2,15 @@
 
 #include "app/save_actions.hpp"
 #include "gui/components/menu_rows.hpp"
-#include "platform/platform_config.hpp"
 #include <imgui.h>
 #include <utility>
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "gui/patch_save_dialog.hpp"
 #endif
 
 namespace ui {
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 MenuRow download_row(const patches::PatchSession &session,
                      std::function<void(const std::string &)> download) {
   MenuRow menu{"Download"};
@@ -38,7 +37,7 @@ MenuRows save_as_rows(patches::PatchSession &session,
 void render_save_export_popups(patches::PatchSession &session,
                                AppState::SaveAsState &state,
                                SaveAsMenuPlace &menu) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   constexpr const char *kSaveAsMenu = "##save_as_menu";
   if (std::exchange(state.requested, false)) {
     ImGui::OpenPopup(kSaveAsMenu);

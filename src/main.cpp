@@ -1,5 +1,3 @@
-#include "platform/platform_config.hpp"
-
 #include "app/document_actions.hpp"
 #include "app/file_prompts.hpp"
 #include "app/services.hpp"
@@ -13,7 +11,7 @@
 #include "platform/frame_scheduler.hpp"
 #include "platform/run_loop.hpp"
 #include "ym2612/envelope_curve.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "gui/input/touch.hpp"
 #include "gui/os_file_drop.hpp"
 #include "platform/path_service.hpp"
@@ -38,7 +36,7 @@ struct MainLoop {
 
 void draw_frame(ui::UiContext &ctx);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Set as the page shows again; the next frame looks at the sound.
 bool page_shown_again = false;
 
@@ -83,7 +81,7 @@ bool run_frame(MainLoop &loop) {
            ui::drawing_wanted();
   };
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // The browser calls this at every display refresh. A frame not due yet is
   // skipped, and the canvas keeps showing the last one.
   const bool received_event = ctx.gui.poll_events();
@@ -114,7 +112,7 @@ bool run_frame(MainLoop &loop) {
   return true;
 }
 
-#if !defined(MEGATOY_PLATFORM_WEB)
+#if !defined(__EMSCRIPTEN__)
 /// Draws a frame while the window is being resized. macOS keeps the main loop
 /// waiting in its own until the resize ends, and SDL calls this from there,
 /// on the main thread, for each step of it.
@@ -156,7 +154,7 @@ void draw_frame(ui::UiContext &ctx) {
 
 } // namespace
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 // The web build returns from main() with the loop still registered, so
 // everything the frames touch must outlive main: page lifetime, never
 // destroyed.
@@ -178,7 +176,7 @@ int main(int argc, char *argv[]) {
   MEGATOY_APP_STORAGE ui::UiContext context{{services, state}, gui, view};
   app::announce_version_change(context);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   web::install_web_files();
   web::install_folder_import(
       platform::PathService::web_storage_root(),
@@ -213,11 +211,11 @@ int main(int argc, char *argv[]) {
 
   MEGATOY_APP_STORAGE MainLoop loop{context, {}};
 
-#if !defined(MEGATOY_PLATFORM_WEB)
+#if !defined(__EMSCRIPTEN__)
   SDL_AddEventWatch(draw_while_resizing, &context);
 #endif
   platform::run_main_loop(loop, run_frame);
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // The loop is registered and the app lives in static storage; the page
   // closing is the only shutdown.
   return 0;

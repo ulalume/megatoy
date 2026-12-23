@@ -14,7 +14,7 @@
 #include "platform/file_system.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "core/files.hpp"
 #include "platform/path_service.hpp"
 #include "platform/web/storage.hpp"
@@ -41,7 +41,7 @@ void request_workspace_folder_removal(AppContext &ctx,
     return;
   }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   std::string name = path.filename().string();
   if (name.empty()) {
     name = path.string();
@@ -146,7 +146,7 @@ static void report_done(bool folder, const std::string &progress,
       megatoy::status::success(message);
     }
   };
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   if (folder) {
     const bool started = platform::web::begin_awaited_flush(
         {.progress = progress,
@@ -456,7 +456,7 @@ void request_files_copy(AppContext &ctx,
                 copies, destination.name);
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void request_files_import(AppContext &ctx) {
   web::import_files([&ctx](const std::vector<std::filesystem::path> &files) {
     const auto *home =
@@ -597,7 +597,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
   reveal_document(ctx, *document);
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void download_folder(const std::filesystem::path &folder) {
   if (web::download_workspace_path(folder)) {
     megatoy::status::success("Download started.");
@@ -632,7 +632,7 @@ void request_patch_duplicate(AppContext &ctx,
       entry.full_path.extension().string(), session.save_formats());
   const auto source_folder = writable_entry_folder(ctx, entry);
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // No file dialog to name the copy, so the dialog at the top level does.
   auto &duplicate = ctx.state.patch_duplicate_state;
   duplicate.patch = std::move(patch);

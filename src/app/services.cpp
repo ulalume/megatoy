@@ -6,7 +6,6 @@
 #include "formats/patch_url.hpp"
 #include "patches/background_folder_scan.hpp"
 #include "platform/host.hpp"
-#include "platform/platform_config.hpp"
 #include "project_info.hpp"
 #include "update/changelog_gate.hpp"
 #include <algorithm>
@@ -18,7 +17,7 @@ namespace {
 
 std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
   auto cache = std::make_unique<patches::PersistentParseCache>();
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   cache->load(platform::PathService::web_storage_root() / ".parse-cache.json");
 #else
   cache->load(platform::PathService::preferences_file_path().parent_path() /
@@ -35,7 +34,7 @@ AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
       patch_session(path_service, preference_manager,
                     persistent_parse_cache.get()),
       patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   patch_session.set_save_path_prompt(app::ask_save_path);
 #endif
 }
@@ -96,7 +95,7 @@ void apply_audio_preferences(AudioManager &audio,
 
 void AppServices::initialize_app(AppState &state) {
   path_service.ensure_directories();
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   patches::background_folder_scan::configure(persistent_parse_cache.get());
 #endif
   patch_session.initialize_patch_defaults();
@@ -143,7 +142,7 @@ app::History &AppServices::history() {
 
 void AppServices::shutdown_app() {
   audio_manager.submit(audio::AudioCommand::all_notes_off());
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
   // Join first: a scan still running writes into the same cache.
   patches::background_folder_scan::shutdown();
   if (persistent_parse_cache && persistent_parse_cache->dirty()) {

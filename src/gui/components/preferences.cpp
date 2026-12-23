@@ -419,7 +419,7 @@ void render_appearance_page(UiContext &ctx) {
     ctx.gui.apply_ui_scale(ui_prefs.ui_scale);
   }
 
-  if (platform::is_desktop() &&
+  if (!platform::is_web() &&
       ImGui::Checkbox("Use system title bar", &ui_prefs.use_system_title_bar)) {
     window_chrome::use_system_title_bar(ui_prefs.use_system_title_bar);
   }

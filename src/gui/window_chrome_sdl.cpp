@@ -83,7 +83,7 @@ SDL_HitTestResult hit_test(SDL_Window *window, const SDL_Point *point,
 
 } // namespace
 
-bool can_take_header() { return ::platform::is_desktop(); }
+bool can_take_header() { return !::platform::is_web(); }
 
 void apply(SDL_Window *window, bool custom) {
   SDL_SetWindowBordered(window, !custom);

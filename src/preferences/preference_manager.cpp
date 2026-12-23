@@ -1,9 +1,8 @@
 #include "preference_manager.hpp"
 
 #include "core/files.hpp"
-#include "platform/platform_config.hpp"
 #include "preference_storage.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "workspace/stored_folders.hpp"
 #endif
 #include <system_error>
@@ -14,7 +13,7 @@ PreferenceManager::PreferenceManager(platform::PathService &paths)
   paths_.ensure_directories();
   load_preferences();
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   if (megatoy::workspace::add_stored_folders(workspace_)) {
     save_preferences();
   }
@@ -50,7 +49,7 @@ bool PreferenceManager::rename_workspace_folder(
 
 bool PreferenceManager::workspace_folder_is_protected(
     const std::filesystem::path &path) const {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   return megatoy::files::paths_equal(path,
                                      megatoy::workspace::my_patches_folder());
 #else

@@ -3,7 +3,7 @@
 #include "app/context.hpp"
 #include "app/services.hpp"
 #include "core/status.hpp"
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 #include "patches/import_pipeline.hpp"
 #include "platform/path_service.hpp"
 #include "web/folder_import.hpp"
@@ -20,7 +20,7 @@
 
 namespace app {
 
-#if defined(MEGATOY_PLATFORM_DESKTOP)
+#if !defined(__EMSCRIPTEN__)
 patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
   using Status = patches::SavePathAnswer::Status;
   std::vector<platform::file_dialog::FileFilter> filters;
@@ -44,7 +44,7 @@ patches::SavePathAnswer ask_save_path(const patches::SavePathRequest &request) {
 #endif
 
 void request_add_workspace_folder(AppContext &ctx) {
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   web::import_folder();
 #else
   std::filesystem::path chosen;
@@ -60,7 +60,7 @@ void request_add_workspace_folder(AppContext &ctx) {
 void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
                           std::function<void()> added) {
   auto &preferences = ctx.services.preference_manager;
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   if (preferences.add_workspace_folder(chosen)) {
     added();
   } else {
@@ -121,7 +121,7 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
 #endif
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void add_imported_folder(AppContext &ctx, const web::ImportedFolder &folder) {
   if (!ctx.services.preference_manager.add_workspace_folder(folder.path)) {
     megatoy::status::warning("\"" + folder.name +

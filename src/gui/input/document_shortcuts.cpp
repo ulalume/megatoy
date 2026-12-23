@@ -4,7 +4,6 @@
 #include "app/services.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/window_title.hpp"
-#include "platform/platform_config.hpp"
 #include <imgui_internal.h>
 #include <string_view>
 
@@ -17,7 +16,7 @@ bool pressed_with_command(ImGuiKey key) {
          ImGui::IsKeyPressed(key, false);
 }
 
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 void handle_close_shortcut(AppContext &) {}
 void handle_new_shortcut(AppContext &) {}
 #else

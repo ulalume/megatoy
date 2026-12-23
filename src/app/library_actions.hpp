@@ -2,7 +2,6 @@
 
 #include "app/state.hpp"
 #include "patches/patch_repository.hpp"
-#include "platform/platform_config.hpp"
 
 #include <filesystem>
 #include <string>
@@ -31,7 +30,7 @@ void request_patch_duplicate(AppContext &ctx, const patches::PatchEntry &entry);
 /// answered, and open it.
 void save_patch_duplicate(AppContext &ctx,
                           const AppState::PatchSaveRequest &answer);
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
 /// Asks for files and copies them into My Patches as request_files_copy does.
 void request_files_import(AppContext &ctx);
 /// Hand a folder and what is in it to the browser as a download.

@@ -68,7 +68,7 @@ MenuRows file_rows(UiContext &ctx) {
   const MenuRow save_row{
       controls.save_label,  [&ctx] { save(ctx); }, shortcut("S"), nullptr, "",
       controls.save_enabled};
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   // The two ways out of the editor, as the patch tree names them. The
   // shortcuts offer the same two at the pointer, so neither row shows one.
   if (controls.saves_in_place) {
@@ -96,7 +96,7 @@ MenuRows file_rows(UiContext &ctx) {
   // labelled for what it does.
   rows.push_back({kWeb ? "Import Folder..." : "Add Folder to Workspace...",
                   [&ctx] { ctx.state.open_add_folder_dialog = true; }});
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   rows.push_back(
       {"Import Files...", [&ctx] { app::request_files_import(ctx); }});
 #endif
@@ -147,7 +147,7 @@ MenuRows view_rows(UiContext &ctx) {
                            std::function<void()> toggle) {
     rows.push_back({title, std::move(toggle), "", icon, "", true, shown});
   };
-  if (platform::is_desktop()) {
+  if (!platform::is_web()) {
     add(nullptr, "Fullscreen", gui.is_fullscreen(),
         [&gui] { gui.set_fullscreen(!gui.is_fullscreen()); });
     rows.push_back(menu_separator());
@@ -183,7 +183,7 @@ MenuRows app_rows(UiContext &ctx) {
   MenuRows rows = {
       {"About megatoy", [&state] { state.open_about = true; }},
       {"Change Log...", [&state] { state.open_change_log = true; }}};
-  if (platform::is_desktop()) {
+  if (!platform::is_web()) {
     rows.push_back(menu_separator());
     rows.push_back(
         {"Quit", [&state] { state.exit_requested = true; }, "Alt+F4"});

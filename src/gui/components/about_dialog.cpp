@@ -10,7 +10,6 @@
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
 #include "platform/open_url.hpp"
-#include "platform/platform_config.hpp"
 #include "project_info.hpp"
 #include "update/update_checker.hpp"
 #include <algorithm>
@@ -140,7 +139,7 @@ struct AboutModalState {
   }
 };
 
-#if !defined(MEGATOY_PLATFORM_WEB)
+#if !defined(__EMSCRIPTEN__)
 void render_update_check(AboutModalState &state) {
   ImGui::BeginDisabled(state.check.valid());
   if (ImGui::Button("Check for Updates")) {
@@ -360,7 +359,7 @@ void render_about_dialog(AppState &app) {
   ImGui::PopStyleColor();
 
   ImGui::Separator();
-#if defined(MEGATOY_PLATFORM_WEB)
+#if defined(__EMSCRIPTEN__)
   if (ImGui::Button("Open Releases Page")) {
     platform::open_url(std::string("https://github.com/") +
                        megatoy::kGithubUser + "/" + megatoy::kGithubRepo +
