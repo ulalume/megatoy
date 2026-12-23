@@ -355,7 +355,7 @@ void render_main_menu(UiContext &ctx) {
     app::request_add_workspace_folder(ctx);
   }
 
-  render_about_dialog(state);
+  render_about_dialog(state, ctx.view.about);
   render_changelog_dialog(state.open_change_log);
 }
 

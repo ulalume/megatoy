@@ -11,12 +11,9 @@
 #include "gui/ui_scale.hpp"
 #include "platform/open_url.hpp"
 #include "project_info.hpp"
-#include "update/update_checker.hpp"
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <chrono>
-#include <future>
 #include <imgui.h>
 #include <optional>
 #include <string>
@@ -124,29 +121,8 @@ const std::string &license_text(int index) {
 /// The narrowest the license text stands beside the list.
 constexpr float kMinLicenseTextWidth = 240.0f;
 
-struct AboutModalState {
-  int selected_license = 0;
-  /// Where the list and the text do not fit side by side, the text shown in
-  /// the list's place.
-  bool license_open = false;
-  std::atomic<bool> quitting = false;
-  /// Valid while a check for updates runs.
-  std::future<update::UpdateCheckResult> check;
-  std::optional<update::UpdateCheckResult> found;
-
-  /// Dropping `check` waits for its end.
-  ~AboutModalState() { quitting = true; }
-
-  /// A check still running is kept, as dropping it would wait for its end.
-  void reset() {
-    selected_license = 0;
-    license_open = false;
-    found.reset();
-  }
-};
-
 #if !defined(__EMSCRIPTEN__)
-void render_update_check(AboutModalState &state) {
+void render_update_check(AboutDialogState &state) {
   ImGui::BeginDisabled(state.check.valid());
   if (ImGui::Button("Check for Updates")) {
     state.found.reset();
@@ -175,7 +151,7 @@ void render_update_check(AboutModalState &state) {
 }
 #endif
 
-void render_header(AboutModalState &state, bool &open_change_log) {
+void render_header(AboutDialogState &state, bool &open_change_log) {
   const ImVec4 muted = styles::color(styles::MegatoyCol::TextMuted);
   // Stored at three times their drawn size, to stay sharp at up to three
   // device pixels per pixel.
@@ -243,7 +219,7 @@ void render_header(AboutModalState &state, bool &open_change_log) {
 /// The components on the left, the chosen one's license text on the right.
 /// Where the two do not fit side by side, the list alone, and a component
 /// chosen from it shows its text in the list's place with a way back.
-void render_licenses(AboutModalState &state) {
+void render_licenses(AboutDialogState &state) {
   ImGui::SeparatorText("Third-Party Licenses");
   const ImGuiStyle &style = ImGui::GetStyle();
   const ImVec4 muted = styles::color(styles::MegatoyCol::TextMuted);
@@ -328,11 +304,10 @@ void render_licenses(AboutModalState &state) {
 
 } // namespace
 
-void render_about_dialog(AppState &app) {
+void render_about_dialog(AppState &app, AboutDialogState &state) {
   if (std::exchange(app.open_about, false)) {
     ImGui::OpenPopup("About megatoy");
   }
-  static AboutModalState state;
   if (state.check.valid() && state.check.wait_for(std::chrono::seconds(0)) ==
                                  std::future_status::ready) {
     state.found = state.check.get();

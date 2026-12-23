@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gui/components/about_dialog.hpp"
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "patches/patch_document.hpp"
@@ -108,6 +109,7 @@ struct ViewState {
   LibraryState library;
   MidiKeyboardState midi_keyboard;
   PatchLabState patch_lab;
+  AboutDialogState about;
 
   DocumentUi &document_ui(patches::DocumentId id) { return documents[id]; }
   /// Drop the entries of documents `is_open` no longer accepts.
