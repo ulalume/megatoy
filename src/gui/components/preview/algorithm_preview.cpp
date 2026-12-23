@@ -23,9 +23,7 @@ struct Link {
   std::size_t to;
 };
 
-/// Where OP1 to OP4 stand on a grid and what feeds what: megamml's layouts,
-/// with 5 and 6 laid on their side so the three carriers stand in a row under
-/// OP1.
+/// Where OP1 to OP4 stand on a grid and what feeds what.
 struct Layout {
   std::array<Cell, 4> cells;
   std::vector<Link> links;
