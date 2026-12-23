@@ -18,7 +18,8 @@ void reveal_in_file_manager(const std::filesystem::path &path) {
   // Explorer reads its command line by rules of its own.
   auto shown = path;
   const std::string command = "explorer.exe /select,\"" +
-                              utf8::from_path(shown.make_preferred()) + "\"";
+                              megatoy::utf8::from_path(shown.make_preferred()) +
+                              "\"";
   SDL_SetStringProperty(properties, SDL_PROP_PROCESS_CREATE_CMDLINE_STRING,
                         command.c_str());
 #else
