@@ -13,6 +13,7 @@
 #include "project_info.hpp"
 #include "update/update_checker.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <future>
@@ -127,9 +128,13 @@ struct AboutModalState {
   /// Where the list and the text do not fit side by side, the text shown in
   /// the list's place.
   bool license_open = false;
+  std::atomic<bool> quitting = false;
   /// Valid while a check for updates runs.
   std::future<update::UpdateCheckResult> check;
   std::optional<update::UpdateCheckResult> found;
+
+  /// Dropping `check` waits for its end.
+  ~AboutModalState() { quitting = true; }
 
   /// A check still running is kept, as dropping it would wait for its end.
   void reset() {
@@ -144,8 +149,8 @@ void render_update_check(AboutModalState &state) {
   ImGui::BeginDisabled(state.check.valid());
   if (ImGui::Button("Check for Updates")) {
     state.found.reset();
-    state.check = std::async(std::launch::async, [] {
-      return update::check_for_updates(megatoy::kVersionTag);
+    state.check = std::async(std::launch::async, [&state] {
+      return update::check_for_updates(megatoy::kVersionTag, state.quitting);
     });
   }
   ImGui::EndDisabled();
