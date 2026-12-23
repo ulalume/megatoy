@@ -327,6 +327,13 @@ TEST_CASE("a name can be typed as soon as its prompt opens") {
   request_new_folder(app.context, app.folder);
   type("drums");
   CHECK(app.state.text_prompt->text == "drums");
+  // Over the name it opens with, also where that is the text left last time.
+  app.state.text_prompt.reset();
+  type("");
+  request_new_folder(app.context, app.folder);
+  app.state.text_prompt->text = "drums";
+  type("bells");
+  CHECK(app.state.text_prompt->text == "bells");
   app.state.text_prompt.reset();
   request_new_patch(app.context, app.folder);
   type("bass");

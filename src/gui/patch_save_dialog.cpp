@@ -94,9 +94,9 @@ render_patch_save_dialog(const char *title, const char *primary_label,
   const float row_width = width - ImGui::GetStyle().ItemSpacing.x;
   const float name_width =
       std::max(row_width - format_combo_width(formats), row_width * 0.3f);
-  const bool entered = name_field(
-      "##patch_save_stem", nullptr, request->stem, name_width,
-      ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+  const bool entered =
+      name_field("##patch_save_stem", nullptr, request->stem, name_width,
+                 ImGuiInputTextFlags_EnterReturnsTrue);
   // The label belongs to the row, so it rides on the last field in it.
   format_combo("Filename", row_width - name_width, request->extension, formats);
 

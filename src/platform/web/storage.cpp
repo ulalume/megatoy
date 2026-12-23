@@ -75,7 +75,7 @@ void clear_pending_deletions(
 
 extern "C" EMSCRIPTEN_KEEPALIVE void megatoy_storage_flushed(char *error) {
   const auto reason = take_js_string(error);
-  if (!reason) {
+  if (!reason && !storage_load_failed()) {
     clear_pending_deletions(deletions_at_start);
   }
   flush_queue().finished(!reason, reason.value_or(""));
@@ -128,9 +128,12 @@ bool begin_folder_delete(const std::filesystem::path &path,
   if (awaited) {
     return false;
   }
-  auto pending = pending_deletions();
-  pending.push_back(path);
-  write_pending_deletions(pending);
+  // Where the storage did not load, the folder is not one it holds.
+  if (!storage_load_failed()) {
+    auto pending = pending_deletions();
+    pending.push_back(path);
+    write_pending_deletions(pending);
+  }
 
   std::error_code error;
   std::filesystem::remove_all(path, error);

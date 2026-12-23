@@ -14,7 +14,8 @@ inline const char *reveal_in_file_manager_label() {
 #endif
 }
 
-/// Shows the file or folder at `path` in the folder it is in.
+/// Shows the file or folder at `path` in the folder it is in; on Linux, opens
+/// that folder or, given a folder, the folder itself.
 void reveal_in_file_manager(const std::filesystem::path &path);
 
 } // namespace platform
