@@ -18,17 +18,15 @@ TEST_CASE("current patch rename preserves clean identity") {
   env.session.repository().refresh();
 
   const auto entry = env.entry_at(source_path);
-  ym2612::Patch loaded;
-  CHECK(env.session.repository().load_patch(entry, loaded));
-  env.session.set_current_patch(loaded, entry.relative_path);
+  CHECK(env.session.open_or_activate(entry, /*pinned=*/true));
   CHECK(env.session.current_patch().name == "session-old");
-  CHECK(env.session.current_patch_is_user_patch());
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
   CHECK(!env.session.is_modified());
 
   env.session.current_patch().name = "format metadata changed";
   CHECK(env.session.is_modified());
-  CHECK(env.session.current_patch_is_user_patch());
-  env.session.mark_as_clean();
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
+  env.session.active_document().mark_as_clean();
 
   CHECK(env.session.rename_patch(entry, "session-new"));
   CHECK(!std::filesystem::exists(source_path));
@@ -43,9 +41,7 @@ TEST_CASE("current patch rename preserves clean identity") {
 TEST_CASE("current patch path recording") {
   LaunchedEnvironment env;
   env.preferences.set_last_patch_path("patches/remembered.dmp");
-  const auto url_patch = env.session.current_patch();
-  env.session.set_current_patch(url_patch, {},
-                                patches::PatchSession::RememberPatchPath::No);
+  env.session.initialize_patch_defaults();
   CHECK(env.preferences.last_patch_path() == "patches/remembered.dmp");
 
   const auto source_path = env.folder / "recorded.dmp";
@@ -67,9 +63,7 @@ TEST_CASE("folder rename follows the current patch") {
   env.session.repository().refresh();
 
   const auto found = env.entry_at(source_path);
-  ym2612::Patch loaded;
-  CHECK(env.session.repository().load_patch(found, loaded));
-  env.session.set_current_patch(loaded, found.relative_path);
+  CHECK(env.session.open_or_activate(found, /*pinned=*/true));
   const auto path_before = env.session.current_patch_path();
   CHECK(!path_before.empty());
 
@@ -107,8 +101,8 @@ TEST_CASE("move follows the current patch") {
             .has_value());
   repository.refresh();
 
-  CHECK(env.session.load_patch_from_entry(
-      env.entry_at(crate / "strings" / "violin.dmp")));
+  CHECK(env.session.open_or_activate(
+      env.entry_at(crate / "strings" / "violin.dmp"), /*pinned=*/true));
 
   const auto strings = env.entry_at(crate / "strings");
   const auto shelf_entry = env.entry_at(shelf);
@@ -135,7 +129,7 @@ TEST_CASE("move follows the current patch") {
   const auto package = env.entry_at(shelf / "strings" / "cello.ginpkg");
   CHECK(!package.children.empty());
   const auto version = package.children.back();
-  CHECK(env.session.load_patch_from_entry(version));
+  CHECK(env.session.open_or_activate(version, /*pinned=*/true));
   const auto suffix =
       version.relative_path.substr(package.relative_path.size());
   CHECK(env.session.current_patch_selection_path() ==

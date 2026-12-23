@@ -9,11 +9,6 @@
 namespace patches {
 
 std::optional<std::filesystem::path>
-PatchSession::writable_source_folder() const {
-  return writable_source_folder(active_document());
-}
-
-std::optional<std::filesystem::path>
 PatchSession::writable_source_folder(const PatchDocument &document) const {
   const auto &path = document.path();
   if (path.empty()) {
@@ -40,78 +35,31 @@ PatchSession::writable_source_folder(const PatchDocument &document) const {
   return folder;
 }
 
-SaveResult
-PatchSession::save_current_patch(std::string_view preferred_extension) {
-  // Overwrite in place only when the source is a single-patch, writable
-  // format sitting in a folder we may write to. Everything else -- read-only
-  // formats, instrument banks, the built-in presets -- goes through Save As.
-  if (const auto folder = writable_source_folder()) {
-    const auto absolute = repository_->to_absolute_path(current_patch_path());
-    if (patches::can_overwrite_in_place(absolute)) {
-      auto patch_to_write = written_patch();
-      patch_to_write.name = absolute.stem().string();
-      if (patches::write_patch(patch_to_write, absolute)) {
-        current_patch().name = patch_to_write.name;
-        mark_as_clean();
-        remember_disk_time(active_document());
-        repository_->changed();
-        return SaveResult::success(absolute);
-      }
-      return SaveResult::error("Failed to write " + absolute.string());
-    }
+SaveResult PatchSession::save_current_patch() {
+  auto &document = active_document();
+  if (!can_save_in_place(document)) {
+    return save_as();
   }
-
-  return save_current_patch_as(preferred_extension);
+  const auto file = repository_->to_absolute_path(document.path());
+  auto patch = written_patch();
+  patch.name = file.stem().string();
+  if (!patches::write_patch(patch, file)) {
+    return SaveResult::error("Failed to write " + file.string());
+  }
+  document.patch().name = patch.name;
+  document.mark_as_clean();
+  remember_disk_time(document);
+  repository_->changed();
+  return SaveResult::success(file);
 }
 
 void PatchSession::set_save_path_prompt(SavePathPrompt prompt) {
   save_path_prompt_ = std::move(prompt);
 }
 
-SaveResult
-PatchSession::save_current_patch_as(std::string_view preferred_extension,
-                                    std::string_view filename_stem) {
-  return save_current_patch_as_impl(preferred_extension, filename_stem,
-                                    /*overwrite=*/false, {});
-}
-
-SaveResult
-PatchSession::save_current_patch_as_forced(std::string_view preferred_extension,
-                                           std::string_view filename_stem) {
-  return save_current_patch_as_impl(preferred_extension, filename_stem,
-                                    /*overwrite=*/true, {});
-}
-
-SaveResult
-PatchSession::save_current_patch_as_in(const std::filesystem::path &folder,
-                                       std::string_view preferred_extension,
-                                       std::string_view filename_stem) {
-  return save_current_patch_as_impl(preferred_extension, filename_stem,
-                                    /*overwrite=*/false, folder);
-}
-
-SaveResult PatchSession::save_current_patch_as_in_forced(
-    const std::filesystem::path &folder, std::string_view preferred_extension,
-    std::string_view filename_stem) {
-  return save_current_patch_as_impl(preferred_extension, filename_stem,
-                                    /*overwrite=*/true, folder);
-}
-
-SaveResult PatchSession::save_current_patch_as_impl(
-    std::string_view preferred_extension, std::string_view filename_stem,
-    bool overwrite, const std::filesystem::path &folder) {
-  std::string suggested_name =
-      filename_stem.empty() ? current_patch().name : std::string(filename_stem);
-  const std::string sanitized_name =
-      sanitize_filename(suggested_name.empty() ? "patch" : suggested_name);
-
-  std::string extension(preferred_extension);
-  if (extension.empty()) {
-    extension = ".dmp";
-  }
-  if (extension.front() != '.') {
-    extension = "." + extension;
-  }
+SaveResult PatchSession::save_as(const SaveAsRequest &request) {
+  std::string stem = request.stem.empty() ? current_patch().name : request.stem;
+  stem = sanitize_filename(stem.empty() ? "patch" : stem);
 
   // The copy takes the metadata of the patch it was opened from.
   std::optional<PatchMetadata> source_metadata;
@@ -122,20 +70,18 @@ SaveResult PatchSession::save_current_patch_as_impl(
   }
 
   std::filesystem::path written;
-  if (!folder.empty() || !save_path_prompt_) {
-    auto patch_to_write = written_patch();
-    patch_to_write.name = sanitized_name;
-    const auto result =
-        folder.empty()
-            ? repository_->save_patch(patch_to_write, sanitized_name, overwrite,
-                                      extension)
-            : repository_->save_patch_in(folder, patch_to_write, sanitized_name,
-                                         overwrite, extension);
+  if (!request.folder.empty() || !save_path_prompt_) {
+    const auto folder =
+        request.folder.empty()
+            ? preferences_.workspace().default_save_folder().value_or("")
+            : request.folder;
+    const auto result = repository_->save_patch_in(
+        folder, written_patch(), stem, request.overwrite, request.extension);
     if (result.status == SavePatchResult::Status::Duplicate) {
       return SaveResult::duplicated();
     }
     if (result.status != SavePatchResult::Status::Success) {
-      return SaveResult::error(folder.empty()
+      return SaveResult::error(request.folder.empty()
                                    ? "No writable patch folder is available."
                                    : "Cannot write into \"" +
                                          folder.filename().string() + "\".");
@@ -145,10 +91,11 @@ SaveResult PatchSession::save_current_patch_as_impl(
     // Start in the folder the patch came from when that folder is writable,
     // otherwise wherever the user last saved something.
     const auto start_directory =
-        writable_source_folder().value_or(preferences_.last_save_directory());
+        writable_source_folder(active_document())
+            .value_or(preferences_.last_save_directory());
     const auto formats = save_formats();
-    auto answer = save_path_prompt_(
-        {start_directory, sanitized_name, formats, extension});
+    auto answer =
+        save_path_prompt_({start_directory, stem, formats, request.extension});
     if (answer.status == SavePathAnswer::Status::Cancelled) {
       return SaveResult::cancelled();
     }
@@ -156,10 +103,11 @@ SaveResult PatchSession::save_current_patch_as_impl(
       return SaveResult::error("Failed to save patch");
     }
 
-    written = with_save_extension(std::move(answer.path), formats, extension);
-    auto patch_to_write = written_patch();
-    patch_to_write.name = written.stem().string();
-    if (!patches::write_patch(patch_to_write, written)) {
+    written =
+        with_save_extension(std::move(answer.path), formats, request.extension);
+    auto patch = written_patch();
+    patch.name = written.stem().string();
+    if (!patches::write_patch(patch, written)) {
       return SaveResult::error("Failed to write " + written.string());
     }
     preferences_.set_last_save_directory(written.parent_path());
@@ -171,18 +119,19 @@ SaveResult PatchSession::save_current_patch_as_impl(
   repository_->refresh();
   // Read back, so the editor holds what the format kept.
   const auto loaded = formats::load_patch_from_file(written);
+  auto &document = active_document();
   if (loaded.status == formats::PatchLoadStatus::Success &&
       loaded.patches.size() == 1) {
     set_current_patch(loaded.patches.front(), written);
   } else {
-    current_patch().name = written.stem().string();
-    set_current_patch_path(written);
-    mark_as_clean();
-    remember_disk_time(active_document());
+    document.patch().name = written.stem().string();
+    set_document_path(document, written);
+    document.mark_as_clean();
+    remember_disk_time(document);
   }
   // In a bank or package the browser lists the patch below the file.
-  if (const auto *entry = find_entry(current_patch_path())) {
-    set_current_patch_selection_path(entry->relative_path);
+  if (const auto *entry = find_entry(document.path())) {
+    set_document_selection_path(document, entry->relative_path);
   }
   return SaveResult::success(written);
 }
@@ -248,46 +197,14 @@ SaveResult PatchSession::create_folder_in(const std::filesystem::path &parent,
   return SaveResult::success(target);
 }
 
-std::vector<SaveFormatInfo> PatchSession::save_formats() const {
+std::vector<formats::SaveFormatInfo> PatchSession::save_formats() const {
   return formats::PatchRegistry::instance().save_formats();
 }
 
-bool PatchSession::can_save_in_place() const {
-  return can_save_in_place(active_document());
-}
-
 bool PatchSession::can_save_in_place(const PatchDocument &document) const {
-  const auto folder = writable_source_folder(document);
-  if (!folder) {
-    return false;
-  }
-  return patches::can_overwrite_in_place(
-      repository_->to_absolute_path(document.path()));
-}
-
-bool PatchSession::current_patch_is_user_patch() const {
-  return is_user_patch(active_document());
-}
-
-bool PatchSession::is_user_patch(const PatchDocument &document) const {
-  if (document.path().empty()) {
-    return false;
-  }
-  return can_save_in_place(document);
-}
-
-const char *PatchSession::save_label_for(bool is_user_patch) const {
-  return save_label_for(active_document(), is_user_patch);
-}
-
-const char *PatchSession::save_label_for(const PatchDocument &document,
-                                         bool is_user_patch) const {
-  if (!is_user_patch) {
-    return "Save As...";
-  }
-  // Saving a .ginpkg adds a version rather than replacing the file.
-  return lowercase_extension(document.path()) == ".ginpkg" ? "Save Version"
-                                                           : "Overwrite";
+  return writable_source_folder(document) &&
+         patches::can_overwrite_in_place(
+             repository_->to_absolute_path(document.path()));
 }
 
 } // namespace patches

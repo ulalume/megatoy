@@ -4,6 +4,7 @@
 
 #include "gui/components/patch_selector.hpp"
 #include "gui/components/patch_tree_view.hpp"
+#include "patches/save_controls.hpp"
 #include "support/app_ui.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/library_app.hpp"
@@ -142,7 +143,10 @@ TEST_CASE("the menu saves, picks an icon and removes a folder") {
   frame(ctx);
   frame(ctx);
 
-  point_at_item(ctx, 1, app.session.save_label_for(true));
+  point_at_item(
+      ctx, 1,
+      patches::save_controls(app.session, app.session.active_document())
+          .save_label);
   CHECK(app.session.is_modified());
   click(ctx, ImGuiMouseButton_Left);
   CHECK(!app.session.is_modified());

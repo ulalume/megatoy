@@ -1,12 +1,9 @@
 #include "patch_session.hpp"
 
-#include "formats/patch_loader.hpp"
 #include "platform/host.hpp"
-#include "platform/platform_config.hpp"
 #include <algorithm>
 #include <iterator>
 #include <utility>
-
 
 namespace patches {
 
@@ -30,34 +27,14 @@ PatchSession::file_identity(const std::string &relative_path) const {
                                 : relative_path;
 }
 
-std::optional<DocumentId> PatchSession::find_document_by_selection_path(
-    const std::filesystem::path &path) const {
-  const auto identity = file_identity(selection_key(path));
-  if (identity.empty()) {
-    return std::nullopt;
-  }
-  for (const auto &document : documents_) {
-    if (file_identity(document->selection_path()) == identity) {
-      return document->id();
-    }
-  }
-  return std::nullopt;
-}
-
 DocumentId PatchSession::open_document(
     const ym2612::Patch &patch, const std::filesystem::path &source_path,
     const std::filesystem::path &selection_path, bool pinned) {
   auto &document = create_document(pinned);
-  assign_patch(document, patch, source_path, RememberPatchPath::No);
+  assign_patch(document, patch, source_path);
   if (!selection_path.empty()) {
     set_document_selection_path(document, selection_path);
   }
-  return document.id();
-}
-
-DocumentId PatchSession::open_default_document(bool pinned) {
-  auto &document = create_document(pinned);
-  assign_default_patch(document);
   return document.id();
 }
 
@@ -67,14 +44,12 @@ DocumentId PatchSession::open_new_document() {
   return place_document(patch, {}, {}, /*pinned=*/true);
 }
 
-std::optional<DocumentId> PatchSession::open_entry(const PatchEntry &entry,
-                                                   bool pinned) {
-  ym2612::Patch patch;
-  if (!repository_->load_patch(entry, patch)) {
-    return std::nullopt;
+DocumentId PatchSession::show(PatchDocument &document, bool pinned) {
+  activate(document.id());
+  if (pinned) {
+    document.set_pinned(true);
   }
-  return open_document(patch, source_path_of(entry), entry.relative_path,
-                       pinned);
+  return document.id();
 }
 
 std::optional<DocumentId> PatchSession::preview_document_id() const {
@@ -122,7 +97,7 @@ PatchSession::place_document(const ym2612::Patch &patch,
   }
   target->set_pinned(pinned);
   activate(target->id());
-  assign_patch(*target, patch, source_path, RememberPatchPath::Yes);
+  assign_patch(*target, patch, source_path);
   if (!selection_path.empty()) {
     set_document_selection_path(*target, selection_path);
   }
@@ -133,12 +108,13 @@ PatchSession::place_document(const ym2612::Patch &patch,
 std::optional<DocumentId>
 PatchSession::open_or_activate(const PatchEntry &entry, bool pinned,
                                bool reuse_preview) {
-  if (const auto open = find_document_by_selection_path(entry.relative_path)) {
-    activate(*open);
-    if (pinned) {
-      pin(*open);
+  const auto identity = file_identity(entry.relative_path);
+  if (!identity.empty()) {
+    for (const auto &document : documents_) {
+      if (file_identity(document->selection_path()) == identity) {
+        return show(*document, pinned);
+      }
     }
-    return open;
   }
   ym2612::Patch patch;
   if (!repository_->load_patch(entry, patch)) {
@@ -157,11 +133,7 @@ PatchSession::open_or_activate_patch(const ym2612::Patch &patch,
     for (const auto &document : documents_) {
       if (file_identity(document->path()) == identity &&
           same_sound(document->original_patch(), patch)) {
-        activate(document->id());
-        if (pinned) {
-          document->set_pinned(true);
-        }
-        return document->id();
+        return show(*document, pinned);
       }
     }
   }
@@ -214,30 +186,16 @@ bool PatchSession::restore_open_documents() {
   bool have_preview = false;
   for (std::size_t i = 0; i < records.size(); ++i) {
     const auto *entry = find_entry(records[i].path);
-    const std::filesystem::path recorded = records[i].path;
-    ym2612::Patch patch;
-    if (entry != nullptr) {
-      if (!repository_->load_patch(*entry, patch)) {
-        continue;
-      }
-    } else {
-      // A file opened from outside the workspace is not in the tree.
-      if (!recorded.is_absolute()) {
-        continue;
-      }
-      auto loaded = formats::load_patch_from_file(recorded);
-      if (loaded.status != formats::PatchLoadStatus::Success ||
-          loaded.patches.empty()) {
-        continue;
-      }
-      patch = std::move(loaded.patches[0]);
+    const auto patch = read_document_file(*repository_, entry, records[i].path);
+    if (!patch) {
+      continue;
     }
     const bool pinned = records[i].pinned || have_preview;
     have_preview = have_preview || !pinned;
     const auto id = entry != nullptr
-                        ? open_document(patch, source_path_of(*entry),
+                        ? open_document(*patch, source_path_of(*entry),
                                         entry->relative_path, pinned)
-                        : open_document(patch, recorded, {}, pinned);
+                        : open_document(*patch, records[i].path, {}, pinned);
     if (!first) {
       first = id;
     }
@@ -268,15 +226,13 @@ bool PatchSession::can_close_document(DocumentId id) const {
 }
 
 bool PatchSession::close_document(DocumentId id) {
-  const auto found =
-      std::find_if(documents_.begin(), documents_.end(),
-                   [id](const auto &document) { return document->id() == id; });
-  if (found == documents_.end()) {
+  if (find_document(id) == nullptr) {
     return false;
   }
   if (documents_.size() == 1) {
-    const auto replacement = open_default_document(/*pinned=*/false);
-    activate(replacement);
+    auto &replacement = create_document(/*pinned=*/false);
+    assign_default_patch(replacement);
+    activate(replacement.id());
   }
   const auto it =
       std::find_if(documents_.begin(), documents_.end(),

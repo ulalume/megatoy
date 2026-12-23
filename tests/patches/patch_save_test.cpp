@@ -118,7 +118,7 @@ TEST_CASE("ginpkg versions appear as container items") {
   env.session.set_current_patch_path(version.source_relative_path);
   CHECK(env.session.current_patch_selection_path() ==
         version.source_relative_path + "/latest");
-  env.session.set_current_patch_selection_path(version.relative_path);
+  CHECK(env.session.open_or_activate(version, /*pinned=*/true));
   CHECK(env.session.current_patch_path() == version.source_relative_path);
   CHECK(env.session.current_patch_selection_path() == version.relative_path);
   const auto snapshot = env.session.capture_snapshot();
@@ -139,11 +139,11 @@ TEST_CASE("save in place rules") {
 
   // A .dmp in a writable workspace folder is a single patch we can rewrite.
   env.session.set_current_patch_path(saved.path);
-  CHECK(env.session.can_save_in_place());
+  CHECK(env.session.can_save_in_place(env.session.active_document()));
 
   // A patch with no file behind it has to go through Save As.
   env.session.set_current_patch_path({});
-  CHECK(!env.session.can_save_in_place());
+  CHECK(!env.session.can_save_in_place(env.session.active_document()));
 
   // So does one instrument taken out of a bank: rewriting the file would
   // discard every other instrument in it.
@@ -152,7 +152,7 @@ TEST_CASE("save in place rules") {
       ".mml", env.session.current_patch(), bank));
   repository.refresh();
   env.session.set_current_patch_path(bank);
-  CHECK(!env.session.can_save_in_place());
+  CHECK(!env.session.can_save_in_place(env.session.active_document()));
 }
 
 TEST_CASE("create patch in folder") {

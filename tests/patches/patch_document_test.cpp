@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +14,30 @@ namespace fs = std::filesystem;
 namespace {
 
 using session_tests::LaunchedEnvironment;
+
+/// Opens `entry` behind the document that is active.
+patches::DocumentId open_behind(patches::PatchSession &session,
+                                const patches::PatchEntry &entry) {
+  const auto active = session.active_document_id();
+  const auto opened = session.open_or_activate(entry, /*pinned=*/true,
+                                               /*reuse_preview=*/false);
+  CHECK(opened.has_value());
+  CHECK(session.activate(active));
+  return opened.value_or(0);
+}
+
+/// The one document open as a preview, if any.
+std::optional<patches::DocumentId>
+preview_of(const patches::PatchSession &session) {
+  std::optional<patches::DocumentId> preview;
+  for (const auto &document : session.documents()) {
+    if (!document->pinned()) {
+      CHECK(!preview);
+      preview = document->id();
+    }
+  }
+  return preview;
+}
 
 TEST_CASE("open activate close") {
   LaunchedEnvironment env;
@@ -54,7 +79,7 @@ TEST_CASE("open activate close") {
   CHECK(!session.close_document(9999));
 
   // Ids are never handed out twice.
-  const auto fifth = session.open_default_document();
+  const auto fifth = session.open_document(make_patch(6), {});
   CHECK(fifth != first);
   CHECK(fifth != second);
   CHECK(fifth != third);
@@ -111,20 +136,19 @@ TEST_CASE("find by selection path") {
   add_patch(cold, 2);
   session.repository().refresh();
 
-  const auto warm_id = session.open_entry(env.entry_at(warm));
-  CHECK(warm_id.has_value());
-  CHECK(session.find_document(*warm_id)->path() == env.relative(warm));
-  CHECK(session.find_document(*warm_id)->patch().name == "warm");
-  CHECK(!session.find_document(*warm_id)->is_modified());
+  const auto warm_id = open_behind(session, env.entry_at(warm));
+  CHECK(session.find_document(warm_id)->path() == env.relative(warm));
+  CHECK(session.find_document(warm_id)->patch().name == "warm");
+  CHECK(!session.find_document(warm_id)->is_modified());
 
-  CHECK(session.find_document_by_selection_path(env.relative(warm)) == warm_id);
-  CHECK(session.find_document_by_selection_path(warm) == warm_id);
-  CHECK(!session.find_document_by_selection_path(env.relative(cold)));
-  CHECK(!session.find_document_by_selection_path({}));
+  CHECK(session.open_path(env.relative(warm), true) == warm_id);
+  CHECK(session.open_path(warm, true) == warm_id);
+  CHECK(session.open_path(env.relative(cold), true) != warm_id);
+  CHECK(!session.open_path({}, true));
 
   // A fresh document without a file matches nothing either.
   session.open_document(make_patch(3), {});
-  CHECK(!session.find_document_by_selection_path({}));
+  CHECK(!session.open_path({}, true));
 }
 
 TEST_CASE("modified per document") {
@@ -144,7 +168,7 @@ TEST_CASE("modified per document") {
   CHECK(session.is_modified());
   CHECK(session.modified_document_count() == 2);
 
-  session.mark_as_clean();
+  session.active_document().mark_as_clean();
   CHECK(session.modified_document_count() == 1);
   session.mark_all_clean();
   CHECK(session.modified_document_count() == 0);
@@ -161,18 +185,17 @@ TEST_CASE("rename and move follow inactive documents") {
   session.repository().refresh();
 
   // The active document is somewhere else entirely.
-  CHECK(session.load_patch_from_entry(env.entry_at(env.folder / "lead.dmp")));
+  CHECK(session.open_or_activate(env.entry_at(env.folder / "lead.dmp"),
+                                 /*pinned=*/true));
   const auto active_path = session.current_patch_path();
   CHECK(env.preferences.last_patch_path() == active_path);
 
-  const auto warm = session.open_entry(env.entry_at(pads / "warm.dmp"));
-  CHECK(warm.has_value());
+  const auto warm = open_behind(session, env.entry_at(pads / "warm.dmp"));
 
   CHECK(session.rename_patch(env.entry_at(pads), "warm pads"));
   const auto renamed = env.folder / "warm pads" / "warm.dmp";
-  CHECK(session.find_document(*warm)->path() == env.relative(renamed));
-  CHECK(session.find_document(*warm)->selection_path() ==
-        env.relative(renamed));
+  CHECK(session.find_document(warm)->path() == env.relative(renamed));
+  CHECK(session.find_document(warm)->selection_path() == env.relative(renamed));
   CHECK(session.current_patch_path() == active_path);
   // The remembered path belongs to the active document.
   CHECK(env.preferences.last_patch_path() == active_path);
@@ -181,29 +204,28 @@ TEST_CASE("rename and move follow inactive documents") {
                            env.entry_at(shelf)));
   const auto moved = shelf / "warm pads" / "warm.dmp";
   CHECK(fs::exists(moved));
-  CHECK(session.find_document(*warm)->path() == env.relative(moved));
+  CHECK(session.find_document(warm)->path() == env.relative(moved));
   CHECK(session.current_patch_path() == active_path);
   CHECK(env.preferences.last_patch_path() == active_path);
 
   // Renaming the file itself renames the patch in that document only.
   CHECK(session.rename_patch(env.entry_at(moved), "warmer"));
   const auto warmer = shelf / "warm pads" / "warmer.dmp";
-  CHECK(session.find_document(*warm)->path() == env.relative(warmer));
-  CHECK(session.find_document(*warm)->patch().name == "warmer");
-  CHECK(!session.find_document(*warm)->is_modified());
+  CHECK(session.find_document(warm)->path() == env.relative(warmer));
+  CHECK(session.find_document(warm)->patch().name == "warmer");
+  CHECK(!session.find_document(warm)->is_modified());
   CHECK(session.current_patch().name == "lead");
 
   // A package opens like a folder in the browser and is a file all the same.
   add_patch(shelf / "drums.ginpkg", 5);
   session.repository().refresh();
   const auto drums = env.entry_at(shelf / "drums.ginpkg");
-  const auto latest = session.open_entry(drums.children.front());
-  CHECK(latest.has_value());
+  const auto latest = open_behind(session, drums.children.front());
   CHECK(session.rename_patch(drums, "kit"));
   const auto kit = shelf / "kit.ginpkg";
   CHECK(fs::exists(kit));
-  CHECK(session.find_document(*latest)->path() == env.relative(kit));
-  CHECK(session.find_document(*latest)->selection_path() ==
+  CHECK(session.find_document(latest)->path() == env.relative(kit));
+  CHECK(session.find_document(latest)->selection_path() ==
         env.relative(kit) + "/latest");
 }
 
@@ -216,14 +238,13 @@ TEST_CASE("delete clears every document showing it") {
   add_patch(kept, 2);
   session.repository().refresh();
 
-  CHECK(session.load_patch_from_entry(env.entry_at(kept)));
-  const auto inactive = session.open_entry(env.entry_at(doomed));
-  CHECK(inactive.has_value());
+  CHECK(session.open_or_activate(env.entry_at(kept), /*pinned=*/true));
+  const auto inactive = open_behind(session, env.entry_at(doomed));
 
   CHECK(session.delete_patch(env.entry_at(doomed)));
   CHECK(!fs::exists(doomed));
-  CHECK(session.find_document(*inactive)->path().empty());
-  CHECK(session.find_document(*inactive)->selection_path().empty());
+  CHECK(session.find_document(inactive)->path().empty());
+  CHECK(session.find_document(inactive)->selection_path().empty());
   CHECK(session.current_patch_path() == env.relative(kept));
   CHECK(env.preferences.last_patch_path() == env.relative(kept));
 
@@ -244,15 +265,14 @@ TEST_CASE("workspace relabel follows every document") {
   const auto saved = other / "same.dmp";
   add_patch(saved, 4);
   session.repository().refresh();
-  const auto inactive = session.open_entry(env.entry_at(saved));
-  CHECK(inactive.has_value());
-  const auto before = session.find_document(*inactive)->path();
+  const auto inactive = open_behind(session, env.entry_at(saved));
+  const auto before = session.find_document(inactive)->path();
   session.set_current_patch_path(saved);
   CHECK(session.current_patch_path() == before);
 
   CHECK(env.preferences.remove_workspace_folder(env.folder));
   session.sync_workspace();
-  const auto after = session.find_document(*inactive)->path();
+  const auto after = session.find_document(inactive)->path();
   CHECK(after != before);
   CHECK(!after.empty());
   CHECK(session.repository().to_absolute_path(after) == saved);
@@ -316,7 +336,7 @@ TEST_CASE("preview is reused") {
   CHECK(session.active_document().selection_path() == env.relative(env.cold));
   CHECK(session.current_patch().instrument.algorithm == 2);
   CHECK(!session.is_modified());
-  CHECK(session.preview_document_id() == preview);
+  CHECK(preview_of(session) == preview);
 }
 
 TEST_CASE("open beside preview") {
@@ -332,7 +352,7 @@ TEST_CASE("open beside preview") {
   CHECK(session.documents().size() == 2);
   CHECK(session.active_document_id() == *cold);
   CHECK(session.find_document(*cold)->pinned());
-  CHECK(session.preview_document_id() == warm);
+  CHECK(preview_of(session) == warm);
   CHECK(session.find_document(*warm)->path() == env.relative(env.warm));
 }
 
@@ -447,7 +467,7 @@ TEST_CASE("a nested folder is folded into the outer one") {
 
   // Opening it again finds the same document.
   CHECK(session.open_or_activate(env.entry_at(lead), true) == opened);
-  CHECK(session.find_document_by_selection_path(lead) == opened);
+  CHECK(session.open_path(lead, true) == opened);
 }
 
 TEST_CASE("nesting saved earlier is folded when a session starts") {
@@ -505,7 +525,7 @@ TEST_CASE("open entry activates open document") {
   CHECK(session.active_document_id() == *warm);
   CHECK(session.documents().size() == 2);
   // The preview stays where it is.
-  CHECK(session.preview_document_id() == cold);
+  CHECK(preview_of(session) == cold);
   CHECK(session.find_document(*cold)->path() == env.relative(env.cold));
 }
 
@@ -525,7 +545,7 @@ TEST_CASE("modified preview is kept") {
   CHECK(session.find_document(*warm)->path() == env.relative(env.warm));
   CHECK(!session.find_document(*cold)->pinned());
   CHECK(session.active_document_id() == *cold);
-  CHECK(session.preview_document_id() == cold);
+  CHECK(preview_of(session) == cold);
 }
 
 TEST_CASE("pinning") {
@@ -536,7 +556,7 @@ TEST_CASE("pinning") {
   const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
   CHECK(warm.has_value());
   CHECK(session.find_document(*warm)->pinned());
-  CHECK(!session.preview_document_id());
+  CHECK(!preview_of(session));
 
   // A single click and then a double click on the same entry.
   const auto cold = session.open_or_activate(env.entry_at(env.cold), false);
@@ -554,13 +574,13 @@ TEST_CASE("pinning") {
   CHECK(session.documents().size() == 3);
   CHECK(session.pin(*lead));
   CHECK(!session.pin(9999));
-  CHECK(!session.preview_document_id());
+  CHECK(!preview_of(session));
 
   // Only one preview at a time: the next one opens beside the kept ones and
   // then keeps being reused.
   const auto again = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(again == warm);
-  CHECK(!session.preview_document_id());
+  CHECK(!preview_of(session));
   session.close_document(*warm);
   const auto preview = session.open_or_activate(env.entry_at(env.warm), false);
   CHECK(preview.has_value());
@@ -577,7 +597,7 @@ TEST_CASE("pinning") {
   session.current_patch().instrument.algorithm = 7;
   session.pin_modified_documents();
   CHECK(session.find_document(*preview)->pinned());
-  CHECK(!session.preview_document_id());
+  CHECK(!preview_of(session));
 }
 
 TEST_CASE("closing the last leaves a default preview") {
@@ -625,9 +645,9 @@ TEST_CASE("a file outside the workspace saves in place") {
   add_patch(outside, 5);
 
   const auto id = session.open_or_activate_patch(make_patch(5), outside, true);
-  CHECK(session.can_save_in_place());
-  CHECK(session.current_patch_is_user_patch());
-  CHECK(session.writable_source_folder() == outside.parent_path());
+  CHECK(session.can_save_in_place(session.active_document()));
+  CHECK(session.writable_source_folder(session.active_document()) ==
+        outside.parent_path());
 
   session.current_patch().instrument.algorithm = 2;
   CHECK(session.is_modified());
@@ -644,7 +664,7 @@ TEST_CASE("a file outside the workspace saves in place") {
   CHECK(session.restore_open_documents());
   CHECK(session.current_patch_path() == outside.generic_string());
   CHECK(session.current_patch().instrument.algorithm == 2);
-  CHECK(session.can_save_in_place());
+  CHECK(session.can_save_in_place(session.active_document()));
 }
 
 TEST_CASE("a file outside the workspace reports outside writes") {
@@ -701,7 +721,7 @@ TEST_CASE("a file outside the workspace keeps its path through a sync") {
   CHECK(session.current_patch_path() == outside.generic_string());
   session.sync_workspace();
   CHECK(session.current_patch_path() == outside.generic_string());
-  CHECK(session.can_save_in_place());
+  CHECK(session.can_save_in_place(session.active_document()));
 
   // Folding nested folders is a sync too, and it renames what is open.
   session.remember_open_documents();
@@ -725,7 +745,7 @@ TEST_CASE("an open package version survives a sync") {
   auto &document = *session.documents().back();
   CHECK(document.selection_path().ends_with("/latest"));
   CHECK(session.activate(document.id()));
-  session.set_current_patch_selection_path(env.relative(package) + "/older");
+  document.set_selection_path(env.relative(package) + "/older");
   const auto file_identity = document.path();
 
   session.sync_workspace();
@@ -748,10 +768,10 @@ TEST_CASE("presets and untitled do not save in place") {
   const auto preset =
       env.directories.paths().builtin_presets_root / "init.dmp";
   session.open_or_activate_patch(make_patch(5), preset, true);
-  CHECK(!session.can_save_in_place());
+  CHECK(!session.can_save_in_place(session.active_document()));
 
   session.open_new_document();
-  CHECK(!session.can_save_in_place());
+  CHECK(!session.can_save_in_place(session.active_document()));
 }
 
 TEST_CASE("new patch opens pinned") {
@@ -864,7 +884,8 @@ TEST_CASE("nothing to restore") {
 TEST_CASE("failed loads preserve unsaved contents and paths") {
   LaunchedEnvironment env;
   auto &session = env.session;
-  session.set_current_patch(make_patch(2), env.folder / "original.dmp");
+  session.open_or_activate_patch(make_patch(2), env.folder / "original.dmp",
+                                 /*pinned=*/false);
   session.current_patch().instrument.feedback = 5;
   const auto snapshot = session.capture_snapshot();
   const auto active = session.active_document_id();
@@ -872,9 +893,7 @@ TEST_CASE("failed loads preserve unsaved contents and paths") {
   patches::PatchEntry missing;
   missing.full_path = env.folder / "missing.dmp";
   missing.relative_path = env.relative(missing.full_path);
-  CHECK(!session.open_entry(missing));
   CHECK(!session.open_or_activate(missing, false));
-  CHECK(!session.load_patch_from_entry(missing));
   CHECK(!session.open_path(env.folder / "missing.dmp", true));
   CHECK(!session.restore_patch({}));
   CHECK(!session.restore_patch(missing.relative_path));
@@ -953,7 +972,7 @@ TEST_CASE("save as writes where the prompt answers") {
   });
 
   // Backing out of the dialog writes nothing.
-  CHECK(session.save_current_patch(".fui").is_cancelled());
+  CHECK(session.save_as({.extension = ".fui"}).is_cancelled());
   CHECK(asked == 1);
   CHECK(request.stem == "lead");
   CHECK(request.extension == ".fui");
@@ -968,7 +987,7 @@ TEST_CASE("save as writes where the prompt answers") {
   // A name without a format takes the one that was offered, and the patch is
   // named for its file.
   answer = {patches::SavePathAnswer::Status::Chosen, target / "bass"};
-  const auto result = session.save_current_patch(".dmp");
+  const auto result = session.save_as({.extension = ".dmp"});
   CHECK(result.is_success());
   CHECK(result.path == target / "bass.dmp");
   CHECK(fs::exists(target / "bass.dmp"));
@@ -999,7 +1018,8 @@ TEST_CASE("save as selects what it wrote") {
     CHECK(session.open_or_activate(env.entry_at(env.folder / "lead.dmp"),
                                    /*pinned=*/true));
 
-    const auto saved = session.save_current_patch_as(extension, "copy");
+    const auto saved =
+        session.save_as({.extension = extension, .stem = "copy"});
     CHECK(saved.is_success());
     auto listed = env.entry_at(saved.path);
     if (listed.is_directory) {
@@ -1038,7 +1058,8 @@ TEST_CASE("failed in place save preserves edits and the clean snapshot") {
   auto &session = env.session;
   const auto blocker = env.root / "blocker";
   write_text(blocker, "not a directory");
-  session.set_current_patch(make_patch(2), blocker / "bass.dmp");
+  session.open_or_activate_patch(make_patch(2), blocker / "bass.dmp",
+                                 /*pinned=*/false);
   const auto clean = session.capture_snapshot();
   session.current_patch().instrument.feedback = 6;
   const auto edited = session.capture_snapshot();
@@ -1079,7 +1100,7 @@ TEST_CASE("restore skips unreadable records and keeps only one preview") {
   CHECK(!a.pinned());
   CHECK(b.pinned());
   CHECK(session.active_document_id() == a.id());
-  CHECK(session.preview_document_id() == a.id());
+  CHECK(preview_of(session) == a.id());
   CHECK(env.preferences.last_patch_path() == a.path());
 }
 

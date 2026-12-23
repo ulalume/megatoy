@@ -5,9 +5,16 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace patches {
+
+/// What `entry` holds, or without one the file at `path` when it is absolute,
+/// as one outside the workspace is.
+std::optional<ym2612::Patch>
+read_document_file(const PatchRepository &repository, const PatchEntry *entry,
+                   const std::filesystem::path &path);
 
 /// Last observed writes and file contents for the open documents.
 class DocumentDiskVersions {

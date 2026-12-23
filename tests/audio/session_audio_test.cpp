@@ -41,7 +41,7 @@ TEST_CASE("performance commands do not dirty session") {
   CHECK(audio.initialize(44100));
 
   session.current_patch() = make_tone(20);
-  session.mark_as_clean();
+  session.active_document().mark_as_clean();
   session.apply_patch_to_audio();
   test_transport->render_ac_peak(64);
   CHECK(!session.is_modified());

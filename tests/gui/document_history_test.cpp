@@ -73,7 +73,7 @@ TEST_CASE("rejected operator paste preserves undo and redo") {
   auto &manager = context.services.history();
   manager.clear();
   session.current_patch().instrument.operators[0].attack_rate = 1;
-  session.mark_as_clean();
+  session.active_document().mark_as_clean();
   const auto original = session.capture_snapshot();
   auto &document = session.active_document();
   app::operator_edit(context, document).selection.select_only(0);
@@ -102,7 +102,7 @@ TEST_CASE("each document has its own history") {
 
   const auto first = session.active_document_id();
   session.current_patch().instrument.feedback = 1;
-  session.mark_as_clean();
+  session.active_document().mark_as_clean();
   ym2612::Patch other;
   other.instrument.algorithm = 2;
   const auto second = session.open_document(other, {});

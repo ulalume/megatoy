@@ -10,6 +10,25 @@
 
 namespace patches {
 
+std::optional<ym2612::Patch>
+read_document_file(const PatchRepository &repository, const PatchEntry *entry,
+                   const std::filesystem::path &path) {
+  if (entry != nullptr) {
+    ym2612::Patch patch;
+    return repository.load_patch(*entry, patch) ? std::optional(patch)
+                                                : std::nullopt;
+  }
+  if (!path.is_absolute()) {
+    return std::nullopt;
+  }
+  auto loaded = formats::load_patch_from_file(path);
+  if (loaded.status != formats::PatchLoadStatus::Success ||
+      loaded.patches.empty()) {
+    return std::nullopt;
+  }
+  return std::move(loaded.patches[0]);
+}
+
 void DocumentDiskVersions::remember(const PatchDocument &document) {
   if (document.path().empty()) {
     disk_times_.erase(document.id());
@@ -55,32 +74,22 @@ DocumentDiskVersions::take(const Documents &documents) {
         lowercase_extension(document->path()));
     const bool multi_patch =
         format && formats::adapter::is_multi_patch(*format);
-    ym2612::Patch patch;
-    if (entry != nullptr) {
-      if (!repository_.load_patch(*entry, patch)) {
-        continue;
-      }
-    } else {
-      // A file outside the workspace is not in the tree. An instrument picked
-      // from a bank out there cannot be found again by its path.
-      if (multi_patch ||
-          !std::filesystem::path(document->path()).is_absolute()) {
-        continue;
-      }
-      auto loaded = formats::load_patch_from_file(absolute);
-      if (loaded.status != formats::PatchLoadStatus::Success ||
-          loaded.patches.empty()) {
-        continue;
-      }
-      patch = std::move(loaded.patches[0]);
+    // An instrument picked from a bank outside the workspace cannot be found
+    // again by its path.
+    if (entry == nullptr && multi_patch) {
+      continue;
+    }
+    auto patch = read_document_file(repository_, entry, document->path());
+    if (!patch) {
+      continue;
     }
     // Named as opening the file names it, so only a change in the file
     // itself tells it apart.
     if (!multi_patch) {
-      patch.name = absolute.stem().string();
+      patch->name = absolute.stem().string();
     }
-    if (patch != document->original_patch()) {
-      versions.push_back({document->id(), std::move(patch)});
+    if (*patch != document->original_patch()) {
+      versions.push_back({document->id(), std::move(*patch)});
     } else {
       document->set_disk_version(std::nullopt);
     }

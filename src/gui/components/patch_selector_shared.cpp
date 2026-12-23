@@ -14,6 +14,7 @@
 #include "patch_tree_view.hpp"
 #include "patches/patch_entry_actions.hpp"
 #include "patches/patch_filter.hpp"
+#include "patches/save_controls.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/trash.hpp"
 #include "star_rating.hpp"
@@ -81,7 +82,9 @@ void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
     }
     if (actions.save_current) {
       ImGui::BeginDisabled(!actions.save_enabled);
-      if (ImGui::MenuItem(session.save_label_for(true))) {
+      if (ImGui::MenuItem(
+              patches::save_controls(session, session.active_document())
+                  .save_label)) {
         library.after_tree = [&session] { app::save_in_place(session); };
       }
       ImGui::EndDisabled();

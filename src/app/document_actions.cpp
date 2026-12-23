@@ -222,7 +222,7 @@ void save_and_close_document(AppContext &ctx, patches::DocumentId document) {
   }
   activate_document(ctx, document);
   reveal_document(ctx, document);
-  if (!session.can_save_in_place()) {
+  if (!session.can_save_in_place(session.active_document())) {
     ctx.state.save_as_state.requested = true;
     return;
   }

@@ -93,24 +93,20 @@ void ask_save_to_storage(const patches::PatchSession &session,
   dialog.folder = patches::save_as_initial_folder(
       patches::save_as_folder_choices(
           session.repository().workspace().folders()),
-      session.writable_source_folder().value_or(
-          platform::web::default_workspace_folder()));
+      session.writable_source_folder(session.active_document())
+          .value_or(platform::web::default_workspace_folder()));
   dialog.requested = true;
 }
 
 void save_to_storage(patches::PatchSession &session,
                      const AppState::PatchSaveDialogState &answer) {
-  announce_save(session,
-                answer.overwrites
-                    ? session.save_current_patch_as_in_forced(
-                          answer.folder, answer.extension, answer.stem)
-                    : session.save_current_patch_as_in(
-                          answer.folder, answer.extension, answer.stem));
+  announce_save(session, session.save_as({answer.folder, answer.extension,
+                                          answer.stem, answer.overwrites}));
 }
 #else
 void save_as(patches::PatchSession &session) {
   announce_save(session,
-                session.save_current_patch_as(suggested_extension(session)));
+                session.save_as({.extension = suggested_extension(session)}));
 }
 #endif
 

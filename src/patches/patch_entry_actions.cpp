@@ -32,8 +32,8 @@ EntryMenuActions entry_menu_actions(const PatchSession &session,
                                session.can_create_patch_in(entry.full_path);
   actions.create_patch = writable_folder;
   actions.create_folder = writable_folder;
-  actions.save_current =
-      actions.is_current && session.current_patch_is_user_patch();
+  actions.save_current = actions.is_current &&
+                         session.can_save_in_place(session.active_document());
   actions.save_enabled = session.is_modified();
   actions.download_folder = entry.is_directory && web;
   actions.download_patch = is_patch && web;

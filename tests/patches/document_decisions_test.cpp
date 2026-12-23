@@ -12,8 +12,6 @@ void check_document(session_tests::Environment &env,
   auto &session = env.session;
   session.mark_all_clean();
   CHECK(session.can_save_in_place(document) == in_place);
-  CHECK(session.is_user_patch(document) == in_place);
-  CHECK(std::string(session.save_label_for(document, in_place)) == label);
   const auto clean = patches::save_controls(session, document);
   CHECK(clean.saves_in_place == in_place);
   CHECK(clean.show_save_as == in_place);
@@ -67,9 +65,9 @@ TEST_CASE("document flows") {
   CHECK(!session.can_close_document(0));
   CHECK(!app::exit_confirmation(session).show_unsaved_changes_dialog);
   CHECK(session.current_patch_path().empty());
-  CHECK(!session.can_save_in_place());
-  CHECK(!session.current_patch_is_user_patch());
-  CHECK(std::string(session.save_label_for(false)) == "Save As...");
+  CHECK(!session.can_save_in_place(session.active_document()));
+  CHECK(std::string(patches::save_controls(session, session.active_document())
+                        .save_label) == "Save As...");
 
   auto &untitled = env.open({});
   CHECK(patches::document_label(untitled) == "Untitled");
@@ -80,9 +78,9 @@ TEST_CASE("document flows") {
   // The only changed document need not be the active one.
   CHECK(session.active_document_id() != writable.id());
   CHECK(session.activate(writable.id()));
-  CHECK(session.can_save_in_place());
-  CHECK(session.current_patch_is_user_patch());
-  CHECK(std::string(session.save_label_for(true)) == "Overwrite");
+  CHECK(session.can_save_in_place(session.active_document()));
+  CHECK(std::string(patches::save_controls(session, session.active_document())
+                        .save_label) == "Overwrite");
 
   auto &package = env.open(env.folder / "versions.ginpkg");
   check_document(env, package, true, "Save Version");
