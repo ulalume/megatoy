@@ -83,10 +83,10 @@ TEST_CASE("container parse cache invalidates on change") {
                                           /*writable=*/true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 1);
+  CHECK(storage.containers_parsed() == 1);
   tree.clear();
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 1);
+  CHECK(storage.containers_parsed() == 1);
 
   save_version("fourth");
   repository.refresh();
@@ -96,7 +96,7 @@ TEST_CASE("container parse cache invalidates on change") {
 
   tree.clear();
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 2);
+  CHECK(storage.containers_parsed() == 2);
   CHECK(tree.size() == 1);
   CHECK(tree.front().children.size() == 1);
   CHECK(tree.front().children.front().full_path == package);

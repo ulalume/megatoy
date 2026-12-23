@@ -46,8 +46,8 @@ void scan_and_warm(const std::filesystem::path &folder,
                                  /*writable=*/true, cache);
   storage.set_scan_observer([&progress, &storage](const auto &) {
     progress.files_seen.fetch_add(1, std::memory_order_relaxed);
-    progress.containers_parsed.store(
-        storage.container_parse_count_for_testing(), std::memory_order_relaxed);
+    progress.containers_parsed.store(storage.containers_parsed(),
+                                     std::memory_order_relaxed);
     return !progress.cancel.load(std::memory_order_relaxed);
   });
 
@@ -56,7 +56,7 @@ void scan_and_warm(const std::filesystem::path &folder,
   std::vector<PatchEntry> discarded;
   storage.append_entries(discarded);
 
-  progress.containers_parsed.store(storage.container_parse_count_for_testing(),
+  progress.containers_parsed.store(storage.containers_parsed(),
                                    std::memory_order_relaxed);
   progress.finished.store(true, std::memory_order_release);
 }

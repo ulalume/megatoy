@@ -6,7 +6,6 @@
 #include "formats/patch_io.hpp"
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/import_pipeline.hpp"
-#include "patches/persistent_parse_cache.hpp"
 #include "platform/file_system.hpp"
 #include <algorithm>
 #include <system_error>
@@ -16,10 +15,14 @@ namespace patches {
 
 FilesystemPatchStorage::FilesystemPatchStorage(
     std::filesystem::path root, std::string root_label, bool writable,
-    PersistentParseCache *persistent_cache,
+    PersistentParseCache *parse_cache,
     std::filesystem::path metadata_overlay_file)
     : root_(std::move(root)), root_label_(std::move(root_label)),
-      writable_(writable), persistent_cache_(persistent_cache) {
+      writable_(writable),
+      own_cache_(parse_cache == nullptr
+                     ? std::make_unique<PersistentParseCache>()
+                     : nullptr),
+      parse_cache_(parse_cache == nullptr ? *own_cache_ : *parse_cache) {
   if (!writable_ && !metadata_overlay_file.empty()) {
     overlay_ =
         std::make_unique<MetadataOverlay>(std::move(metadata_overlay_file));
@@ -33,7 +36,6 @@ bool FilesystemPatchStorage::owns(const std::string &relative_path) const {
 
 void FilesystemPatchStorage::append_entries(
     std::vector<PatchEntry> &tree) const {
-  seen_container_paths_.clear();
   scan_aborted_ = false;
 
   PatchEntry root_entry;
@@ -49,16 +51,6 @@ void FilesystemPatchStorage::append_entries(
   if (std::filesystem::is_directory(root_, ec)) {
     root_entry.holds_nothing =
         scan_directory(root_, root_entry.children, root_label_);
-  }
-  // An aborted walk never reached the rest of the tree, so its record of what
-  // is still on disk is not one to evict from.
-  for (auto it = parse_cache_.begin();
-       !scan_aborted_ && it != parse_cache_.end();) {
-    if (!seen_container_paths_.contains(it->first)) {
-      it = parse_cache_.erase(it);
-    } else {
-      ++it;
-    }
   }
   tree.push_back(std::move(root_entry));
 }
@@ -315,45 +307,29 @@ bool FilesystemPatchStorage::scan_container(PatchEntry &file) const {
   std::error_code ec;
   const auto path =
       std::filesystem::absolute(file.full_path, ec).lexically_normal();
-  seen_container_paths_.insert(path);
-
   std::error_code size_error;
   std::error_code time_error;
   const auto size = std::filesystem::file_size(path, size_error);
   const auto modified = std::filesystem::last_write_time(path, time_error);
   const bool has_identity = !size_error && !time_error;
-  const auto cached = parse_cache_.find(path);
-  if (cached != parse_cache_.end()) {
-    if (has_identity && cached->second.file_size == size &&
-        cached->second.modified == modified) {
-      file = cached->second.subtree;
-      return true;
-    }
-    parse_cache_.erase(cached);
-  }
 
   const auto warmed = import_pipeline::take_warmed_container(path);
-  if (!warmed && has_identity && persistent_cache_) {
-    if (auto persistent =
-            persistent_cache_->lookup(path, size, modified, root_label_)) {
-      file = std::move(*persistent);
-      parse_cache_.insert_or_assign(path,
-                                    ParseCacheEntry{size, modified, file});
-      return true;
-    }
-  }
   if (!warmed) {
-    ++container_parse_count_;
+    if (has_identity) {
+      if (auto parsed =
+              parse_cache_.lookup(path, size, modified, root_label_)) {
+        file = std::move(*parsed);
+        return true;
+      }
+    }
+    ++containers_parsed_;
   }
   file.children = list_items(file, warmed.get());
   if (file.children.empty()) {
     return false;
   }
   if (has_identity) {
-    parse_cache_.insert_or_assign(path, ParseCacheEntry{size, modified, file});
-    if (persistent_cache_) {
-      persistent_cache_->store(path, size, modified, root_label_, file);
-    }
+    parse_cache_.store(path, size, modified, root_label_, file);
   }
   return true;
 }

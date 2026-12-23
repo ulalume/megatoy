@@ -3,16 +3,19 @@
 #include "patches/patch_repository.hpp"
 #include <cstdint>
 #include <filesystem>
+#include <list>
 #include <mutex>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 
 namespace patches {
 
+/// What the banks and packages hold as they were last parsed, kept in a file
+/// once load() has named one. Safe to use from several threads.
 class PersistentParseCache {
 public:
+  /// How many the file keeps, the last used ones.
   static constexpr std::size_t kMaxEntries = 2048;
 
   void load(std::filesystem::path file_path);
@@ -21,32 +24,36 @@ public:
   std::optional<PatchEntry> lookup(const std::filesystem::path &absolute_path,
                                    std::uintmax_t file_size,
                                    std::filesystem::file_time_type modified,
-                                   std::string_view root_label);
+                                   const std::string &root_label);
   void store(const std::filesystem::path &absolute_path,
              std::uintmax_t file_size, std::filesystem::file_time_type modified,
-             std::string_view root_label, const PatchEntry &subtree);
+             const std::string &root_label, const PatchEntry &subtree);
 
+  /// Whether save() has anything to write. A lookup alone changes only when
+  /// an entry was last used, which goes to the file with the next store().
   bool dirty() const;
 
-private:
+  /// An entry as the file has it.
   struct Entry {
-    std::uintmax_t file_size = 0;
-    std::int64_t modified_ms = 0;
-    std::string root_label;
+    std::string path;
+    std::string label;
+    std::uintmax_t size = 0;
+    std::int64_t mtime_ms = 0;
+    /// In seconds.
     std::int64_t last_used = 0;
-    std::uint64_t access_order = 0;
     PatchEntry subtree;
   };
 
-  static std::int64_t
-  modified_milliseconds(std::filesystem::file_time_type modified);
-  static std::int64_t current_time_seconds();
-  void prune_locked();
+private:
+  void put(Entry entry);
 
   mutable std::mutex mutex_;
   std::filesystem::path file_path_;
-  std::unordered_map<std::string, Entry> entries_;
-  std::uint64_t next_access_order_ = 0;
+  /// The one used longest ago first.
+  std::list<Entry> entries_;
+  /// entries_ by label and path: a file is listed once by each folder it is
+  /// in.
+  std::unordered_map<std::string, std::list<Entry>::iterator> by_key_;
   bool dirty_ = false;
 };
 

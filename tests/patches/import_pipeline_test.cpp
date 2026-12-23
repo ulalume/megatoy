@@ -239,7 +239,7 @@ TEST_CASE("a validated package is not parsed again by the first scan") {
   patches::FilesystemPatchStorage storage(root, "warm", true);
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
-  CHECK(storage.container_parse_count_for_testing() == 0);
+  CHECK(storage.containers_parsed() == 0);
   CHECK(!tree.empty());
 }
 
