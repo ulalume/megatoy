@@ -161,6 +161,16 @@ TEST_CASE("a damaged ginpkg lists the versions it holds") {
   CHECK(patch.name == "third");
 }
 
+TEST_CASE("a failed save names the file from its folder on") {
+  LaunchedEnvironment env;
+  const auto file = env.folder / "blocked.dmp";
+  std::filesystem::create_directories(file / "taken");
+  set_file(env.session, file);
+  const auto failed = env.session.save_current_patch();
+  CHECK(failed.is_error());
+  CHECK(failed.error_message == "Failed to write patches/blocked.dmp");
+}
+
 // Save must not overwrite a file it cannot safely rewrite.
 TEST_CASE("save in place rules") {
   LaunchedEnvironment env;

@@ -1,7 +1,6 @@
 #include "app/save_actions.hpp"
 
 #include "core/status.hpp"
-#include "patches/patch_display.hpp"
 #include "patches/patch_repository.hpp"
 #include "patches/patch_session.hpp"
 #include "patches/save_as_dialog.hpp"
@@ -17,7 +16,7 @@ namespace {
 void announce_save(const patches::PatchSession &session,
                    const patches::SaveResult &result) {
   if (result.is_success()) {
-    megatoy::status::success("Saved " + saved_path_label(session, result.path));
+    megatoy::status::success("Saved " + session.path_label(result.path));
   } else if (!result.is_cancelled()) {
     megatoy::status::error(result.error_message.empty() ? "Failed to save patch"
                                                         : result.error_message);
@@ -45,13 +44,6 @@ std::string suggested_stem(const patches::PatchSession &session) {
 #endif
 
 } // namespace
-
-std::string saved_path_label(const patches::PatchSession &session,
-                             const std::filesystem::path &path) {
-  const auto relative = session.repository().to_relative_path(path);
-  return patches::display_preset_path(
-      session.repository().display_path(relative.generic_string()));
-}
 
 void save_in_place(patches::PatchSession &session) {
   announce_save(session, session.save_current_patch());

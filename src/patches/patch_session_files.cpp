@@ -2,6 +2,7 @@
 
 #include "core/files.hpp"
 #include "formats/patch_io.hpp"
+#include "patches/patch_display.hpp"
 #include "patches/patch_write.hpp"
 #include "platform/platform_config.hpp"
 #include <utility>
@@ -28,6 +29,11 @@ PatchSession::writable_source_folder(const PatchDocument &document) const {
              : std::optional(folder);
 }
 
+std::string PatchSession::path_label(const std::filesystem::path &path) const {
+  return display_preset_path(repository_->display_path(
+      repository_->to_relative_path(path).generic_string()));
+}
+
 SaveResult PatchSession::save_current_patch() {
   auto &document = active_document();
   if (!can_save_in_place(document)) {
@@ -37,7 +43,7 @@ SaveResult PatchSession::save_current_patch() {
   auto patch = written_patch();
   patch.name = file.stem().string();
   if (!formats::write_patch(patch, file)) {
-    return SaveResult::error("Failed to write " + file.string());
+    return SaveResult::error("Failed to write " + path_label(file));
   }
   document.patch().name = patch.name;
   document.mark_as_clean();
@@ -103,7 +109,7 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
     auto patch = written_patch();
     patch.name = written.stem().string();
     if (!formats::write_patch(patch, written)) {
-      return SaveResult::error("Failed to write " + written.string());
+      return SaveResult::error("Failed to write " + path_label(written));
     }
     preferences_.set_last_save_directory(written.parent_path());
   }
@@ -155,7 +161,7 @@ SaveResult PatchSession::create_patch_in(const std::filesystem::path &folder,
   // The filename is the patch's name, the same rule Save As follows.
   patch.name = target.stem().string();
   if (!formats::write_patch(patch, target)) {
-    return SaveResult::error("Failed to write " + target.string());
+    return SaveResult::error("Failed to write " + path_label(target));
   }
 
   repository_->changed();
