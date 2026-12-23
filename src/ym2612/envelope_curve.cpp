@@ -40,15 +40,4 @@ ym2612_eg::OperatorParams to_operator_params(const OperatorSettings &op) {
   return params;
 }
 
-EnvelopeCurve build_envelope_curve(const OperatorSettings &op) {
-  return build_envelope_curve(op, reference_pitch());
-}
-
-EnvelopeCurve build_envelope_curve(const OperatorSettings &op,
-                                   ym2612_eg::NotePitch pitch,
-                                   double min_span_ms) {
-  return ym2612_eg::graph::build_envelope_curve(to_operator_params(op), pitch,
-                                                min_span_ms);
-}
-
 } // namespace ym2612

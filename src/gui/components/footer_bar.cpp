@@ -1,5 +1,6 @@
 #include "footer_bar.hpp"
 
+#include "app/operator_selection.hpp"
 #include "app/services.hpp"
 #include "gui/components/common.hpp"
 #include "gui/components/menu_rows.hpp"
@@ -189,7 +190,7 @@ void operator_menu_items(std::array<bool, 4> &enabled, uint8_t algorithm) {
   ImGui::PushStyleColor(ImGuiCol_TextDisabled,
                         ImGui::GetStyleColorVec4(ImGuiCol_Text));
   for (int slot = 0; slot < 4; ++slot) {
-    const std::string name = "OP" + std::to_string(slot + 1);
+    const std::string name = app::operator_slot_label(slot);
     bool &on = enabled[static_cast<std::size_t>(slot)];
     if (ImGui::MenuItem(
             name.c_str(),
@@ -251,47 +252,55 @@ float button_width(float text_width) {
   return text_width + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
-/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
-/// opens the popup above it, right-aligned, or closes it. The caller draws
-/// its label.
-bool bar_button(const char *id, const char *popup, float x, float width) {
-  ImGuiWindow *bar = ImGui::GetCurrentWindow();
-  const float height = ImGui::GetFrameHeight();
+/// Puts the cursor at `x`, for an item a frame tall in the middle of the bar.
+void place_on_bar(float x) {
+  const ImGuiWindow *bar = ImGui::GetCurrentWindow();
   ImGui::SetCursorScreenPos(
-      ImVec2(x, bar->Pos.y + (bar->Size.y - height) * 0.5f));
-  const bool open = ImGui::IsPopupOpen(popup);
-  const bool pressed = ImGui::Selectable(
-      id, open, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(width, height));
-  const ImVec2 max = ImGui::GetItemRectMax();
-  if (pressed && !open) {
-    ImGui::OpenPopup(popup);
-  }
-  // Its right edge on the button's, so it stays inside the window.
-  if (ImGui::IsPopupOpen(popup)) {
-    ImGui::SetNextWindowPos(ImVec2(max.x, bar->Pos.y), ImGuiCond_Always,
-                            ImVec2(1.0f, 1.0f));
-  }
-  return pressed;
+      ImVec2(x, bar->Pos.y + (bar->Size.y - ImGui::GetFrameHeight()) * 0.5f));
 }
 
-/// `text` in the middle of the last item, in `color`.
-void label_last_item(const char *text, ImU32 color) {
+/// Stands `popup` above the bar once it is open, its right edge on the last
+/// item's, so it stays inside the window.
+void place_popup_over_last_item(const char *popup) {
+  if (ImGui::IsPopupOpen(popup)) {
+    ImGui::SetNextWindowPos(
+        ImVec2(ImGui::GetItemRectMax().x, ImGui::GetCurrentWindow()->Pos.y),
+        ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+  }
+}
+
+/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
+/// opens the popup above it, or closes it. The caller draws its label.
+void bar_button(const char *id, const char *popup, float x, float width) {
+  place_on_bar(x);
+  const bool open = ImGui::IsPopupOpen(popup);
+  if (ImGui::Selectable(id, open, ImGuiSelectableFlags_NoAutoClosePopups,
+                        ImVec2(width, ImGui::GetFrameHeight())) &&
+      !open) {
+    ImGui::OpenPopup(popup);
+  }
+  place_popup_over_last_item(popup);
+}
+
+/// Where `text` starts to stand in the middle of the last item.
+ImVec2 centred_in_last_item(const char *text) {
   const ImVec2 min = ImGui::GetItemRectMin();
   const ImVec2 max = ImGui::GetItemRectMax();
   const ImVec2 size = ImGui::CalcTextSize(text);
-  ImGui::GetWindowDrawList()->AddText(
-      ImVec2(min.x + (max.x - min.x - size.x) * 0.5f,
-             min.y + (max.y - min.y - size.y) * 0.5f),
-      color, text);
+  return ImVec2(min.x + (max.x - min.x - size.x) * 0.5f,
+                min.y + (max.y - min.y - size.y) * 0.5f);
 }
 
 /// The LFO's switch, its label "LFO On" or "LFO Off", faint while off.
 void lfo_button(ym2612::PlaybackSettings &playback, float x, float width) {
   bar_button("##lfo", "##lfo_menu", x, width);
-  label_last_item(playback.lfo_enable ? "LFO On" : "LFO Off",
-                  playback.lfo_enable
-                      ? ImGui::GetColorU32(ImGuiCol_Text)
-                      : styles::color_u32(styles::MegatoyCol::TextMuted));
+  const bool on = playback.lfo_enable;
+  const char *label = on ? "LFO On" : "LFO Off";
+  ImGui::GetWindowDrawList()->AddText(
+      centred_in_last_item(label),
+      on ? ImGui::GetColorU32(ImGuiCol_Text)
+         : styles::color_u32(styles::MegatoyCol::TextMuted),
+      label);
   if (ui::begin_popup("##lfo_menu")) {
     lfo_menu_items(playback);
     ui::end_popup();
@@ -307,11 +316,7 @@ constexpr char kOperatorLabel[] = "OP 1234";
 void operator_button(std::array<bool, 4> &enabled, uint8_t algorithm, float x,
                      float width) {
   bar_button("##operators", "##operator_menu", x, width);
-  const ImVec2 min = ImGui::GetItemRectMin();
-  const ImVec2 max = ImGui::GetItemRectMax();
-  const ImVec2 size = ImGui::CalcTextSize(kOperatorLabel);
-  ImVec2 pos(min.x + (max.x - min.x - size.x) * 0.5f,
-             min.y + (max.y - min.y - size.y) * 0.5f);
+  ImVec2 pos = centred_in_last_item(kOperatorLabel);
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
   const bool muted = carriers_muted(enabled, algorithm);
   const ImU32 shown =
@@ -345,11 +350,9 @@ void operator_button(std::array<bool, 4> &enabled, uint8_t algorithm, float x,
 void load_meter(UiContext &ctx, float x, float width) {
   const LoadWindow window =
       load_window(ctx.services.audio_manager.load_meter().history(), width);
-  ImGuiWindow *bar = ImGui::GetCurrentWindow();
-  const ImVec2 size(width, ImGui::GetFrameHeight());
-  ImGui::SetCursorScreenPos(
-      ImVec2(x, bar->Pos.y + (bar->Size.y - size.y) * 0.5f));
-  const Panel panel = begin_panel(size, "##audio_load");
+  place_on_bar(x);
+  const Panel panel =
+      begin_panel(ImVec2(width, ImGui::GetFrameHeight()), "##audio_load");
   const bool clicked = ImGui::IsItemClicked();
   const bool hovered = ImGui::IsItemHovered();
   draw_load_graph(panel, window);
@@ -363,11 +366,7 @@ void load_meter(UiContext &ctx, float x, float width) {
   if (clicked) {
     ImGui::OpenPopup("##audio_load_menu");
   }
-  if (ImGui::IsPopupOpen("##audio_load_menu")) {
-    // Its right edge on the graph's, above the bar.
-    ImGui::SetNextWindowPos(ImVec2(panel.max.x, bar->Pos.y), ImGuiCond_Always,
-                            ImVec2(1.0f, 1.0f));
-  }
+  place_popup_over_last_item("##audio_load_menu");
   if (ui::begin_popup("##audio_load_menu")) {
     render_load_menu(ctx, window);
     ui::end_popup();
@@ -379,18 +378,11 @@ void load_meter(UiContext &ctx, float x, float width) {
 /// tooltip. Returns whether it was pressed.
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
-  ImGuiWindow *bar = ImGui::GetCurrentWindow();
-  const float size = ImGui::GetFrameHeight();
-  ImGui::SetCursorScreenPos(
-      ImVec2(x, bar->Pos.y + (bar->Size.y - size) * 0.5f));
-  const bool pressed = tab_style_button(
-      id, icon, shown, false,
+  place_on_bar(x);
+  return tab_style_button(
+      id, icon, title, shown, false,
       shown ? ImGui::GetColorU32(ImGuiCol_Text)
             : styles::color_u32(styles::MegatoyCol::TextMuted));
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", title);
-  }
-  return pressed;
 }
 
 /// The switches for the panels along the bottom, from `x`: the waveform,

@@ -2,11 +2,13 @@
 
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "ym2612/operator_edit.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <imgui.h>
+#include <vector>
 
 namespace ui {
 namespace {
@@ -17,78 +19,41 @@ struct Cell {
 };
 
 struct Link {
-  int from;
-  int to;
+  std::size_t from;
+  std::size_t to;
 };
 
-/// Where OP1 to OP4 stand on a grid, what feeds what, and which reach the
-/// output: megamml's layouts, with 5 and 6 laid on their side so the three
-/// carriers stand in a row under OP1.
+/// Where OP1 to OP4 stand on a grid and what feeds what.
 struct Layout {
   std::array<Cell, 4> cells;
-  std::array<bool, 4> carrier;
-  std::array<Link, 3> links;
-  int link_count;
-  int columns;
-  int rows;
+  std::vector<Link> links;
 };
 
-constexpr std::array<Layout, 8> kLayouts = {{
-    {{{{0, 0}, {1, 0}, {2, 0}, {3, 0}}},
-     {false, false, false, true},
-     {{{0, 1}, {1, 2}, {2, 3}}},
-     3,
-     4,
-     1},
-    {{{{0, 0}, {0, 1}, {1, 0}, {2, 0}}},
-     {false, false, false, true},
-     {{{0, 2}, {1, 2}, {2, 3}}},
-     3,
-     3,
-     2},
-    {{{{0, 0}, {0, 1}, {1, 1}, {2, 0}}},
-     {false, false, false, true},
-     {{{0, 3}, {1, 2}, {2, 3}}},
-     3,
-     3,
-     2},
-    {{{{0, 0}, {1, 0}, {1, 1}, {2, 0}}},
-     {false, false, false, true},
-     {{{0, 1}, {1, 3}, {2, 3}}},
-     3,
-     3,
-     2},
-    {{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}},
-     {false, true, false, true},
-     {{{0, 1}, {2, 3}, {0, 0}}},
-     2,
-     2,
-     2},
-    {{{{1, 0}, {0, 1}, {1, 1}, {2, 1}}},
-     {false, true, true, true},
-     {{{0, 1}, {0, 2}, {0, 3}}},
-     3,
-     3,
-     2},
-    {{{{0, 0}, {0, 1}, {1, 1}, {2, 1}}},
-     {false, true, true, true},
-     {{{0, 1}, {0, 0}, {0, 0}}},
-     1,
-     3,
-     2},
-    {{{{0, 0}, {1, 0}, {2, 0}, {3, 0}}},
-     {true, true, true, true},
-     {{{0, 0}, {0, 0}, {0, 0}}},
-     0,
-     4,
-     1},
+const std::array<Layout, 8> kLayouts = {{
+    {{{{0, 0}, {1, 0}, {2, 0}, {3, 0}}}, {{0, 1}, {1, 2}, {2, 3}}},
+    {{{{0, 0}, {0, 1}, {1, 0}, {2, 0}}}, {{0, 2}, {1, 2}, {2, 3}}},
+    {{{{0, 0}, {0, 1}, {1, 1}, {2, 0}}}, {{0, 3}, {1, 2}, {2, 3}}},
+    {{{{0, 0}, {1, 0}, {1, 1}, {2, 0}}}, {{0, 1}, {1, 3}, {2, 3}}},
+    {{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}}, {{0, 1}, {2, 3}}},
+    {{{{1, 0}, {0, 1}, {1, 1}, {2, 1}}}, {{0, 1}, {0, 2}, {0, 3}}},
+    {{{{0, 0}, {0, 1}, {1, 1}, {2, 1}}}, {{0, 1}}},
+    {{{{0, 0}, {1, 0}, {2, 0}, {3, 0}}}, {}},
 }};
 
 } // namespace
 
 void algorithm_diagram(int algorithm, ImVec2 size) {
-  const Layout &layout = kLayouts[static_cast<std::size_t>(
-      std::clamp(algorithm, 0, static_cast<int>(kLayouts.size()) - 1))];
+  algorithm = std::clamp(algorithm, 0, static_cast<int>(kLayouts.size()) - 1);
+  const Layout &layout = kLayouts[static_cast<std::size_t>(algorithm)];
+  int columns = 0;
+  int row_count = 0;
+  std::array<bool, 4> carries{};
+  for (int slot = 0; slot < 4; ++slot) {
+    const auto i = static_cast<std::size_t>(slot);
+    columns = std::max(columns, layout.cells[i].column + 1);
+    row_count = std::max(row_count, layout.cells[i].row + 1);
+    carries[i] = ym2612::is_carrier(slot, static_cast<uint8_t>(algorithm));
+  }
   const ImVec2 min = ImGui::GetCursorScreenPos();
   ImGui::Dummy(size);
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
@@ -103,7 +68,7 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
   int carrier_count = 0;
   bool one_carrier_row = true;
   for (std::size_t i = 0; i < 4; ++i) {
-    if (!layout.carrier[i]) {
+    if (!carries[i]) {
       continue;
     }
     ++carrier_count;
@@ -120,21 +85,20 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
   // least min_gap apart; the rows then spread up to half a box apart and the
   // whole sits in the middle of the box.
   const float avail_h = size.y - pad * 2.0f;
-  const float rows = static_cast<float>(layout.rows);
+  const float rows = static_cast<float>(row_count);
   const float box_h =
       std::min(ImGui::GetFontSize() + ui::scale::px(4.0f),
                (avail_h - drop - min_gap * (rows - 1.0f)) / rows);
   const float gap =
-      layout.rows > 1
+      row_count > 1
           ? std::clamp((avail_h - drop - box_h * rows) / (rows - 1.0f), min_gap,
                        box_h * 0.5f)
           : 0.0f;
   const float content_h = box_h * rows + gap * (rows - 1.0f) + drop;
-  const float cell_w = (size.x - pad * 2.0f - out_width) / layout.columns;
+  const float cell_w = (size.x - pad * 2.0f - out_width) / columns;
   const float box_w = std::min(cell_w * 0.7f, box_h * 1.8f);
   const float origin_x =
-      min.x + pad +
-      (size.x - pad * 2.0f - out_width - cell_w * layout.columns) * 0.5f;
+      min.x + pad + (size.x - pad * 2.0f - out_width - cell_w * columns) * 0.5f;
   const float origin_y = min.y + pad + (avail_h - content_h) * 0.5f;
 
   std::array<ImVec2, 4> centres;
@@ -152,12 +116,10 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
 
   // A modulator feeds an operator below it from its bottom edge, and any
   // other from its right edge.
-  for (int i = 0; i < layout.link_count; ++i) {
-    const auto from_index = static_cast<std::size_t>(layout.links[i].from);
-    const auto to_index = static_cast<std::size_t>(layout.links[i].to);
-    const ImVec2 from = centres[from_index];
-    const ImVec2 to = centres[to_index];
-    if (layout.cells[to_index].row > layout.cells[from_index].row) {
+  for (const auto [from_slot, to_slot] : layout.links) {
+    const ImVec2 from = centres[from_slot];
+    const ImVec2 to = centres[to_slot];
+    if (layout.cells[to_slot].row > layout.cells[from_slot].row) {
       draw_list->AddLine(ImVec2(from.x, from.y + box_h * 0.5f),
                          ImVec2(to.x, to.y - box_h * 0.5f), line, thickness);
     } else {
@@ -166,14 +128,14 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
     }
   }
 
-  const float out_x = origin_x + cell_w * layout.columns + out_width * 0.5f;
+  const float out_x = origin_x + cell_w * columns + out_width * 0.5f;
   if (shared_row_output) {
     // Carriers side by side drop to a line under them that runs out.
     const float merge_y =
         std::round(origin_y + carrier_row * (box_h + gap) + box_h + drop);
     float first_x = max.x;
     for (std::size_t i = 0; i < 4; ++i) {
-      if (!layout.carrier[i]) {
+      if (!carries[i]) {
         continue;
       }
       first_x = std::min(first_x, centres[i].x);
@@ -184,7 +146,7 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
                        carrier, thickness);
   } else {
     for (std::size_t i = 0; i < 4; ++i) {
-      if (layout.carrier[i]) {
+      if (carries[i]) {
         draw_list->AddLine(ImVec2(centres[i].x + box_w * 0.5f, centres[i].y),
                            ImVec2(out_x, centres[i].y), carrier, thickness);
       }
@@ -203,7 +165,7 @@ void algorithm_diagram(int algorithm, ImVec2 size) {
     const ImVec2 box_max(centres[i].x + box_w * 0.5f,
                          centres[i].y + box_h * 0.5f);
     // A carrier is filled in its colour, a modulator outlined.
-    if (layout.carrier[i]) {
+    if (carries[i]) {
       draw_list->AddRectFilled(box_min, box_max, carrier, ui::scale::px(2.0f));
     } else {
       draw_list->AddRectFilled(box_min, box_max, box_fill, ui::scale::px(2.0f));

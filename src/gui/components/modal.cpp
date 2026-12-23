@@ -4,6 +4,7 @@
 #include "gui/ui_scale.hpp"
 
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -146,6 +147,35 @@ void align_buttons_right(std::initializer_list<float> widths) {
   if (offset > 0.0f) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
   }
+}
+
+Answer answer_buttons(const char *confirm_label, bool can_confirm) {
+  const float confirm_width =
+      std::max(dialog_button_width(), button_width(confirm_label));
+  align_buttons_right({dialog_button_width(), confirm_width});
+  Answer answer = Answer::None;
+  if (ImGui::Button("Cancel", ImVec2(dialog_button_width(), 0))) {
+    answer = Answer::Cancel;
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!can_confirm);
+  if (ImGui::Button(confirm_label, ImVec2(confirm_width, 0))) {
+    answer = Answer::Confirm;
+  }
+  ImGui::EndDisabled();
+  if (answer != Answer::None) {
+    ImGui::CloseCurrentPopup();
+  }
+  return answer;
+}
+
+bool name_field(const char *label, const char *hint, std::string &name,
+                float width, ImGuiInputTextFlags flags) {
+  if (ImGui::IsWindowAppearing()) {
+    ImGui::SetKeyboardFocusHere();
+  }
+  ImGui::SetNextItemWidth(width);
+  return ImGui::InputTextWithHint(label, hint, &name, flags);
 }
 
 void warning_line(std::string_view message) {

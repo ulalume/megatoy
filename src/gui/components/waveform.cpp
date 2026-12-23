@@ -4,6 +4,7 @@
 #include "app/services.hpp"
 #include "audio/scope_trigger.hpp"
 #include "gui/areas.hpp"
+#include "gui/components/common.hpp"
 #include "gui/components/panel.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_context.hpp"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -40,12 +42,6 @@ constexpr std::uint64_t kClipHoldFrames = 22050;
 constexpr float kSpectrumSmoothing = 0.8f;
 /// The room between the two graphs, before the interface's scale.
 constexpr float kPanelGap = 1.0f;
-
-ImU32 with_alpha(ImU32 color, float alpha) {
-  ImVec4 value = ImGui::ColorConvertU32ToFloat4(color);
-  value.w *= alpha;
-  return ImGui::ColorConvertFloat4ToU32(value);
-}
 
 void draw_channel(const Panel &panel, const std::vector<float> &samples,
                   std::size_t offset, std::size_t count, float mean,
@@ -80,11 +76,9 @@ float mean_of(const std::vector<float> &samples) {
   if (samples.empty()) {
     return 0.0f;
   }
-  double sum = 0.0;
-  for (float sample : samples) {
-    sum += sample;
-  }
-  return static_cast<float>(sum / static_cast<double>(samples.size()));
+  return static_cast<float>(
+      std::accumulate(samples.begin(), samples.end(), 0.0) /
+      static_cast<double>(samples.size()));
 }
 
 void draw_scope(const Panel &panel, const std::vector<float> &left,
@@ -97,7 +91,8 @@ void draw_scope(const Panel &panel, const std::vector<float> &left,
   for (float level : {-0.5f, 0.0f, 0.5f}) {
     const float y = panel.min.y + height * (0.5f - level * 0.5f);
     panel.draw_list->AddLine(ImVec2(panel.min.x, y), ImVec2(panel.max.x, y),
-                             level == 0.0f ? grid : with_alpha(grid, 0.5f));
+                             level == 0.0f ? grid
+                                           : color_with_alpha(grid, 0.5f));
   }
 
   if (left.size() < 2) {
@@ -118,7 +113,7 @@ void draw_scope(const Panel &panel, const std::vector<float> &left,
   // Clipped, the right channel stays fainter than the left, the way its own
   // colour usually makes it.
   const ImU32 right_color = clipped
-                                ? with_alpha(clipped_color, 0.75f)
+                                ? color_with_alpha(clipped_color, 0.75f)
                                 : styles::color_u32(MegatoyCol::WaveformRight);
 
   draw_channel(panel, right, start, window, mean_of(right), right_color);

@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 #include <imgui_internal.h>
+#include <utility>
+#include <vector>
 
 namespace ui::window_chrome {
 
@@ -22,23 +24,15 @@ namespace {
 /// The header's height, before the interface's scale.
 constexpr float kHeaderHeight = 38.0f;
 
-struct State {
+struct Header {
   SDL_Window *window = nullptr;
   bool system_title_bar = false;
-};
-
-State &state() {
-  static State value;
-  return value;
-}
+} header;
 
 using platform::Caption;
 
 /// The empty parts of the header the app's rows report this frame.
-std::vector<ImRect> &movable_areas() {
-  static std::vector<ImRect> areas;
-  return areas;
-}
+std::vector<ImRect> movable_areas;
 
 constexpr char kLeadingRoom[] = "##system_buttons_room";
 constexpr char kStripName[] = "##header_strip";
@@ -49,12 +43,7 @@ constexpr char kStretch[] = "##tabs_stretch";
 struct TrailingRooms {
   ImGuiID stretch = 0;
   ImGuiID buttons = 0;
-};
-
-TrailingRooms &trailing_rooms() {
-  static TrailingRooms rooms;
-  return rooms;
-}
+} rooms;
 
 /**
  * Keeps the top right group's tabs in place: the editors', then the room
@@ -67,8 +56,7 @@ void arrange_top_right_tabs() {
   if (node == nullptr || node->TabBar == nullptr) {
     return;
   }
-  const TrailingRooms &rooms = trailing_rooms();
-  const auto rank = [&rooms](const ImGuiTabItem &tab) {
+  const auto rank = [](const ImGuiTabItem &tab) {
     if ((tab.Flags & ImGuiTabItemFlags_Leading) != 0) {
       return 0;
     }
@@ -187,7 +175,7 @@ float captions_width() {
   if (!is_custom() || !platform::draws_captions()) {
     return 0.0f;
   }
-  return platform::caption_width(state().window) * 3.0f;
+  return platform::caption_width(header.window) * 3.0f;
 }
 
 /// Where a top tab bar is empty, between its tabs and the buttons at its
@@ -200,7 +188,7 @@ void add_empty_tab_bar(const ImGuiDockNode &node, float top,
   float left = bar.BarRect.Min.x;
   float right = bar.BarRect.Max.x;
   for (const ImGuiTabItem &tab : bar.Tabs) {
-    if (tab.Width <= 0.0f || tab.ID == trailing_rooms().stretch ||
+    if (tab.Width <= 0.0f || tab.ID == rooms.stretch ||
         tab.LastFrameVisible < ImGui::GetFrameCount() - 1) {
       continue;
     }
@@ -236,7 +224,7 @@ void add_empty_tab_bar(const ImGuiDockNode &node, float top,
 /// The window's buttons along the header's right, lit under the pointer,
 /// and their presses where ImGui takes them.
 void draw_captions(const platform::Regions &regions) {
-  SDL_Window *window = state().window;
+  SDL_Window *window = header.window;
   const bool maximized = platform::is_maximized(window);
   const bool focused =
       (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -270,7 +258,7 @@ void draw_captions(const platform::Regions &regions) {
       if (released != Caption::None && released == hovered) {
         switch (released) {
         case Caption::Minimize:
-          platform::minimize(window);
+          SDL_MinimizeWindow(window);
           break;
         case Caption::Maximize:
           platform::toggle_maximized(window);
@@ -314,6 +302,24 @@ namespace platform {
 Regions &regions() {
   static Regions value;
   return value;
+}
+
+#if !defined(__APPLE__)
+bool is_fullscreen(SDL_Window *window) {
+  return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+#endif
+
+bool is_maximized(SDL_Window *window) {
+  return (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
+void toggle_maximized(SDL_Window *window) {
+  if (is_maximized(window)) {
+    SDL_RestoreWindow(window);
+  } else {
+    SDL_MaximizeWindow(window);
+  }
 }
 
 void draw_drawn_caption_glyph(ImDrawList *draw_list, Caption caption,
@@ -361,28 +367,26 @@ void draw_drawn_caption_glyph(ImDrawList *draw_list, Caption caption,
 } // namespace platform
 
 void attach(SDL_Window *window, bool system_title_bar) {
-  state().window = window;
-  state().system_title_bar = system_title_bar;
+  header.window = window;
+  header.system_title_bar = system_title_bar;
   if (platform::can_take_header()) {
     platform::apply(window, !system_title_bar);
   }
 }
 
 void use_system_title_bar(bool system_title_bar) {
-  if (state().window == nullptr ||
-      state().system_title_bar == system_title_bar) {
+  if (header.window == nullptr || header.system_title_bar == system_title_bar) {
     return;
   }
-  state().system_title_bar = system_title_bar;
+  header.system_title_bar = system_title_bar;
   if (platform::can_take_header()) {
-    platform::apply(state().window, !system_title_bar);
+    platform::apply(header.window, !system_title_bar);
   }
 }
 
 bool is_custom() {
-  return state().window != nullptr && !state().system_title_bar &&
-         platform::can_take_header() &&
-         !platform::is_fullscreen(state().window);
+  return header.window != nullptr && !header.system_title_bar &&
+         platform::can_take_header() && !platform::is_fullscreen(header.window);
 }
 
 namespace {
@@ -413,7 +417,7 @@ float clear_of_left_buttons(float x, float y) {
   if (!is_custom() || y >= header_bottom()) {
     return 0.0f;
   }
-  const float width = platform::system_buttons_width(state().window);
+  const float width = platform::system_buttons_width(header.window);
   return std::max(0.0f, ImGui::GetMainViewport()->Pos.x + width - x);
 }
 
@@ -451,7 +455,7 @@ void keep_leading_room() {
   if (!is_custom()) {
     return;
   }
-  const float width = platform::system_buttons_width(state().window);
+  const float width = platform::system_buttons_width(header.window);
   ImGuiDockNode *node = layouts::top_left_node();
   if (width <= 0.0f || !has_tab_bar(node)) {
     return;
@@ -461,7 +465,6 @@ void keep_leading_room() {
 }
 
 void keep_trailing_room() {
-  TrailingRooms &rooms = trailing_rooms();
   ImGuiDockNode *node = layouts::top_right_node();
   if (!has_tab_bar(node)) {
     rooms = {};
@@ -496,7 +499,7 @@ void keep_trailing_room() {
 
 void movable_area(const ImRect &rect) {
   if (is_custom() && rect.Min.y < header_bottom() && rect.GetWidth() > 0.0f) {
-    movable_areas().push_back(rect);
+    movable_areas.push_back(rect);
   }
 }
 
@@ -507,8 +510,7 @@ void end_frame() {
   }
   platform::Regions &regions = platform::regions();
   regions = {};
-  std::vector<ImRect> reported;
-  reported.swap(movable_areas());
+  auto reported = std::exchange(movable_areas, {});
   if (!is_custom()) {
     return;
   }
@@ -543,8 +545,8 @@ void end_frame() {
 }
 
 void process_event(const SDL_Event &event) {
-  if (state().window != nullptr) {
-    platform::process_event(state().window, event);
+  if (header.window != nullptr) {
+    platform::process_event(header.window, event);
   }
 }
 

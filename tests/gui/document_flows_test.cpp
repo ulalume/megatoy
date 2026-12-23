@@ -1,7 +1,9 @@
 #include "app/drop_actions.hpp"
 #include "app/library_actions.hpp"
 #include "gui/components/confirmation_dialog.hpp"
+#include "gui/components/main_menu.hpp"
 #include "gui/input/document_shortcuts.hpp"
+#include "gui/input/history_shortcuts.hpp"
 #include "gui/save_export_popups.hpp"
 #include "gui/window_title.hpp"
 #include "support/app_ui.hpp"
@@ -249,6 +251,40 @@ active "Untitled" 3
   app.edit(5);
   press(ImGuiKey_W, ui::patch_editor_window_title("a", 1));
   CHECK(app.question() == "Save changes to \"a\" before closing?\n[Save]");
+}
+
+TEST_CASE("no shortcut acts behind a dialog") {
+  LibraryApp app;
+  app.add("patches/a.dmp", 1);
+  app.open("patches/a.dmp");
+  app.edit(5);
+  AppUi window(app);
+  const HeadlessImGui gui;
+  auto &io = ImGui::GetIO();
+  io.ConfigInputTrickleEventQueue = false;
+  const auto press = [&](ImGuiKey key) {
+    for (const bool down : {true, false}) {
+      io.AddKeyEvent(ImGuiMod_Ctrl, down);
+      io.AddKeyEvent(key, down);
+      ImGui::NewFrame();
+      ui::render_confirmation_dialog(window.context);
+      ui::render_main_menu(window.context);
+      ui::handle_history_shortcuts(app.context);
+      ui::handle_new_shortcut(app.context);
+      ImGui::EndFrame();
+    }
+  };
+  const auto before = app.text();
+  app.state.danger_confirmation = {"Delete Patch?", "", "Delete", [] {}};
+  press(ImGuiKey_None);
+  for (const auto key : {ImGuiKey_S, ImGuiKey_Z, ImGuiKey_N}) {
+    press(key);
+    CHECK(app.text() == before);
+  }
+  press(ImGuiKey_Escape);
+  CHECK(app.question() == "");
+  press(ImGuiKey_Z);
+  CHECK(app.text() != before);
 }
 
 TEST_CASE("open documents follow what changes outside") {

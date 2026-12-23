@@ -114,12 +114,12 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
     scan();
     return;
   }
-  ctx.state.danger_confirmation_state.request(
+  ctx.state.danger_confirmation = {
       "Merge Folders?",
       name + " holds " + merged + ", already in the workspace. Merge " +
           (inside.size() == 1 ? "it" : "them") + " into " + name +
           "?\n\nRatings and icons are kept.",
-      "OK", std::move(scan));
+      "OK", std::move(scan)};
 #endif
 }
 

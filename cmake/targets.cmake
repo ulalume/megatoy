@@ -8,6 +8,7 @@ add_library(imgui_lib
   ${imgui_SOURCE_DIR}/imgui_widgets.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+  ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
 )
 
 target_include_directories(imgui_lib PUBLIC
@@ -174,7 +175,6 @@ set(MEGATOY_CORE_SOURCES
   src/gui/os_file_drop.cpp
   src/gui/image/picture.cpp
   src/gui/image/texture_utils.cpp
-  src/gui/imgui_ini_bridge.cpp
   src/gui/styles/megatoy_style.cpp
   src/gui/styles/theme.cpp
 )
@@ -197,7 +197,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/platform/web/web_midi_backend.cpp
   )
   list(APPEND MEGATOY_CORE_SOURCES
-    src/gui/imgui_ini_bridge_web.cpp
+    src/gui/web_layout_storage.cpp
     src/gui/web_folder_import_dialog.cpp
     src/gui/web_folder_delete_dialog.cpp
     src/gui/web_storage_flush_dialog.cpp
@@ -222,8 +222,7 @@ if(APPLE)
   set_source_files_properties(src/platform/file_dialog_mac.mm
                               src/platform/trash_mac.mm
     PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-  list(APPEND MEGATOY_CORE_SOURCES src/gui/mac_window_menu.mm
-                                   src/gui/native_menu_mac.mm
+  list(APPEND MEGATOY_CORE_SOURCES src/gui/native_menu_mac.mm
                                    src/gui/window_chrome_mac.mm)
   set_source_files_properties(src/gui/native_menu_mac.mm
                               src/gui/window_chrome_mac.mm

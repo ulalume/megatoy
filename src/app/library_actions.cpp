@@ -47,7 +47,7 @@ void request_workspace_folder_removal(AppContext &ctx,
   if (name.empty()) {
     name = path.string();
   }
-  ctx.state.danger_confirmation_state.request(
+  ctx.state.danger_confirmation = {
       "Delete Folder?",
       "Delete \"" + name +
           "\"?\n\nThis permanently deletes the folder and all of its patches "
@@ -88,7 +88,7 @@ void request_workspace_folder_removal(AppContext &ctx,
         if (!started) {
           megatoy::status::warning("Another folder deletion is in progress.");
         }
-      });
+      }};
 #else
   if (preferences.remove_workspace_folder(path)) {
     ctx.services.patch_session.sync_workspace();
@@ -112,97 +112,64 @@ static std::size_t count_patches(const patches::PatchEntry &entry) {
 /// storage busy for a while has been confirmed.
 static void confirm_large_folder_change(AppContext &ctx,
                                         const patches::PatchEntry &entry,
-                                        const std::string &title,
-                                        const std::string &consequence,
-                                        const std::string &button,
+                                        const std::string &verb,
+                                        const std::string &gerund,
                                         std::function<void()> action) {
-#if defined(MEGATOY_PLATFORM_WEB)
   constexpr std::size_t kWarnThreshold = 200;
-  const std::size_t patches = count_patches(entry);
-  if (patches::is_folder(entry) && patches >= kWarnThreshold) {
-    ctx.state.danger_confirmation_state.request(
-        title,
-        "\"" + entry.name + "\" holds " + std::to_string(patches) +
-            " patches.\n\n" + consequence,
-        button, std::move(action));
+  const std::size_t patches =
+      megatoy::platform::is_web() && patches::is_folder(entry)
+          ? count_patches(entry)
+          : 0;
+  if (patches < kWarnThreshold) {
+    action();
     return;
   }
-#else
-  (void)ctx;
-  (void)entry;
-  (void)title;
-  (void)consequence;
-  (void)button;
-#endif
-  action();
+  ctx.state.danger_confirmation = {
+      verb + " Folder?",
+      "\"" + entry.name + "\" holds " + std::to_string(patches) +
+          " patches.\n\n" + gerund + " may take a while.",
+      verb, std::move(action)};
 }
 
-/// Runs `done` once browser storage has a change to many files, behind a
-/// modal, or elsewhere at once. When storage could not keep it, `failed` runs
-/// and the user is told `failure`, with `undone` on what that leaves.
-static void after_storage_has(const std::string &progress,
-                              std::function<void()> done,
-                              const std::string &failure,
-                              const std::string &undone = {},
-                              std::function<void()> failed = {}) {
-#if defined(MEGATOY_PLATFORM_WEB)
-  const bool started = platform::web::begin_awaited_flush(
-      progress, "Saving the change to browser storage.",
-      [done, failure, undone, failed](bool ok, std::string error) {
-        if (ok) {
-          done();
-          return;
-        }
-        if (failed) {
-          failed();
-        }
-        megatoy::status::error(failure + ": " + error +
-                               (undone.empty() ? "" : " -- " + undone));
-      });
-  if (!started) {
-    megatoy::status::warning("Another storage operation is in progress.");
-  }
-#else
-  (void)progress;
-  (void)failure;
-  (void)undone;
-  (void)failed;
-  done();
-#endif
-}
-
-/// Tells the user a change in the Library is done, offering to undo it when
-/// `undo` is given. `touched` is what the change made.
-static void report_done(const std::string &message,
+/// Says `message`, offering `undo` when it is given; `touched` is what changed.
+/// On the web a folder's change waits for browser storage first: when that
+/// fails, `failed` runs and the user is told `failure` and what is `undone`.
+static void report_done(bool folder, const std::string &progress,
+                        const std::string &message,
                         std::vector<std::filesystem::path> touched,
-                        std::function<void()> undo) {
-  if (undo) {
-    offer_undo(message, std::move(touched), std::move(undo));
-  } else {
-    megatoy::status::success(message);
-  }
-}
-
-/// report_done(), at once for files and, when a folder is among what was
-/// touched, once browser storage has the change. The rest is as
-/// after_storage_has() takes it.
-static void report_done_once_stored(bool folder, const std::string &progress,
-                                    const std::string &message,
-                                    std::vector<std::filesystem::path> touched,
-                                    std::function<void()> undo,
-                                    const std::string &failure,
-                                    const std::string &undone = {},
-                                    std::function<void()> failed = {}) {
-  if (!folder) {
-    report_done(message, std::move(touched), std::move(undo));
+                        std::function<void()> undo, const std::string &failure,
+                        const std::string &undone = {},
+                        std::function<void()> failed = {}) {
+  auto done = [message, touched = std::move(touched),
+               undo = std::move(undo)]() {
+    if (undo) {
+      offer_undo(message, touched, undo);
+    } else {
+      megatoy::status::success(message);
+    }
+  };
+#if defined(MEGATOY_PLATFORM_WEB)
+  if (folder) {
+    const bool started = platform::web::begin_awaited_flush(
+        progress, "Saving the change to browser storage.",
+        [done, failure, undone, failed](bool ok, std::string error) {
+          if (ok) {
+            done();
+            return;
+          }
+          if (failed) {
+            failed();
+          }
+          megatoy::status::error(failure + ": " + error +
+                                 (undone.empty() ? "" : " -- " + undone));
+        });
+    if (!started) {
+      megatoy::status::warning("Another storage operation is in progress.");
+    }
     return;
   }
-  after_storage_has(
-      progress,
-      [message, touched = std::move(touched), undo = std::move(undo)]() {
-        report_done(message, touched, undo);
-      },
-      failure, undone, std::move(failed));
+#endif
+  done();
 }
 
 /// A folder moved or renamed to `new_path` that storage could not keep:
@@ -234,15 +201,9 @@ restoring(AppContext &ctx, patches::DeletedEntry kept,
       return;
     }
     session.reattach(detached);
-    const std::string restored = "Restored \"" + name + "\".";
-    if (!kept->is_directory) {
-      megatoy::status::success(restored);
-      return;
-    }
-    after_storage_has(
-        "Restoring \"" + name + "\"...",
-        [restored]() { megatoy::status::success(restored); },
-        "Could not save the restore");
+    report_done(kept->is_directory, "Restoring \"" + name + "\"...",
+                "Restored \"" + name + "\".", {}, {},
+                "Could not save the restore");
   };
 }
 
@@ -282,9 +243,9 @@ static void perform_patch_deletion(AppContext &ctx,
   auto undo =
       kept ? restoring(ctx, std::move(*kept), std::move(detached), entry.name)
            : std::function<void()>();
-  report_done_once_stored(
-      patches::is_folder(entry), "Deleting \"" + entry.name + "\"...", message,
-      {entry.full_path}, std::move(undo), "Could not save the deletion");
+  report_done(patches::is_folder(entry), "Deleting \"" + entry.name + "\"...",
+              message, {entry.full_path}, std::move(undo),
+              "Could not save the deletion");
 }
 
 void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
@@ -312,20 +273,20 @@ void request_patch_deletion(AppContext &ctx, const patches::PatchEntry &entry) {
   const auto perform = [&ctx, entry]() { perform_patch_deletion(ctx, entry); };
   if (platform::trash::available()) {
     const std::string trash = platform::trash::name();
-    ctx.state.danger_confirmation_state.request(
-        "Move to " + trash + "?",
-        "Move \"" + entry.name + "\" to the " + trash + "?\n\nThis moves " +
-            what + " to the " + trash + "." + others,
-        "Move to " + trash, perform);
+    ctx.state.danger_confirmation = {"Move to " + trash + "?",
+                                     "Move \"" + entry.name + "\" to the " +
+                                         trash + "?\n\nThis moves " + what +
+                                         " to the " + trash + "." + others,
+                                     "Move to " + trash, perform};
     return;
   }
   const std::string location =
       megatoy::platform::is_web() ? "from browser storage" : "from disk";
-  ctx.state.danger_confirmation_state.request(
-      folder ? "Delete Folder?" : "Delete Patch?",
-      "Delete \"" + entry.name + "\"?\n\nThis deletes " + what + " " +
-          location + "." + others,
-      "Delete", perform);
+  ctx.state.danger_confirmation = {folder ? "Delete Folder?" : "Delete Patch?",
+                                   "Delete \"" + entry.name +
+                                       "\"?\n\nThis deletes " + what + " " +
+                                       location + "." + others,
+                                   "Delete", perform};
 }
 
 /// The entry listed at `path`, as the tree has it now, copied: the change it
@@ -357,11 +318,10 @@ static void perform_patch_rename(AppContext &ctx,
     };
   }
   const std::string message = "Renamed to \"" + new_stem + "\".";
-  report_done_once_stored(
-      patches::is_folder(entry), "Renaming \"" + entry.name + "\"...", message,
-      {renamed}, std::move(undo), "Could not save the rename",
-      "the old name comes back after a reload.",
-      workspace_rollback(ctx, entry.full_path, renamed));
+  report_done(patches::is_folder(entry), "Renaming \"" + entry.name + "\"...",
+              message, {renamed}, std::move(undo), "Could not save the rename",
+              "the old name comes back after a reload.",
+              workspace_rollback(ctx, entry.full_path, renamed));
 }
 
 static void perform_patch_move(AppContext &ctx,
@@ -393,18 +353,16 @@ static void perform_patch_move(AppContext &ctx,
   }
   const std::string message =
       "Moved \"" + entry.name + "\" to \"" + destination.name + "\".";
-  report_done_once_stored(patches::is_folder(entry),
-                          "Moving \"" + entry.name + "\"...", message, {target},
-                          std::move(undo), "Could not save the move",
-                          "it moves back after a reload.",
-                          workspace_rollback(ctx, entry.full_path, target));
+  report_done(patches::is_folder(entry), "Moving \"" + entry.name + "\"...",
+              message, {target}, std::move(undo), "Could not save the move",
+              "it moves back after a reload.",
+              workspace_rollback(ctx, entry.full_path, target));
 }
 
 void request_patch_move(AppContext &ctx, const patches::PatchEntry &entry,
                         const patches::PatchEntry &destination) {
   confirm_large_folder_change(
-      ctx, entry, "Move Folder?", "Moving may take a while.", "Move",
-      [&ctx, entry, destination]() {
+      ctx, entry, "Move", "Moving", [&ctx, entry, destination]() {
         perform_patch_move(ctx, entry, destination, true);
       });
 }
@@ -429,16 +387,11 @@ undo_copies(AppContext &ctx, std::vector<std::filesystem::path> copies) {
       megatoy::status::error("Could not remove every copy.");
       return;
     }
-    const std::string removed =
-        copies->size() == 1 ? "Removed the copy." : "Removed the copies.";
-    if (!folders) {
-      megatoy::status::success(removed);
-      return;
-    }
-    after_storage_has(
-        "Removing the copy...",
-        [removed]() { megatoy::status::success(removed); },
-        "Could not save the removal", "the copy comes back after a reload.");
+    report_done(folders, "Removing the copy...",
+                copies->size() == 1 ? "Removed the copy."
+                                    : "Removed the copies.",
+                {}, {}, "Could not save the removal",
+                "the copy comes back after a reload.");
   };
 }
 
@@ -447,10 +400,9 @@ undo_copies(AppContext &ctx, std::vector<std::filesystem::path> copies) {
 static void report_copies(AppContext &ctx, const std::string &message,
                           const std::vector<std::filesystem::path> &copies,
                           const std::string &destination) {
-  report_done_once_stored(
-      any_folder(copies), "Copying to \"" + destination + "\"...", message,
-      copies, undo_copies(ctx, copies), "Could not save the copy",
-      "it is gone after a reload.");
+  report_done(any_folder(copies), "Copying to \"" + destination + "\"...",
+              message, copies, undo_copies(ctx, copies),
+              "Could not save the copy", "it is gone after a reload.");
 }
 
 static void perform_patch_copy(AppContext &ctx,
@@ -470,8 +422,7 @@ static void perform_patch_copy(AppContext &ctx,
 
 void request_patch_copy(AppContext &ctx, const patches::PatchEntry &entry,
                         const patches::PatchEntry &destination) {
-  confirm_large_folder_change(ctx, entry, "Copy Folder?",
-                              "Copying may take a while.", "Copy",
+  confirm_large_folder_change(ctx, entry, "Copy", "Copying",
                               [&ctx, entry, destination]() {
                                 perform_patch_copy(ctx, entry, destination);
                               });
@@ -534,12 +485,14 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
   const std::string label = folder ? "Folder name" : "Filename";
   const std::string initial = patches::renamable_name(entry);
 
-  ctx.state.text_prompt_state.request(
-      title, label, initial, "Rename",
+  ctx.state.text_prompt = {
+      title,
+      label,
+      initial,
+      "Rename",
       [&ctx, entry](const std::string &new_stem) {
         confirm_large_folder_change(
-            ctx, entry, "Rename Folder?", "Renaming may take a while.",
-            "Rename", [&ctx, entry, new_stem]() {
+            ctx, entry, "Rename", "Renaming", [&ctx, entry, new_stem]() {
               perform_patch_rename(ctx, entry, new_stem, true);
             });
       },
@@ -564,7 +517,7 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
         }
         return std::string(folder ? "A folder with that name already exists."
                                   : "A file with that name already exists.");
-      });
+      }};
 }
 
 /// Ask for a name and a format, then write the new patch and open it.
@@ -573,8 +526,10 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
   if (!session.can_create_patch_in(folder)) {
     return;
   }
-  ctx.state.new_patch_prompt_state.request(
-      folder, session.save_formats(),
+  auto formats = session.save_formats();
+  const std::string extension = formats.front().extension;
+  ctx.state.new_patch_prompt = {
+      folder, std::move(formats), extension,
       [&ctx, folder](const std::string &name, const std::string &extension) {
         auto &patch_session = ctx.services.patch_session;
         const auto result =
@@ -586,7 +541,7 @@ void request_new_patch(AppContext &ctx, const std::filesystem::path &folder) {
         } else {
           megatoy::status::error(result.error_message);
         }
-      });
+      }};
 }
 
 /// Ask for a name, then create the folder. The editor is left as it is.
@@ -598,9 +553,11 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
   for (const auto &item : platform::read_directory(parent)) {
     existing.push_back(item.path.filename().string());
   }
-  ctx.state.text_prompt_state.request(
-      "New Folder", "Folder name",
-      patches::unused_folder_name(existing, "New folder"), "Create",
+  ctx.state.text_prompt = {
+      "New Folder",
+      "Folder name",
+      patches::unused_folder_name(existing, "New folder"),
+      "Create",
       [&ctx, parent](const std::string &name) {
         const auto result =
             ctx.services.patch_session.create_folder_in(parent, name);
@@ -612,7 +569,7 @@ void request_new_folder(AppContext &ctx, const std::filesystem::path &parent) {
       },
       [parent](const std::string &name) {
         return patches::new_folder_name_error(name, parent);
-      });
+      }};
 }
 
 /// The entry's own folder, when a copy may be written into it.
@@ -627,17 +584,13 @@ writable_entry_folder(AppContext &ctx, const patches::PatchEntry &entry) {
   return folder;
 }
 
-static void announce_saved_patch(AppContext &ctx,
-                                 const std::filesystem::path &path) {
-  megatoy::status::success("Saved " +
-                           saved_path_label(ctx.services.patch_session, path));
-}
-
-/// Open a copy just written, kept open. `patch` is what was written, for a
-/// copy outside the workspace that the browser does not list.
+/// Lists a copy just written and opens it, kept open. `patch` is what was
+/// written, for a copy outside the workspace that the Library does not list.
 static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
                            const ym2612::Patch &patch) {
   auto &session = ctx.services.patch_session;
+  session.repository().refresh();
+  megatoy::status::success("Saved " + saved_path_label(session, path));
   ctx.services.history().cancel();
   auto document = session.open_path(path, /*pinned=*/true);
   if (!document) {
@@ -647,8 +600,8 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
-void download_folder(const patches::PatchEntry &entry) {
-  if (platform::web::download_workspace_path(entry.full_path)) {
+void download_folder(const std::filesystem::path &folder) {
+  if (platform::web::download_workspace_path(folder)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare download.");
@@ -686,13 +639,12 @@ void request_patch_duplicate(AppContext &ctx,
   auto &duplicate = ctx.state.patch_duplicate_state;
   duplicate.patch = std::move(patch);
   duplicate.metadata = entry.metadata;
-  duplicate.dialog.stem = stem;
-  duplicate.dialog.extension = extension;
-  duplicate.dialog.folder = patches::save_as_initial_folder(
-      patches::save_as_folder_choices(
-          session.repository().workspace().folders()),
-      source_folder.value_or(platform::web::default_workspace_folder()));
-  duplicate.dialog.requested = true;
+  duplicate.dialog = {
+      stem, extension,
+      patches::save_as_initial_folder(
+          patches::save_as_folder_choices(
+              session.repository().workspace().folders()),
+          source_folder.value_or(platform::web::default_workspace_folder()))};
 #else
   const auto start_directory = source_folder.value_or(
       ctx.services.preference_manager.last_save_directory());
@@ -718,23 +670,19 @@ void request_patch_duplicate(AppContext &ctx,
   if (selected != entry.full_path) {
     session.repository().copy_patch_metadata(entry.metadata, selected);
   }
-  session.repository().refresh();
-  announce_saved_patch(ctx, selected);
   open_duplicate(ctx, selected, patch);
 #endif
 }
 
-void save_patch_duplicate(AppContext &ctx) {
+void save_patch_duplicate(AppContext &ctx,
+                          const AppState::PatchSaveRequest &answer) {
   auto &repository = ctx.services.patch_session.repository();
   const auto &duplicate = ctx.state.patch_duplicate_state;
-  const auto &answer = duplicate.dialog;
   const auto result =
       repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
                                answer.overwrites, answer.extension);
   if (result.is_success()) {
     repository.copy_patch_metadata(duplicate.metadata, result.path);
-    repository.refresh();
-    announce_saved_patch(ctx, result.path);
     open_duplicate(ctx, result.path, duplicate.patch);
   } else {
     megatoy::status::error(result.is_duplicated()

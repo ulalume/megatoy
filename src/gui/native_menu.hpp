@@ -1,39 +1,27 @@
 #pragma once
 
-#include <cstddef>
+#include "gui/menu_row.hpp"
+
 #include <functional>
 #include <string>
 #include <vector>
 
 namespace ui::native_menu {
 
-/// A row of a menu in the system's menu bar, or a submenu holding rows.
-struct Item {
-  std::string label;
-  /// As ImGui shows it: "Cmd+Shift+S".
-  std::string shortcut;
-  /// Shown as the row's tooltip.
-  std::string hint;
-  bool enabled = true;
-  bool checked = false;
-  bool separator = false;
-  bool is_menu = false;
-  std::vector<Item> children;
-};
-
-/// Where a row stands: its index in each submenu down from a menu's top.
-using Path = std::vector<std::size_t>;
-
 struct Hooks {
+  struct Menu {
+    std::string title;
+    /// Asked for as the menu opens.
+    std::function<MenuRows()> rows;
+  };
   /// The menus put in the bar after the app's own, in order.
-  std::vector<std::string> titles;
-  /// The rows of the menu at `menu`, asked for as it opens.
-  std::function<std::vector<Item>(std::size_t menu)> rows;
-  /// A row was chosen in the menu at `menu`.
-  std::function<void(std::size_t menu, const Path &path)> chosen;
+  std::vector<Menu> menus;
   std::function<void()> about;
   std::function<void()> change_log;
   std::function<void()> settings;
+  /// Given the action of what was chosen, while the system still has the menu
+  /// open: to be done later.
+  std::function<void(std::function<void()> action)> chosen;
 };
 
 /// Whether the system has a menu bar the app's menus go in.
@@ -42,5 +30,10 @@ bool available();
 /// Puts the menus in the system's menu bar. Call once, after the window
 /// exists.
 void install(Hooks hooks);
+
+/// Takes Cmd+W off the Window menu's Close, so the key reaches the app and
+/// closes a panel or a patch instead of the window. Call once SDL's video is
+/// up.
+void release_close_window_shortcut();
 
 } // namespace ui::native_menu

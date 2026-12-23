@@ -3,6 +3,7 @@
 #include "app/operator_selection.hpp"
 #include "gui/ui_context.hpp"
 #include "patches/patch_document.hpp"
+#include <cstdint>
 #include <string>
 
 namespace ui {
@@ -21,6 +22,12 @@ struct DrawnDocument {
 /// `merge_key` are one.
 void track_patch_history(const DrawnDocument &drawn, const std::string &label,
                          const std::string &merge_key);
+
+/// A named slider from 0 to `maximum` over one of the patch's registers, its
+/// drags recorded as track_patch_history() does.
+void register_slider(const DrawnDocument &drawn, const char *slider,
+                     uint8_t &value, int maximum, const char *label,
+                     const char *merge_key, const char *value_format = "%d");
 
 /// One editor window per open document, docked together as tabs.
 void render_patch_editors(UiContext &ctx);

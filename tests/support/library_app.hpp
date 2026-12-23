@@ -14,9 +14,11 @@
 #include <algorithm>
 #include <filesystem>
 #include <initializer_list>
+#include <optional>
 #include <set>
 #include <source_location>
 #include <string>
+#include <utility>
 #include <vector>
 
 /// The app as launched with one workspace folder, "patches". A test makes a
@@ -115,14 +117,13 @@ struct LibraryApp : App {
 
   /// The dialog waiting for an answer: its words and its confirming button.
   std::string question() const {
-    if (const auto &danger = state.danger_confirmation_state;
-        danger.requested) {
-      return danger.title + "\n" + danger.message + "\n[" +
-             danger.confirm_label + "]";
+    if (const auto &danger = state.danger_confirmation) {
+      return danger->title + "\n" + danger->message + "\n[" +
+             danger->confirm_label + "]";
     }
-    if (const auto &prompt = state.text_prompt_state; prompt.requested) {
-      return prompt.title + "\n" + prompt.label + ": " + prompt.buffer + "\n[" +
-             prompt.confirm_label + "]";
+    if (const auto &prompt = state.text_prompt) {
+      return prompt->title + "\n" + prompt->label + ": " + prompt->text +
+             "\n[" + prompt->confirm_label + "]";
     }
     if (const auto &unsaved = state.confirmation_state;
         unsaved.show_unsaved_changes_dialog) {
@@ -133,25 +134,20 @@ struct LibraryApp : App {
   }
 
   void confirm() {
-    auto &danger = state.danger_confirmation_state;
-    CHECK(danger.requested);
-    const auto confirmed = danger.on_confirm;
-    danger.clear();
-    confirmed();
+    const auto danger = std::exchange(state.danger_confirmation, std::nullopt);
+    CHECK(danger.has_value());
+    danger->on_confirm();
   }
 
   /// Why the prompt does not take `name`; empty when it does.
   std::string refusal(const std::string &name) const {
-    return state.text_prompt_state.validator(name);
+    return state.text_prompt->validator(name);
   }
 
   void answer(const std::string &name) {
-    auto &prompt = state.text_prompt_state;
-    CHECK(prompt.requested);
+    CHECK(state.text_prompt.has_value());
     CHECK(refusal(name) == "");
-    const auto confirmed = prompt.on_confirm;
-    prompt.clear();
-    confirmed(name);
+    std::exchange(state.text_prompt, std::nullopt)->on_confirm(name);
   }
 
   /// The words of the last toast.

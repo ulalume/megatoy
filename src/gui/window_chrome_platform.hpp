@@ -63,7 +63,6 @@ void draw_drawn_caption_glyph(ImDrawList *draw_list, Caption caption,
                               ImU32 color);
 
 bool is_maximized(SDL_Window *window);
-void minimize(SDL_Window *window);
 void toggle_maximized(SDL_Window *window);
 void close(SDL_Window *window);
 

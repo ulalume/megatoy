@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <imgui_internal.h>
+#include <optional>
 #include <string>
 
 namespace {
@@ -14,8 +15,9 @@ namespace {
 struct Dialogs {
   App app;
   AppUi window{app};
-  AppState::TextPromptState &text_prompt = app.state.text_prompt_state;
-  AppState::NewPatchPromptState &new_patch = app.state.new_patch_prompt_state;
+  std::optional<AppState::TextPrompt> &text_prompt = app.state.text_prompt;
+  std::optional<AppState::NewPatchPrompt> &new_patch =
+      app.state.new_patch_prompt;
 
   /// The open dialog's height, once it has settled.
   float height() {
@@ -34,27 +36,29 @@ struct Dialogs {
 TEST_CASE("new patch dialog keeps its height") {
   HeadlessImGui gui;
   Dialogs dialogs;
-  dialogs.new_patch.request(std::filesystem::temp_directory_path(),
-                            {{".dmp", "DefleMask Preset"}}, {});
+  dialogs.new_patch = {std::filesystem::temp_directory_path(),
+                       {{".dmp", "DefleMask Preset"}},
+                       ".dmp",
+                       {}};
   const float empty = dialogs.height();
 
-  dialogs.new_patch.name = "lead";
+  dialogs.new_patch->name = "lead";
   CHECK(dialogs.height() == empty);
 
-  dialogs.new_patch.name = "le/ad";
+  dialogs.new_patch->name = "le/ad";
   CHECK(dialogs.height() == empty);
 }
 
 TEST_CASE("text prompt keeps its height") {
   HeadlessImGui gui;
   Dialogs dialogs;
-  dialogs.text_prompt.request(
+  dialogs.text_prompt = {
       "Rename", "Name", "lead", "Rename", {}, [](const std::string &value) {
         return value == "lead" ? std::string() : std::string("Not that.");
-      });
+      }};
   const float accepted = dialogs.height();
 
-  dialogs.text_prompt.buffer = "bass";
+  dialogs.text_prompt->text = "bass";
   CHECK(dialogs.height() == accepted);
 }
 

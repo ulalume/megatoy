@@ -1,299 +1,118 @@
 #include "confirmation_dialog.hpp"
 #include "app/document_actions.hpp"
-#include "common.hpp"
-#include "gui/components/menu_rows.hpp"
-#include "gui/styles/megatoy_style.hpp"
+#include "gui/patch_save_dialog.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "modal.hpp"
-#include "patches/filename_utils.hpp"
 #include <algorithm>
-#include <cstring>
 #include <imgui.h>
+#include <optional>
 #include <string>
 
 namespace ui {
 
 namespace {
 
-enum class Answer { None, Cancel, Confirm };
+void render_unsaved_changes(UiContext &ctx) {
+  constexpr const char *kTitle = "Unsaved Changes";
+  auto &state = ctx.state.confirmation_state;
+  const auto document = state.pending_document;
+  const bool closing =
+      state.operation == AppState::ConfirmationState::Operation::Close;
 
-/// Cancel and the confirming button at a dialog's right edge, the popup
-/// closed by either. The confirming label is whatever the caller named the
-/// action, so it may outgrow the standard width rather than be clipped by it.
-Answer answer_buttons(const char *confirm_label, bool can_confirm) {
-  const float confirm_width =
-      std::max(dialog_button_width(), button_width(confirm_label));
-  align_buttons_right({dialog_button_width(), confirm_width});
-  Answer answer = Answer::None;
-  if (ImGui::Button("Cancel", ImVec2(dialog_button_width(), 0))) {
-    answer = Answer::Cancel;
-  }
-  ImGui::SameLine();
-  ImGui::BeginDisabled(!can_confirm);
-  if (ImGui::Button(confirm_label, ImVec2(confirm_width, 0))) {
-    answer = Answer::Confirm;
-  }
-  ImGui::EndDisabled();
-  if (answer != Answer::None) {
-    ImGui::CloseCurrentPopup();
-  }
-  return answer;
-}
-
-/**
- * "New Patch": a name and one of the formats megatoy can write, on one row.
- *
- * Confirm is refused while the name is one the folder cannot take -- empty,
- * unusable, or already there in the chosen format -- and says which.
- */
-void render_new_patch_prompt(AppState::NewPatchPromptState &prompt) {
-  constexpr const char *kTitle = "New Patch";
-  if (prompt.requested) {
-    ImGui::OpenPopup(kTitle);
-    prompt.requested = false;
-  }
-
-  auto modal = begin_modal(kTitle, ModalDismiss::Escape);
-  bool cancelled = modal.dismissed;
-  bool confirmed = false;
+  const auto modal = begin_modal(kTitle, ModalDismiss::EscapeOrOutsideClick);
+  bool cancel = modal.dismissed;
+  bool discard = false;
+  bool save = false;
   if (modal.visible) {
-    // The combo is sized to the longest name it has to show; the field takes
-    // what is left of the row.
-    float combo_width = 0.0f;
-    for (const auto &format : prompt.formats) {
-      combo_width = std::max(
-          combo_width, ImGui::CalcTextSize(format.display_name().c_str()).x);
-    }
-    combo_width += ImGui::GetFrameHeight() +
-                   ImGui::GetStyle().FramePadding.x * 2.0f;
-
-    char input[512];
-    std::strncpy(input, prompt.name.c_str(), sizeof(input) - 1);
-    input[sizeof(input) - 1] = '\0';
-    if (ImGui::IsWindowAppearing()) {
-      ImGui::SetKeyboardFocusHere();
-    }
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - combo_width -
-                            ImGui::GetStyle().ItemSpacing.x);
-    if (ImGui::InputTextWithHint("##NewPatchName", "Name", input,
-                                 sizeof(input))) {
-      prompt.name = input;
-    }
-
-    ImGui::SameLine();
-    std::string preview = prompt.extension;
-    for (const auto &format : prompt.formats) {
-      if (format.extension == prompt.extension) {
-        preview = format.display_name();
-        break;
-      }
-    }
-    ImGui::SetNextItemWidth(combo_width);
-    if (ui::begin_combo("##NewPatchFormat", preview.c_str())) {
-      for (const auto &format : prompt.formats) {
-        const bool selected = format.extension == prompt.extension;
-        if (ImGui::Selectable(format.display_name().c_str(), selected)) {
-          prompt.extension = format.extension;
-        }
-        if (selected) {
-          ImGui::SetItemDefaultFocus();
-        }
-      }
-      ui::end_combo();
-    }
-
-    const std::string validation_error = patches::new_patch_name_error(
-        prompt.name, prompt.extension, prompt.folder);
-    // The empty field the dialog opens with is not a mistake the user has
-    // made yet -- its hint already says what belongs there. Create stays
-    // disabled either way.
-    warning_line(prompt.name.empty() ? std::string_view()
-                                     : std::string_view(validation_error));
+    dialog_text(state.dialog_message);
     ImGui::Spacing();
-
-    const auto answer = answer_buttons("Create", validation_error.empty());
-    cancelled = cancelled || answer == Answer::Cancel;
-    confirmed = answer == Answer::Confirm;
+    // Discarding stands apart at the left, away from the answers that keep
+    // the changes.
+    discard = ImGui::Button("Discard Changes");
+    ImGui::SameLine(0.0f, ui::scale::px(24.0f));
+    const float cancel_width = button_width("Cancel");
+    const float save_width =
+        std::max(dialog_button_width(), button_width("Save"));
+    if (document != 0) {
+      align_buttons_right({cancel_width, save_width});
+    } else {
+      align_buttons_right({cancel_width});
+    }
+    cancel |= ImGui::Button("Cancel");
+    if (document != 0) {
+      ImGui::SameLine();
+      save = ImGui::Button("Save", ImVec2(save_width, 0));
+    }
+    if (discard || cancel || save) {
+      state.show_unsaved_changes_dialog = false;
+      ImGui::CloseCurrentPopup();
+    }
     end_modal();
   }
 
-  if (cancelled) {
-    prompt.clear();
-  } else if (confirmed) {
-    const std::string name = prompt.name;
-    const std::string extension = prompt.extension;
-    auto on_confirm = std::move(prompt.on_confirm);
-    prompt.clear();
-    if (on_confirm) {
-      on_confirm(name, extension);
-    }
+  if (discard) {
+    closing ? app::close_document(ctx, document) : app::discard_and_exit(ctx);
+  } else if (save) {
+    closing ? app::save_and_close_document(ctx, document)
+            : app::save_and_exit(ctx, document);
+  } else if (cancel && closing) {
+    app::reveal_document(ctx, document);
+  }
+
+  if (state.show_unsaved_changes_dialog) {
+    ImGui::OpenPopup(kTitle);
+  }
+}
+
+void render_danger_confirmation(
+    std::optional<AppState::DangerConfirmation> &danger) {
+  if (!danger) {
+    return;
+  }
+  // Doing it is the answer that loses something, so it is the one that has to
+  // be asked for explicitly.
+  const auto modal = begin_request(danger, danger->title.c_str(),
+                                   ModalDismiss::EscapeOrOutsideClick);
+  if (!modal.visible) {
+    return;
+  }
+  dialog_text(danger->message);
+  if (const auto confirmed =
+          end_request(danger, modal, danger->confirm_label.c_str())) {
+    confirmed->on_confirm();
+  }
+}
+
+void render_text_prompt(std::optional<AppState::TextPrompt> &prompt) {
+  if (!prompt) {
+    return;
+  }
+  const auto modal =
+      begin_request(prompt, prompt->title.c_str(), ModalDismiss::Escape);
+  if (!modal.visible) {
+    return;
+  }
+  // Fills the row, less the label ImGui puts to its right.
+  name_field(prompt->label.c_str(), nullptr, prompt->text,
+             ImGui::GetContentRegionAvail().x -
+                 ImGui::CalcTextSize(prompt->label.c_str()).x -
+                 ImGui::GetStyle().ItemInnerSpacing.x);
+  const std::string error = prompt->validator(prompt->text);
+  warning_line(error);
+  if (const auto confirmed = end_request(
+          prompt, modal, prompt->confirm_label.c_str(), error.empty())) {
+    confirmed->on_confirm(confirmed->text);
   }
 }
 
 } // namespace
 
 void render_confirmation_dialog(UiContext &ctx) {
-  auto &confirmation_state = ctx.state.confirmation_state;
-  const auto document = confirmation_state.pending_document;
-  const bool closing = confirmation_state.operation ==
-                       AppState::ConfirmationState::Operation::Close;
-
-  // Escape or a click outside stands in for Cancel; keeping the changes is
-  // the answer that loses nothing.
-  auto unsaved =
-      begin_modal("Unsaved Changes", ModalDismiss::EscapeOrOutsideClick);
-  if (unsaved.dismissed) {
-    // The flag has to go with it: the reopen at the bottom of this function
-    // would otherwise put the dialog straight back up.
-    confirmation_state.show_unsaved_changes_dialog = false;
-    if (closing) {
-      app::reveal_document(ctx, document);
-    }
-  }
-  if (unsaved.visible) {
-    dialog_text(confirmation_state.dialog_message);
-    ImGui::Spacing();
-
-    const auto finish = [&confirmation_state]() {
-      confirmation_state.show_unsaved_changes_dialog = false;
-      ImGui::CloseCurrentPopup();
-    };
-    // The labels do not all fit the standard width, so the row is measured
-    // rather than assumed. Discarding stands apart at the left, away from
-    // the answers that keep the changes.
-    const bool offers_save = document != 0;
-    const float discard_width = button_width("Discard Changes");
-    const float cancel_width = button_width("Cancel");
-    const float save_width =
-        std::max(dialog_button_width(), button_width("Save"));
-    if (ImGui::Button("Discard Changes", ImVec2(discard_width, 0))) {
-      finish();
-      if (closing) {
-        app::close_document(ctx, document);
-      } else {
-        app::discard_and_exit(ctx);
-      }
-    }
-    ImGui::SameLine(0.0f, ui::scale::px(24.0f));
-    if (offers_save) {
-      align_buttons_right({cancel_width, save_width});
-    } else {
-      align_buttons_right({cancel_width});
-    }
-    if (ImGui::Button("Cancel", ImVec2(cancel_width, 0))) {
-      finish();
-      if (closing) {
-        app::reveal_document(ctx, document);
-      }
-    }
-    if (offers_save) {
-      ImGui::SameLine();
-      if (ImGui::Button("Save", ImVec2(save_width, 0))) {
-        finish();
-        if (closing) {
-          app::save_and_close_document(ctx, document);
-        } else {
-          app::save_and_exit(ctx, document);
-        }
-      }
-    }
-
-    end_modal();
-  }
-
-  if (confirmation_state.show_unsaved_changes_dialog) {
-    ImGui::OpenPopup("Unsaved Changes");
-  }
-
-  auto &danger = ctx.state.danger_confirmation_state;
-  if (danger.requested && !danger.title.empty()) {
-    ImGui::OpenPopup(danger.title.c_str());
-    danger.requested = false;
-  }
-
-  bool cancel_danger = false;
-  bool confirm_danger = false;
-  // Escape or a click outside cancels. Deleting is the destructive answer, so
-  // it is the one that has to be asked for explicitly.
-  auto danger_modal = danger.title.empty()
-                          ? ModalScope{}
-                          : begin_modal(danger.title.c_str(),
-                                        ModalDismiss::EscapeOrOutsideClick);
-  cancel_danger = danger_modal.dismissed;
-  if (danger_modal.visible) {
-    dialog_text(danger.message);
-    ImGui::Spacing();
-
-    const auto answer = answer_buttons(danger.confirm_label.c_str(), true);
-    cancel_danger = cancel_danger || answer == Answer::Cancel;
-    confirm_danger = answer == Answer::Confirm;
-    end_modal();
-  }
-
-  if (cancel_danger) {
-    danger.clear();
-  } else if (confirm_danger) {
-    auto on_confirm = std::move(danger.on_confirm);
-    danger.clear();
-    if (on_confirm) {
-      on_confirm();
-    }
-  }
-
-  auto &prompt = ctx.state.text_prompt_state;
-  if (prompt.requested && !prompt.title.empty()) {
-    ImGui::OpenPopup(prompt.title.c_str());
-    prompt.requested = false;
-  }
-
-  bool cancel_prompt = false;
-  bool confirm_prompt = false;
-  // Escape cancels, but only once the text field has let go of it -- see
-  // escape_pressed() in modal.cpp.
-  auto prompt_modal = prompt.title.empty() ? ModalScope{}
-                                           : begin_modal(prompt.title.c_str(),
-                                                         ModalDismiss::Escape);
-  cancel_prompt = prompt_modal.dismissed;
-  if (prompt_modal.visible) {
-    char input[512];
-    std::strncpy(input, prompt.buffer.c_str(), sizeof(input) - 1);
-    input[sizeof(input) - 1] = '\0';
-    if (ImGui::IsWindowAppearing()) {
-      ImGui::SetKeyboardFocusHere();
-    }
-    // Fills the row, less the label ImGui puts to its right.
-    const float label_width = ImGui::CalcTextSize(prompt.label.c_str()).x;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - label_width -
-                            ImGui::GetStyle().ItemInnerSpacing.x);
-    if (ImGui::InputText(prompt.label.c_str(), input, sizeof(input))) {
-      prompt.buffer = input;
-    }
-
-    const std::string validation_error =
-        prompt.validator ? prompt.validator(prompt.buffer) : std::string{};
-    warning_line(validation_error);
-    ImGui::Spacing();
-
-    const auto answer = answer_buttons(prompt.confirm_label.c_str(),
-                                       validation_error.empty());
-    cancel_prompt = cancel_prompt || answer == Answer::Cancel;
-    confirm_prompt = answer == Answer::Confirm;
-    end_modal();
-  }
-
-  if (cancel_prompt) {
-    prompt.clear();
-  } else if (confirm_prompt) {
-    const std::string value = prompt.buffer;
-    auto on_confirm = std::move(prompt.on_confirm);
-    prompt.clear();
-    if (on_confirm) {
-      on_confirm(value);
-    }
-  }
-
-  render_new_patch_prompt(ctx.state.new_patch_prompt_state);
+  render_unsaved_changes(ctx);
+  render_danger_confirmation(ctx.state.danger_confirmation);
+  render_text_prompt(ctx.state.text_prompt);
+  render_new_patch_prompt(ctx.state.new_patch_prompt);
 }
 
 } // namespace ui

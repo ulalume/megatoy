@@ -289,24 +289,7 @@ Caption pressed_caption() { return Caption::None; }
 float caption_width(SDL_Window *) { return 0.0f; }
 void draw_caption_glyph(ImDrawList *, Caption, bool, const ImRect &, ImU32) {}
 
-bool is_maximized(SDL_Window *window) {
-  NSWindow *target = ns_window(window);
-  return target != nil && [target isZoomed];
-}
-
-void minimize(SDL_Window *window) { SDL_MinimizeWindow(window); }
-
-void toggle_maximized(SDL_Window *window) {
-  if (NSWindow *target = ns_window(window)) {
-    [target performZoom:nil];
-  }
-}
-
-void close(SDL_Window *window) {
-  if (NSWindow *target = ns_window(window)) {
-    [target performClose:nil];
-  }
-}
+void close(SDL_Window *) {}
 
 void process_event(SDL_Window *window, const SDL_Event &event) {
   // SDL gives the window back its own style as it leaves full screen, the

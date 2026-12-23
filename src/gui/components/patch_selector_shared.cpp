@@ -5,6 +5,7 @@
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/tab_style_button.hpp"
+#include "gui/input/document_shortcuts.hpp"
 
 #include "common.hpp"
 #include "gui/save_export_popups.hpp"
@@ -22,9 +23,9 @@
 
 #include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
-#include <cstring>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <string>
 
 namespace ui::selector_detail {
@@ -40,142 +41,131 @@ bool entry_can_rename(const AppContext &ctx, const patches::PatchEntry &entry) {
          services.patch_session.repository().can_rename_patch(entry);
 }
 
-void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
-                        bool allow_remove_folder) {
-  if (!ui::begin_popup_context_item()) {
-    return;
-  }
+namespace {
 
+/// What an entry's menu offers, in groups with a line between them.
+MenuRows entry_rows(UiContext &ctx, const patches::PatchEntry &entry,
+                    bool allow_remove_folder) {
   auto &session = ctx.services.patch_session;
-  auto &library = ctx.view.library;
   const auto actions = patches::entry_menu_actions(
       session, entry, megatoy::platform::is_web(),
       ctx.services.preference_manager.workspace_folder_is_protected(
           entry.full_path),
       allow_remove_folder);
 
-  // Separators sit between groups, so one is drawn only once the group above
-  // it has something in it.
-  bool anything_drawn = false;
-  auto begin_group = [&anything_drawn](bool has_items) {
-    if (!has_items) {
-      return false;
+  MenuRows rows;
+  const auto offer = [&rows](bool offered, std::string label,
+                             std::function<void()> action) {
+    if (offered) {
+      rows.push_back({std::move(label), std::move(action)});
     }
-    if (anything_drawn) {
-      ImGui::Separator();
+  };
+  const auto next_group = [&rows] {
+    if (!rows.empty() && !rows.back().separator) {
+      rows.push_back(menu_separator());
     }
-    anything_drawn = true;
-    return true;
+  };
+  // By path: a change to the folder rebuilds the tree the entry is in.
+  const auto with_entry = [&ctx, path = entry.relative_path](auto act) {
+    return [&ctx, path, act] {
+      if (const auto listed = listed_entry(ctx, path)) {
+        act(ctx, *listed);
+      }
+    };
   };
 
-  if (begin_group(actions.create_patch || actions.create_folder ||
-                  actions.save_current || actions.download_folder ||
-                  actions.download_patch || actions.save_to_storage ||
-                  actions.save_as || actions.duplicate)) {
-    if (actions.create_patch && ImGui::MenuItem("New Patch...")) {
-      app::request_new_patch(ctx, entry.full_path);
-    }
-    if (actions.create_folder && ImGui::MenuItem("New Folder...")) {
-      // Open now, so the new folder is in view once it exists.
-      open_tree_directory(entry.relative_path);
-      app::request_new_folder(ctx, entry.full_path);
-    }
-    if (actions.save_current) {
-      ImGui::BeginDisabled(!actions.save_enabled);
-      if (ImGui::MenuItem(
-              patches::save_controls(session, session.active_document())
-                  .save_label)) {
-        library.after_tree = [&session] { app::save_in_place(session); };
-      }
-      ImGui::EndDisabled();
-    }
+  offer(actions.create_patch, "New Patch...", [&ctx, folder = entry.full_path] {
+    app::request_new_patch(ctx, folder);
+  });
+  offer(actions.create_folder, "New Folder...",
+        with_entry([](UiContext &ui, const patches::PatchEntry &folder) {
+          // Open now, so the new folder is in view once it exists.
+          open_tree_directory(folder.relative_path);
+          app::request_new_folder(ui, folder.full_path);
+        }));
+  if (actions.save_current) {
+    offer(true,
+          patches::save_controls(session, session.active_document()).save_label,
+          [&session] { app::save_in_place(session); });
+    rows.back().enabled = actions.save_enabled;
+  }
 #if defined(MEGATOY_PLATFORM_WEB)
-    if (actions.download_folder && ImGui::MenuItem("Download")) {
-      app::download_folder(entry);
-    }
-    if (actions.download_patch) {
-      if (const auto extension = download_format_menu(session)) {
-        if (actions.is_current) {
-          app::download_current_patch(session, *extension);
-        } else {
-          app::download_patch_entry(ctx, entry, *extension);
-        }
-      }
-    }
+  offer(actions.download_folder, "Download",
+        [folder = entry.full_path] { app::download_folder(folder); });
+  if (actions.save_to_storage) {
+    append(rows, save_as_rows(session, ctx.state.save_as_state));
+  } else if (actions.download_patch) {
+    rows.push_back(download_row(
+        session, [&ctx, path = entry.relative_path](const std::string &format) {
+          if (const auto listed = listed_entry(ctx, path)) {
+            app::download_patch_entry(ctx, *listed, format);
+          }
+        }));
+  }
 #endif
-    if (actions.save_to_storage &&
-        ImGui::MenuItem("Save to Browser Storage...")) {
-      ctx.state.save_as_state.to_storage_requested = true;
+  offer(actions.save_as, "Save As...",
+        [&ctx] { ctx.state.save_as_state.requested = true; });
+  offer(actions.duplicate, "Duplicate...",
+        with_entry(app::request_patch_duplicate));
+
+  next_group();
+  if (actions.rate) {
+    offer(true, "Icon...", [&ctx, path = entry.relative_path] {
+      ctx.view.library.icon_picker_entry = path;
+      ImGui::OpenPopup(kIconPicker);
+    });
+    MenuRow rating{"Rating"};
+    rating.submenu = true;
+    const int rated = entry.metadata ? entry.metadata->star_rating : 0;
+    for (int stars = 0; stars <= 5; ++stars) {
+      MenuRow row{
+          stars == 0 ? "None" : std::string(kStarLabels[stars]),
+          with_entry([stars](UiContext &ui, const patches::PatchEntry &listed) {
+            ui.services.patch_session.set_entry_rating(listed, stars);
+          })};
+      row.checked = stars == rated;
+      rating.rows.push_back(std::move(row));
     }
-    if (actions.save_as && ImGui::MenuItem("Save As...")) {
-      ctx.state.save_as_state.requested = true;
-    }
-    if (actions.duplicate && ImGui::MenuItem("Duplicate...")) {
-      library.after_tree = [&ctx, path = entry.relative_path] {
-        const auto *source = ctx.services.patch_session.find_entry(path);
-        if (source != nullptr) {
-          // Copied: the write rebuilds the tree, and the entry with it.
-          app::request_patch_duplicate(ctx, patches::PatchEntry(*source));
-        }
-      };
-    }
+    rows.push_back(std::move(rating));
   }
 
-  if (begin_group(actions.rate)) {
-    if (ImGui::MenuItem("Icon...")) {
-      library.after_tree = [&library, path = entry.relative_path] {
-        library.icon_picker_entry = path;
-        ImGui::OpenPopup(kIconPicker);
-      };
-    }
-    if (ui::begin_menu("Rating")) {
-      const int rating = entry.metadata ? entry.metadata->star_rating : 0;
-      for (int stars = 0; stars <= 5; ++stars) {
-        const char *label = stars == 0 ? "None" : kStarLabels[stars].data();
-        if (ImGui::MenuItem(label, nullptr, stars == rating)) {
-          library.after_tree = [&session, path = entry.relative_path, stars] {
-            if (const auto *rated = session.find_entry(path)) {
-              session.set_entry_rating(*rated, stars);
-            }
-          };
-        }
-      }
-      ui::end_menu();
-    }
-  }
+  next_group();
+  // An instrument inside a bank shows the bank, the file it is in.
+  offer(actions.reveal, megatoy::system::reveal_in_file_manager_label(),
+        [path = entry.full_path] {
+          megatoy::system::reveal_in_file_manager(path);
+        });
 
-  if (begin_group(actions.reveal)) {
-    if (ImGui::MenuItem(megatoy::system::reveal_in_file_manager_label())) {
-      // An instrument inside a bank shows the bank, the file it is in.
-      megatoy::system::reveal_in_file_manager(entry.full_path);
-    }
-  }
-
-  if (begin_group(actions.rename || actions.delete_patch)) {
-    if (actions.rename && ImGui::MenuItem("Rename...")) {
-      app::request_patch_rename(ctx, entry);
-    }
-    const std::string delete_label =
+  next_group();
+  offer(actions.rename, "Rename...", with_entry(app::request_patch_rename));
+  offer(actions.delete_patch,
         platform::trash::available()
             ? std::string("Move to ") + platform::trash::name() + "..."
         : entry.is_directory && entry.format.empty() ? "Delete Folder..."
-                                                     : "Delete...";
-    if (actions.delete_patch && ImGui::MenuItem(delete_label.c_str())) {
-      app::request_patch_deletion(ctx, entry);
-    }
-  }
+                                                     : "Delete...",
+        with_entry(app::request_patch_deletion));
 
-  if (begin_group(actions.remove_folder)) {
-    const char *label =
-        megatoy::platform::is_web() ? "Delete Folder..." : "Remove Folder";
-    if (ImGui::MenuItem(label)) {
-      library.after_tree = [&ctx, folder = entry.full_path] {
-        app::request_workspace_folder_removal(ctx, folder);
-      };
-    }
+  next_group();
+  offer(actions.remove_folder,
+        megatoy::platform::is_web() ? "Delete Folder..." : "Remove Folder",
+        [&ctx, folder = entry.full_path] {
+          app::request_workspace_folder_removal(ctx, folder);
+        });
+  if (!rows.empty() && rows.back().separator) {
+    rows.pop_back();
   }
+  return rows;
+}
 
-  ui::end_popup();
+} // namespace
+
+void entry_context_menu(UiContext &ctx, const patches::PatchEntry &entry,
+                        bool allow_remove_folder) {
+  if (ui::begin_popup_context_item()) {
+    draw_menu_rows(entry_rows(ctx, entry, allow_remove_folder),
+                   ctx.view.library.after_tree);
+    ui::end_popup();
+  }
 }
 
 void render_icon_picker(UiContext &ctx) {
@@ -225,22 +215,16 @@ patches::SearchQuery library_search() {
 void render_search_button() {
   auto &row = search_row();
   const bool filtering = is_filtering();
-  const bool pressed = tab_style_button(
-      "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, row.open, filtering,
-      row.open || filtering ? ImGui::GetColorU32(ImGuiCol_Text)
-                            : styles::color_u32(styles::MegatoyCol::TextMuted));
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Search");
-  }
-  if (pressed) {
+  if (tab_style_button(
+          "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, "Search", row.open,
+          filtering,
+          row.open || filtering
+              ? ImGui::GetColorU32(ImGuiCol_Text)
+              : styles::color_u32(styles::MegatoyCol::TextMuted))) {
     row.open = !row.open;
     row.focus = row.open;
   }
-  // Not while another box takes the keys or a dialog is up.
-  const ImGuiIO &io = ImGui::GetIO();
-  if (!io.WantTextInput && ImGui::GetTopMostPopupModal() == nullptr &&
-      (io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
-      ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+  if (pressed_with_command(ImGuiKey_F)) {
     row.open = true;
     row.focus = true;
   }
@@ -254,10 +238,6 @@ bool search_row_open() {
 
 void render_search_row() {
   auto &row = search_row();
-  char search_buffer[128];
-  std::strncpy(search_buffer, row.text.c_str(), sizeof(search_buffer));
-  search_buffer[sizeof(search_buffer) - 1] = '\0';
-
   // Into the box as the row opens; back into it once a rating is picked,
   // typing on after its text rather than over it.
   static bool to_end = false;
@@ -282,12 +262,9 @@ void render_search_row() {
                           style.ItemSpacing.x);
   // The clear button sits over the box's right end and has to win the hover.
   ImGui::SetNextItemAllowOverlap();
-  if (ImGui::InputTextWithHint(
-          "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
-          search_buffer, sizeof(search_buffer),
-          ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
-    row.text = search_buffer;
-  }
+  ImGui::InputTextWithHint(
+      "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...", &row.text,
+      ImGuiInputTextFlags_CallbackAlways, place_cursor);
   const bool typing = ImGui::IsItemActive();
   const bool box_left = ImGui::IsItemDeactivated();
   // The box shows it takes the keys by its text cursor alone, without the

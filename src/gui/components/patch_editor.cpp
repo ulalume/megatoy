@@ -51,12 +51,20 @@ void track_patch_history(const DrawnDocument &drawn, const std::string &label,
   }
 }
 
-namespace {
-
-/// Bottom-left of the item just drawn, where a menu it opens belongs.
-ImVec2 menu_anchor_below_last_item() {
-  return ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
+void register_slider(const DrawnDocument &drawn, const char *slider,
+                     uint8_t &value, int maximum, const char *label,
+                     const char *merge_key, const char *value_format) {
+  int shown = std::min<int>(value, maximum);
+  const bool changed =
+      named_slider_int(slider, &shown, 0, maximum, value_format);
+  // Before the write, as the step begins with what the patch was.
+  track_patch_history(drawn, label, merge_key);
+  if (changed) {
+    value = static_cast<uint8_t>(shown);
+  }
 }
+
+namespace {
 
 /// The glyph of the patch's instrument icon, or the none icon.
 const char *document_icon(const patches::PatchSession &session,
@@ -168,16 +176,12 @@ void render_history_buttons(const DrawnDocument &drawn) {
   };
   ImGui::SameLine();
   if (render_history_button("##undo", ICON_MEGATOY_UNDO, history.can_undo(),
-                            named("Undo", history.can_undo()
-                                              ? history.undo_label()
-                                              : std::string_view()))) {
+                            named("Undo", history.undo_label()))) {
     app::undo(drawn.ctx, document);
   }
   ImGui::SameLine(0.0f, ui::scale::px(1.0f));
   if (render_history_button("##redo", ICON_MEGATOY_REDO, history.can_redo(),
-                            named("Redo", history.can_redo()
-                                              ? history.redo_label()
-                                              : std::string_view()))) {
+                            named("Redo", history.redo_label()))) {
     app::redo(drawn.ctx, document);
   }
 }
@@ -187,47 +191,39 @@ void render_history_buttons(const DrawnDocument &drawn) {
 void render_save_buttons(const DrawnDocument &drawn,
                          const patches::SaveControls &controls) {
   auto &ctx = drawn.ctx;
-  const bool save_button_is_disabled = !controls.save_enabled;
-
-  if (save_button_is_disabled) {
-    ImGui::BeginDisabled(true);
-  }
-
-  const char *save_label = controls.save_label;
-  ImVec2 pos = ImGui::GetCursorPos();
-  if (ImGui::Button(save_label)) {
+  const auto pressed = [&](const char *label) {
+    if (!ImGui::Button(label)) {
+      return false;
+    }
     app::activate_document(ctx, drawn.document.id());
+    return true;
+  };
+  const auto save_as = [&ctx] {
+    ctx.state.save_as_state.requested = true;
+    ctx.view.save_as_menu.clicked =
+        ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
+  };
+
+  ImGui::BeginDisabled(!controls.save_enabled);
+  if (pressed(controls.save_label)) {
     if (controls.saves_in_place) {
       app::save_in_place(ctx.services.patch_session);
     } else {
-      ctx.state.save_as_state.requested = true;
-      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
+      save_as();
     }
   }
-
-  // for hover
-  if (save_button_is_disabled) {
-    ImGui::SetCursorPos(pos);
-    ImGui::EndDisabled();
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
-    std::string dummy_label = std::string(save_label) + "##dummy";
-    ImGui::Button(dummy_label.c_str());
-    ImGui::PopStyleVar();
-    ImGui::BeginDisabled(true);
-  }
-  if (ImGui::IsItemHovered() && !controls.save_tooltip.empty()) {
+  ImGui::EndDisabled();
+  // A press on a disabled Save hides what it tells.
+  if (!controls.save_tooltip.empty() &&
+      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) &&
+      (controls.save_enabled || !ImGui::IsAnyItemActive())) {
     ImGui::SetTooltip("%s", controls.save_tooltip.c_str());
-  }
-  if (save_button_is_disabled) {
-    ImGui::EndDisabled();
   }
 
   if (controls.show_save_as) {
     ImGui::SameLine();
-    if (ImGui::Button("Save As...")) {
-      app::activate_document(ctx, drawn.document.id());
-      ctx.state.save_as_state.requested = true;
-      ctx.view.save_as_menu.clicked = menu_anchor_below_last_item();
+    if (pressed("Save As...")) {
+      save_as();
     }
   }
   render_history_buttons(drawn);
@@ -280,24 +276,19 @@ float algorithm_width(const LfoNames &names) {
 /// no wider than the room left.
 void render_algorithm(const DrawnDocument &drawn, const LfoNames &names,
                       float height) {
-  auto &patch = drawn.document.patch();
+  auto &instrument = drawn.document.patch().instrument;
   const float width =
       std::min(algorithm_width(names), ImGui::GetContentRegionAvail().x);
   const float slider_height =
       ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
   ImGui::BeginGroup();
-  algorithm_diagram(patch.instrument.algorithm,
+  algorithm_diagram(instrument.algorithm,
                     ImVec2(width, std::max(height - slider_height, 0.0f)));
-  int algorithm = patch.instrument.algorithm;
   ImGui::SetNextItemWidth(width);
-  const bool algorithm_changed =
-      named_slider_int(names.algorithm, &algorithm, 0, 7);
+  register_slider(drawn, names.algorithm, instrument.algorithm, 7,
+                  kLfoFullNames.algorithm, "instrument.algorithm");
   if (names.short_names) {
     ImGui::SetItemTooltip("%s", kLfoFullNames.algorithm);
-  }
-  track_patch_history(drawn, "Algorithm", "instrument.algorithm");
-  if (algorithm_changed) {
-    patch.instrument.algorithm = static_cast<uint8_t>(algorithm);
   }
   ImGui::EndGroup();
 }
@@ -308,51 +299,34 @@ void render_algorithm(const DrawnDocument &drawn, const LfoNames &names,
  */
 void render_lfo_sliders(const DrawnDocument &drawn, const LfoNames &names,
                         float width, bool beside) {
-  auto &patch = drawn.document.patch();
   // The sensitivities do nothing while the LFO is off, which is said by the
   // one being touched. A short name is told in full there too. The LFO's
   // switch and rate are how the patch is played, set from the menu bar.
   const bool lfo_on = drawn.ctx.services.patch_session.playback().lfo_enable;
-  const bool short_names = names.short_names;
-  const auto tell = [&](const char *full_name) {
-    const bool touched = ImGui::IsItemHovered() || ImGui::IsItemActive();
-    if (!touched) {
-      return;
-    }
-    constexpr const char *kOff =
-        "The LFO is off. Turn it on from the LFO menu.";
-    if (!lfo_on && short_names) {
-      ImGui::SetTooltip("%s\n%s", full_name, kOff);
-    } else if (!lfo_on) {
-      ImGui::SetTooltip("%s", kOff);
-    } else if (short_names && ImGui::IsItemHovered()) {
+  const auto slider = [&](const char *name, const char *full_name,
+                          uint8_t &value, auto &depths, const char *merge_key) {
+    const int maximum = static_cast<int>(std::size(depths)) - 1;
+    register_slider(drawn, name, value, maximum, full_name, merge_key,
+                    depths[std::min<int>(value, maximum)]);
+    const bool hovered = ImGui::IsItemHovered();
+    if (!lfo_on && (hovered || ImGui::IsItemActive())) {
+      ImGui::SetTooltip("%s%sThe LFO is off. Turn it on from the LFO menu.",
+                        names.short_names ? full_name : "",
+                        names.short_names ? "\n" : "");
+    } else if (names.short_names && hovered) {
       ImGui::SetTooltip("%s", full_name);
     }
   };
 
+  auto &channel = drawn.document.patch().channel;
   ImGui::PushItemWidth(width);
-  int ams =
-      std::clamp<int>(patch.channel.amplitude_modulation_sensitivity, 0, 3);
-  bool ams_changed = named_slider_int(names.ams, &ams, 0, 3, kAmsDepths[ams]);
-  tell(kLfoFullNames.ams);
-  track_patch_history(drawn, "Amplitude Modulation Sensitivity",
-                      "channel.am_sensitivity");
-  if (ams_changed) {
-    patch.channel.amplitude_modulation_sensitivity = static_cast<uint8_t>(ams);
-  }
-
+  slider(names.ams, kLfoFullNames.ams, channel.amplitude_modulation_sensitivity,
+         kAmsDepths, "channel.am_sensitivity");
   if (beside) {
     ImGui::SameLine();
   }
-  int fms =
-      std::clamp<int>(patch.channel.frequency_modulation_sensitivity, 0, 7);
-  bool fms_changed = named_slider_int(names.fms, &fms, 0, 7, kFmsDepths[fms]);
-  tell(kLfoFullNames.fms);
-  track_patch_history(drawn, "Frequency Modulation Sensitivity",
-                      "channel.fm_sensitivity");
-  if (fms_changed) {
-    patch.channel.frequency_modulation_sensitivity = static_cast<uint8_t>(fms);
-  }
+  slider(names.fms, kLfoFullNames.fms, channel.frequency_modulation_sensitivity,
+         kFmsDepths, "channel.fm_sensitivity");
   ImGui::PopItemWidth();
 }
 
@@ -819,11 +793,20 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
   }
 }
 
-/// A tab the editors' list holds: an open document, or Preferences when no
-/// document is given, with the dock node it stands in and its place there.
+/// A row of the list of the editors' tabs: an open document, or Preferences
+/// when no document is given.
 struct ListedTab {
   std::optional<patches::DocumentId> document;
-  ImGuiWindow *window;
+  ImGuiWindow *window = nullptr;
+  const char *icon = nullptr;
+  float icon_scale = 1.0f;
+  bool icon_muted = false;
+  std::string name;
+  bool active = false;
+  bool preview = false;
+  bool modified = false;
+  bool closable = false;
+  /// The dock node it stands in and its place there.
   const ImGuiDockNode *node = nullptr;
   int order = 0;
 };
@@ -837,14 +820,28 @@ ImGuiWindow *preferences_window() {
 /// The open documents and Preferences in the order their tabs show: dock
 /// node by dock node from the top left, then along each node's tabs.
 std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
+  const auto &session = ctx.services.patch_session;
   std::vector<ListedTab> tabs;
-  for (const auto &document : ctx.services.patch_session.documents()) {
-    tabs.push_back(
-        {document->id(), ImGui::FindWindowByName(
-                             document_window_title(ctx, *document).c_str())});
+  for (const auto &document : session.documents()) {
+    const char *icon = document_icon(session, *document);
+    // The icon muted, as the browser shows it, for a patch without one.
+    tabs.push_back({.document = document->id(),
+                    .window = ImGui::FindWindowByName(
+                        document_window_title(ctx, *document).c_str()),
+                    .icon = icon,
+                    .icon_scale = ui::kPatchRowIconScale,
+                    .icon_muted = std::string_view(icon) ==
+                                  patches::instrument_icons::none_glyph(),
+                    .name = document_label(*document),
+                    .active = document->id() == session.active_document_id(),
+                    .preview = !document->pinned(),
+                    .modified = document->is_modified(),
+                    .closable = session.can_close_document(document->id())});
   }
   if (ImGuiWindow *window = preferences_window()) {
-    tabs.push_back({std::nullopt, window});
+    tabs.push_back({.window = window,
+                    .icon = PREFERENCES_ICON,
+                    .name = PREFERENCES_TITLE});
   }
   for (ListedTab &tab : tabs) {
     ImGuiDockNode *node =
@@ -874,39 +871,6 @@ std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
                      return a.node->ID < b.node->ID;
                    });
   return tabs;
-}
-
-/// What a row of the list shows and does.
-struct ListedRow {
-  const char *icon = nullptr;
-  float icon_scale = 1.0f;
-  bool icon_muted = false;
-  std::string name;
-  bool active = false;
-  bool preview = false;
-  bool modified = false;
-  bool closable = false;
-};
-
-ListedRow listed_row(const patches::PatchSession &session,
-                     const ListedTab &tab) {
-  if (!tab.document) {
-    return {.icon = PREFERENCES_ICON,
-            .icon_scale = 1.0f,
-            .name = PREFERENCES_TITLE};
-  }
-  const auto *document = session.find_document(*tab.document);
-  const char *icon = document_icon(session, *document);
-  // Muted, as the browser shows it, for a patch without an icon.
-  return {.icon = icon,
-          .icon_scale = ui::kPatchRowIconScale,
-          .icon_muted =
-              std::string_view(icon) == patches::instrument_icons::none_glyph(),
-          .name = document_label(*document),
-          .active = *tab.document == session.active_document_id(),
-          .preview = !document->pinned(),
-          .modified = document->is_modified(),
-          .closable = session.can_close_document(*tab.document)};
 }
 
 /// How far a row's name starts from its left: the icon with the frame
@@ -948,7 +912,7 @@ bool square_close_button(ImGuiID id, const ImRect &bb) {
 /// One row of the list, as a patch row of the browser, its close button the
 /// mark of unsaved changes until the pointer is over the row. True when the
 /// row is chosen; `close` is set when its close button is pressed.
-bool listed_row_selectable(const ListedRow &row, float width, bool &close) {
+bool listed_row_selectable(const ListedTab &row, float width, bool &close) {
   const ImGuiStyle &style = ImGui::GetStyle();
   const float height = ui::patch_row_height();
   const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -1026,12 +990,9 @@ void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
     return;
   }
   const auto tabs = tabs_in_order(ctx);
-  std::vector<ListedRow> rows;
   float name_width = 0.0f;
   for (const auto &tab : tabs) {
-    rows.push_back(listed_row(ctx.services.patch_session, tab));
-    name_width =
-        ImMax(name_width, ImGui::CalcTextSize(rows.back().name.c_str()).x);
+    name_width = ImMax(name_width, ImGui::CalcTextSize(tab.name.c_str()).x);
   }
   // Every row as wide as the widest name, as far as the screen's right
   // edge allows.
@@ -1041,11 +1002,10 @@ void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
       ImMin(listed_name_offset() + name_width +
                 ImGui::GetStyle().ItemInnerSpacing.x + ui::patch_row_height(),
             room);
-  for (std::size_t i = 0; i < tabs.size(); ++i) {
-    const ListedTab &tab = tabs[i];
+  for (const auto &tab : tabs) {
     ImGui::PushID(tab.document ? static_cast<int>(*tab.document) : -1);
     bool close = false;
-    const bool chosen = listed_row_selectable(rows[i], width, close);
+    const bool chosen = listed_row_selectable(tab, width, close);
     ImGui::PopID();
     if (tab.document) {
       if (close) {
