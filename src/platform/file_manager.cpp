@@ -6,6 +6,7 @@
 #include <SDL3/SDL_properties.h>
 #include <iostream>
 #include <string>
+#include <system_error>
 
 namespace platform {
 
@@ -27,8 +28,11 @@ void reveal_in_file_manager(const std::filesystem::path &path) {
   const std::string shown = path.string();
   const char *arguments[] = {"open", "-R", shown.c_str(), nullptr};
 #else
-  // xdg-open opens what it is given, so it is given the folder.
-  const std::string shown = path.parent_path().string();
+  // xdg-open would open a file in the app for it, so it is given the folder.
+  std::error_code ec;
+  const std::string shown =
+      (std::filesystem::is_directory(path, ec) ? path : path.parent_path())
+          .string();
   const char *arguments[] = {"xdg-open", shown.c_str(), nullptr};
 #endif
   SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER,

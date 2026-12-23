@@ -33,16 +33,20 @@ TEST_CASE("file manager") {
   const auto folder = root / "a \"b\" `touch ran` $(touch ran)";
   fs::create_directories(folder);
   fs::current_path(root);
-  platform::reveal_in_file_manager(folder / "lead.dmp");
-  for (int i = 0; i < 200 && !fs::exists(seen); ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
-  const auto shown = read_text(seen);
+  const auto shown = [&](const fs::path &revealed) {
+    fs::remove(seen);
+    platform::reveal_in_file_manager(revealed);
+    for (int i = 0; i < 200 && !fs::exists(seen); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return read_text(seen);
+  };
 #if defined(__APPLE__)
-  CHECK(shown == (folder / "lead.dmp").string());
+  CHECK(shown(folder / "lead.dmp") == (folder / "lead.dmp").string());
 #else
-  CHECK(shown == folder.string());
+  CHECK(shown(folder / "lead.dmp") == folder.string());
 #endif
+  CHECK(shown(folder) == folder.string());
   CHECK(!fs::exists(root / "ran"));
 
   fs::current_path(fs::temp_directory_path());
