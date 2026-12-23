@@ -1,5 +1,8 @@
 include(FetchContent)
 
+# The app is one file, without shared libraries beside it.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 # Adds the project of a GitHub repository, or only fetches one without CMake,
 # and sets <name>_SOURCE_DIR.
 macro(megatoy_fetch name repository tag)
