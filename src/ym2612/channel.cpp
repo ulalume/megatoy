@@ -50,7 +50,7 @@ void Channel::write_frequency(const Note &note, float bend_semitones) {
 }
 
 void Channel::write_key_on(bool op1, bool op2, bool op3, bool op4) {
-  write_keys(op1 | op2 << 1 | op3 << 2 | op4 << 3);
+  write_keys(int{op1} | op2 << 1 | op3 << 2 | op4 << 3);
 }
 
 void Channel::write_key_off() { write_keys(0); }
