@@ -71,7 +71,6 @@ void render_all(UiContext &ctx) {
   render_patch_duplicate_dialog(ctx);
 #if defined(MEGATOY_PLATFORM_WEB)
   render_folder_import_ui();
-  render_folder_delete_ui();
   render_awaited_flush_ui();
 #else
   render_folder_scan_dialog();

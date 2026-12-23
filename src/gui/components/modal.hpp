@@ -70,14 +70,6 @@ bool name_field(const char *label, const char *hint, std::string &name,
 /// goes.
 void warning_line(std::string_view message);
 
-/**
- * A modal for work that cannot be stopped and reports only its end: `title`
- * and `detail` over a bar that keeps moving. Closed on the frame `finished`
- * is true, shown while `active`.
- */
-void progress_modal(const char *popup_id, bool finished, bool active,
-                    const char *title, const char *detail);
-
 enum class Answer { None, Cancel, Confirm };
 
 /// Cancel and the confirming button at a dialog's right edge, the popup closed

@@ -186,12 +186,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     src/platform/web/web_download.cpp
     src/platform/web/web_keyboard_layout.cpp
     src/platform/web/local_storage.cpp
-    src/platform/web/web_folder_delete.cpp
     src/platform/web/web_files.cpp
     src/platform/web/web_folder_import.cpp
+    src/platform/web/web_storage.cpp
     src/platform/web/web_storage_bootstrap.cpp
-    src/platform/web/web_storage_flush.cpp
-    src/platform/web/web_storage_persistence.cpp
     src/platform/web/web_workspace_download.cpp
     src/platform/web/web_patch_url.cpp
     src/platform/web/web_midi_backend.cpp
@@ -199,7 +197,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   list(APPEND MEGATOY_CORE_SOURCES
     src/gui/web_layout_storage.cpp
     src/gui/web_folder_import_dialog.cpp
-    src/gui/web_folder_delete_dialog.cpp
     src/gui/web_storage_flush_dialog.cpp
   )
 else()

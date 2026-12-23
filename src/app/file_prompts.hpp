@@ -11,7 +11,7 @@
 struct AppContext;
 #if defined(MEGATOY_PLATFORM_WEB)
 namespace platform::web {
-struct FolderImportResult;
+struct ImportedFolder;
 }
 #endif
 
@@ -31,11 +31,9 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
                           std::function<void()> added);
 
 #if defined(MEGATOY_PLATFORM_WEB)
-/// Adds the folder an import left in browser storage to the workspace and
-/// says how it went; `failure` begins the words when the import failed.
+/// Adds a folder copied into browser storage to the workspace.
 void add_imported_folder(AppContext &ctx,
-                         const platform::web::FolderImportResult &result,
-                         const std::string &failure);
+                         const platform::web::ImportedFolder &folder);
 #endif
 
 } // namespace app

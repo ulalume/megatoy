@@ -189,28 +189,4 @@ void warning_line(std::string_view message) {
   ImGui::PopStyleColor();
 }
 
-void progress_modal(const char *popup_id, bool finished, bool active,
-                    const char *title, const char *detail) {
-  if (finished && ImGui::IsPopupOpen(popup_id) &&
-      begin_modal(popup_id, ModalDismiss::None).visible) {
-    ImGui::CloseCurrentPopup();
-    end_modal();
-  }
-  if (!active) {
-    return;
-  }
-  // Open on the edge only: re-opening an already-open popup every frame
-  // resets popup state and can swallow clicks.
-  if (!ImGui::IsPopupOpen(popup_id)) {
-    ImGui::OpenPopup(popup_id);
-  }
-  if (begin_modal(popup_id, ModalDismiss::None).visible) {
-    ImGui::TextUnformatted(title);
-    ImGui::TextDisabled("%s", detail);
-    ImGui::ProgressBar(static_cast<float>(-1.0 * ImGui::GetTime()),
-                       ImVec2(-FLT_MIN, 0));
-    end_modal();
-  }
-}
-
 } // namespace ui

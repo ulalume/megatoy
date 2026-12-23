@@ -1,7 +1,3 @@
-#include "platform/platform_config.hpp"
-
-#if defined(MEGATOY_PLATFORM_WEB)
-
 #include "gui/web_layout_storage.hpp"
 
 #include "platform/web/local_storage.hpp"
@@ -57,5 +53,3 @@ void save_web_layout() {
 }
 
 } // namespace ui
-
-#endif

@@ -1,29 +1,38 @@
-#include "platform/platform_config.hpp"
-#include "web_storage_dialogs.hpp"
-
-#if defined(MEGATOY_PLATFORM_WEB)
+#include "gui/web_storage_dialogs.hpp"
 
 #include "gui/components/modal.hpp"
-#include "platform/web/web_storage_flush.hpp"
+#include "platform/web/web_storage.hpp"
+#include <cfloat>
 #include <imgui.h>
+#include <string>
 
 namespace ui {
-namespace {
-
-constexpr const char *kPopupId = "Saving###AwaitedStorageFlush";
-
-} // namespace
-
-using namespace platform::web;
 
 void render_awaited_flush_ui() {
-  // No Cancel: the first half of a flush never gives the frame back.
-  const auto *active = awaited_flush_progress();
-  progress_modal(kPopupId, take_awaited_flush_finished(), active != nullptr,
-                 active != nullptr ? active->title.c_str() : "",
-                 active != nullptr ? active->detail.c_str() : "");
+  static std::string title;
+  const auto *flush = platform::web::awaited_flush();
+  if (flush != nullptr) {
+    title = flush->title + "###AwaitedStorageFlush";
+    // Opening one that is open resets it.
+    if (!ImGui::IsPopupOpen(title.c_str())) {
+      ImGui::OpenPopup(title.c_str());
+    }
+  } else if (title.empty() || !ImGui::IsPopupOpen(title.c_str())) {
+    return;
+  }
+  // No Cancel: nothing stops a flush.
+  if (!begin_modal(title.c_str(), ModalDismiss::None).visible) {
+    return;
+  }
+  if (flush != nullptr) {
+    ImGui::TextUnformatted(flush->progress.c_str());
+    ImGui::TextDisabled("Saving the change to browser storage.");
+    ImGui::ProgressBar(static_cast<float>(-1.0 * ImGui::GetTime()),
+                       ImVec2(-FLT_MIN, 0));
+  } else {
+    ImGui::CloseCurrentPopup();
+  }
+  end_modal();
 }
 
 } // namespace ui
-
-#endif

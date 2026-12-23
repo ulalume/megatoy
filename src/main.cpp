@@ -181,10 +181,11 @@ int main(int argc, char *argv[]) {
   app::announce_version_change(context);
 
 #if defined(MEGATOY_PLATFORM_WEB)
-  // Folders dragged onto the page are imported into persistent storage.
-  platform::web::set_drop_import_handler(
-      [&ctx = context](platform::web::FolderImportResult result) {
-        app::add_imported_folder(ctx, result, "Folder drop failed: ");
+  platform::web::install_web_files();
+  platform::web::install_folder_import(
+      megatoy::system::PathService::web_storage_root(),
+      [&ctx = context](const platform::web::ImportedFolder &folder) {
+        app::add_imported_folder(ctx, folder);
       });
   // Files dropped onto the page reach the places under the pointer as the
   // window's own drop events do.
@@ -196,8 +197,6 @@ int main(int argc, char *argv[]) {
          }
          ui::os_file_drop::complete();
        }});
-  platform::web::install_drop_import(
-      megatoy::system::PathService::web_storage_root());
   emscripten_set_visibilitychange_callback(nullptr, true, on_visibility_change);
 #endif
 

@@ -16,10 +16,9 @@
 #include "system/file_manager.hpp"
 #if defined(MEGATOY_PLATFORM_WEB)
 #include "platform/web/web_files.hpp"
-#include "platform/web/web_folder_delete.hpp"
-#include "platform/web/web_storage_bootstrap.hpp"
-#include "platform/web/web_storage_flush.hpp"
+#include "platform/web/web_storage.hpp"
 #include "platform/web/web_workspace_download.hpp"
+#include "platform/web/web_storage_bootstrap.hpp"
 #include "system/path_service.hpp"
 #include "workspace/path_policy.hpp"
 #endif
@@ -68,7 +67,7 @@ void request_workspace_folder_removal(AppContext &ctx,
         // the workspace keeps it until then. The callback runs on the main
         // thread, on a later frame.
         const bool started = platform::web::begin_folder_delete(
-            path, [&ctx, path, name](bool ok, std::string error) {
+            path, [&ctx, path, name](bool ok, const std::string &error) {
               if (!ok) {
                 megatoy::status::error(
                     "Could not persist the deletion: " + error +
@@ -86,7 +85,7 @@ void request_workspace_folder_removal(AppContext &ctx,
               megatoy::status::success("Deleted \"" + name + "\".");
             });
         if (!started) {
-          megatoy::status::warning("Another folder deletion is in progress.");
+          megatoy::status::warning("Another storage operation is in progress.");
         }
       }};
 #else
@@ -151,18 +150,19 @@ static void report_done(bool folder, const std::string &progress,
 #if defined(MEGATOY_PLATFORM_WEB)
   if (folder) {
     const bool started = platform::web::begin_awaited_flush(
-        progress, "Saving the change to browser storage.",
-        [done, failure, undone, failed](bool ok, std::string error) {
-          if (ok) {
-            done();
-            return;
-          }
-          if (failed) {
-            failed();
-          }
-          megatoy::status::error(failure + ": " + error +
-                                 (undone.empty() ? "" : " -- " + undone));
-        });
+        {.progress = progress,
+         .done = [done, failure, undone, failed](bool ok,
+                                                 const std::string &error) {
+           if (ok) {
+             done();
+             return;
+           }
+           if (failed) {
+             failed();
+           }
+           megatoy::status::error(failure + ": " + error +
+                                  (undone.empty() ? "" : " -- " + undone));
+         }});
     if (!started) {
       megatoy::status::warning("Another storage operation is in progress.");
     }
