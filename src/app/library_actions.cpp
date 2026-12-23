@@ -588,7 +588,7 @@ static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
                            const ym2612::Patch &patch) {
   auto &session = ctx.services.patch_session;
   session.repository().refresh();
-  megatoy::status::success("Saved " + saved_path_label(session, path));
+  megatoy::status::success("Saved " + session.path_label(path));
   ctx.services.history().cancel();
   auto document = session.open_path(path, /*pinned=*/true);
   if (!document) {
@@ -660,7 +660,7 @@ void request_patch_duplicate(AppContext &ctx,
       patches::with_save_extension(std::move(answer.path), formats, extension);
   patch.name = selected.stem().string();
   if (!formats::write_patch(patch, selected)) {
-    megatoy::status::error("Failed to write " + selected.string());
+    megatoy::status::error("Failed to write " + session.path_label(selected));
     return;
   }
   ctx.services.preference_manager.set_last_save_directory(

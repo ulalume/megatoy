@@ -392,8 +392,7 @@ void render_document_header(const DrawnDocument &drawn, bool is_active) {
   const float rows_right =
       wide ? right - algorithm_width(*algorithm_names) - spacing : right;
 
-  const std::string path =
-      app::saved_path_label(patch_session, document.source().file);
+  const std::string path = patch_session.path_label(document.source().file);
   if (wide) {
     ImGui::SetCursorPos(
         ImVec2(buttons_end + spacing, top + style.FramePadding.y));

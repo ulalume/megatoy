@@ -196,6 +196,9 @@ public:
   /// Puts `patch` in the document, which keeps its file and its name.
   void restore_contents(DocumentId id, ym2612::Patch patch);
 
+  /// `path` as the user knows it: from its workspace folder on.
+  std::string path_label(const std::filesystem::path &path) const;
+
   /// Whether Save writes straight back to the document's file. False without
   /// one, in a read-only folder, for the built-in presets and for banks.
   bool can_save_in_place(const PatchDocument &document) const;

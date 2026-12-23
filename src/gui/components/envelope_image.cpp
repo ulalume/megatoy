@@ -109,7 +109,13 @@ struct EnvelopeSlot {
   /// only ever gets quieter, so one that has gone is never drawn again. Six
   /// voices can sound, so six sequence numbers are enough. 0 is no voice's.
   std::array<uint64_t, envelope::VoiceCurveCache::kMaxEntries> finished{};
+  /// The frame it was last drawn in.
+  int drawn_frame = 0;
 };
+
+/// How long the slot of a hidden or closed document is kept: a minute of
+/// drawing at 60 frames a second.
+constexpr int kSlotFrames = 3600;
 
 bool already_finished(const EnvelopeSlot &slot, uint64_t sequence) {
   return std::find(slot.finished.begin(), slot.finished.end(), sequence) !=
@@ -124,7 +130,15 @@ void remember_finished(EnvelopeSlot &slot, uint64_t sequence) {
 
 EnvelopeSlot &slot_for(ImGuiID id) {
   static std::unordered_map<ImGuiID, EnvelopeSlot> slots;
-  return slots[id];
+  const int frame = ImGui::GetFrameCount();
+  if (!slots.contains(id)) {
+    std::erase_if(slots, [frame](const auto &slot) {
+      return frame - slot.second.drawn_frame > kSlotFrames;
+    });
+  }
+  auto &slot = slots[id];
+  slot.drawn_frame = frame;
+  return slot;
 }
 
 /// One frame of the axis' approach to `target_ms`. `snap_ms` is a pixel's

@@ -357,6 +357,11 @@ void GuiManager::process_event(const SDL_Event &event) {
       close_requested_ = true;
     }
     break;
+  case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+    if (is_window(event.window.windowID)) {
+      windowed_.reset();
+    }
+    break;
   case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
     if (is_window(event.window.windowID) &&
         ui_scale_preference_ == ui::scale::kAuto) {
@@ -439,13 +444,18 @@ void GuiManager::set_window_title(const std::string &title) {
   SDL_SetWindowTitle(window_, title.c_str());
 }
 
+bool GuiManager::is_fullscreen() const {
+  return (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
 void GuiManager::set_fullscreen(bool enable) {
-  if (window_ == nullptr || enable == fullscreen_) {
+  if (window_ == nullptr || enable == is_fullscreen()) {
     return;
   }
   if (enable) {
-    SDL_GetWindowPosition(window_, &windowed_.x, &windowed_.y);
-    SDL_GetWindowSize(window_, &windowed_.w, &windowed_.h);
+    auto &windowed = windowed_.emplace();
+    SDL_GetWindowPosition(window_, &windowed.x, &windowed.y);
+    SDL_GetWindowSize(window_, &windowed.w, &windowed.h);
     SDL_SetWindowFullscreenMode(window_, nullptr);
   }
   if (!SDL_SetWindowFullscreen(window_, enable)) {
@@ -453,10 +463,9 @@ void GuiManager::set_fullscreen(bool enable) {
               << " fullscreen: " << SDL_GetError() << std::endl;
     return;
   }
-  fullscreen_ = enable;
-  if (!enable) {
-    SDL_SetWindowPosition(window_, windowed_.x, windowed_.y);
-    SDL_SetWindowSize(window_, windowed_.w, windowed_.h);
+  if (!enable && windowed_) {
+    SDL_SetWindowPosition(window_, windowed_->x, windowed_->y);
+    SDL_SetWindowSize(window_, windowed_->w, windowed_->h);
   }
 }
 

@@ -287,6 +287,13 @@ if(APPLE)
     MACOSX_BUNDLE_LONG_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_INFO_STRING "megatoy ${PROJECT_VERSION}"
     MACOSX_BUNDLE_COPYRIGHT "MIT License")
+  # The linker signs only the executable; a bundle is valid once its resources
+  # are signed too.
+  install(CODE [[
+    execute_process(
+      COMMAND codesign --force --sign -
+              "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/megatoy.app"
+      COMMAND_ERROR_IS_FATAL ANY)]])
 elseif(WIN32)
   configure_file(cmake/windows_icon.rc.in megatoy_icon.rc @ONLY)
   target_sources(megatoy PRIVATE ${CMAKE_BINARY_DIR}/megatoy_icon.rc)

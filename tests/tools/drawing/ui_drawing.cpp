@@ -71,7 +71,8 @@ std::atomic<const update::UpdateCheckResult *> update_answer{nullptr};
 patches::background_folder_scan::Status folder_scan;
 } // namespace
 
-update::UpdateCheckResult update::check_for_updates(std::string_view) {
+update::UpdateCheckResult update::check_for_updates(std::string_view,
+                                                    const std::atomic<bool> &) {
   while (update_answer == nullptr) {
     std::this_thread::yield();
   }

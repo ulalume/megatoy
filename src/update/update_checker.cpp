@@ -29,6 +29,12 @@ size_t write_to_string(void *contents, size_t size, size_t nmemb,
   return size * nmemb;
 }
 
+/// Called about once a second at the least; other than 0 ends the transfer.
+int is_cancelled(void *user_data, curl_off_t, curl_off_t, curl_off_t,
+                 curl_off_t) {
+  return *static_cast<const std::atomic<bool> *>(user_data) ? 1 : 0;
+}
+
 void ensure_curl_initialized() {
   static std::once_flag init_flag;
   std::call_once(init_flag, []() { curl_global_init(CURL_GLOBAL_DEFAULT); });
@@ -36,7 +42,8 @@ void ensure_curl_initialized() {
 
 } // namespace
 
-UpdateCheckResult check_for_updates(std::string_view current_version_tag) {
+UpdateCheckResult check_for_updates(std::string_view current_version_tag,
+                                    const std::atomic<bool> &cancelled) {
   ensure_curl_initialized();
 
   UpdateCheckResult result;
@@ -55,6 +62,9 @@ UpdateCheckResult check_for_updates(std::string_view current_version_tag) {
   curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_to_string);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+  curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, is_cancelled);
+  curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &cancelled);
 
   CURLcode perform_result = curl_easy_perform(curl);
   long response_code = 0;

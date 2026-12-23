@@ -1,7 +1,6 @@
 #pragma once
 
 #include "app/state.hpp"
-#include <filesystem>
 #include <string>
 
 namespace patches {
@@ -9,10 +8,6 @@ class PatchSession;
 }
 
 namespace app {
-
-/// `path` as the user knows it, not the absolute one.
-std::string saved_path_label(const patches::PatchSession &session,
-                             const std::filesystem::path &path);
 
 /// Save a patch the session can save in place.
 void save_in_place(patches::PatchSession &session);
