@@ -62,6 +62,7 @@ ImTextureID gfx::create_texture_from_rgba(const void *, int, int, bool) {
 /// The menus are the ones ImGui draws on every system.
 bool ui::native_menu::available() { return false; }
 void ui::native_menu::install(Hooks) {}
+void ui::native_menu::release_close_window_shortcut() {}
 
 namespace {
 /// A check for updates ends once this has its answer.
