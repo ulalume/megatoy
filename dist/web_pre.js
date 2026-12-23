@@ -71,7 +71,7 @@ Module["preRun"].push(function () {
   }
 
   try {
-    // Without autoPersist: web_storage.cpp flushes one at a time and has to
+    // Without autoPersist: storage.cpp flushes one at a time and has to
     // know when each is over.
     FS.mount(IDBFS, {}, root);
   } catch (e) {
