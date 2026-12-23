@@ -466,7 +466,8 @@ PatchRepository::to_absolute_path(const std::filesystem::path &path) const {
 }
 
 std::string PatchRepository::path_of(const PatchSource &source) const {
-  return key_of(to_relative_path(source.file), source.item);
+  const auto file = to_relative_path(source.file);
+  return key_of(file, file.is_absolute() ? std::string{} : source.item);
 }
 
 bool PatchRepository::update_patch_metadata(const std::string &relative_path,

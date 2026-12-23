@@ -130,8 +130,8 @@ public:
   to_relative_path(const std::filesystem::path &path) const;
   std::filesystem::path
   to_absolute_path(const std::filesystem::path &path) const;
-  /// The relative path of the entry `source` names, listed or not; absolute
-  /// for a file no folder has.
+  /// The relative path of the entry `source` names, listed or not. A file no
+  /// folder has goes by its own path, whichever patch of it is meant.
   std::string path_of(const PatchSource &source) const;
 
   bool update_patch_metadata(const std::string &relative_path,

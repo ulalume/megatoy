@@ -898,6 +898,19 @@ TEST_CASE("open documents round trip") {
   CHECK(file_label(again) == env.relative(env.cold));
 }
 
+TEST_CASE("a package outside the workspace opens again") {
+  LaunchedEnvironment env;
+  const auto package = env.root / "outside" / "kit.ginpkg";
+  add_patch(package, 3);
+  env.session.open_or_activate_patch(make_patch(3), package, /*pinned=*/true);
+  env.session.remember_open_documents();
+
+  patches::PatchSession restored(env.directories, env.preferences);
+  CHECK(restored.restore_open_documents());
+  CHECK(restored.active_document().source() ==
+        patches::PatchSource{package, "latest"});
+}
+
 TEST_CASE("nothing to restore") {
   LaunchedEnvironment env;
   CHECK(!env.session.restore_open_documents());
