@@ -383,14 +383,10 @@ bool panel_switch(const char *id, const char *icon, const char *title,
   const float size = ImGui::GetFrameHeight();
   ImGui::SetCursorScreenPos(
       ImVec2(x, bar->Pos.y + (bar->Size.y - size) * 0.5f));
-  const bool pressed = tab_style_button(
-      id, icon, shown, false,
+  return tab_style_button(
+      id, icon, title, shown, false,
       shown ? ImGui::GetColorU32(ImGuiCol_Text)
             : styles::color_u32(styles::MegatoyCol::TextMuted));
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", title);
-  }
-  return pressed;
 }
 
 /// The switches for the panels along the bottom, from `x`: the waveform,

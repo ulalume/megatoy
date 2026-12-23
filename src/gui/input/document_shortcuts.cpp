@@ -10,6 +10,12 @@
 
 namespace ui {
 
+bool pressed_with_command(ImGuiKey key) {
+  const ImGuiIO &io = ImGui::GetIO();
+  return !io.WantTextInput && (io.KeyCtrl || io.KeySuper) && !io.KeyShift &&
+         !io.KeyAlt && ImGui::IsKeyPressed(key, false);
+}
+
 #if defined(MEGATOY_PLATFORM_WEB)
 void handle_close_shortcut(AppContext &) {}
 void handle_new_shortcut(AppContext &) {}
@@ -29,12 +35,6 @@ bool *panel_switch(PreferenceManager::UIPreferences &prefs,
     return &prefs.show_waveform;
   }
   return nullptr;
-}
-
-bool pressed_with_command(ImGuiKey key) {
-  const ImGuiIO &io = ImGui::GetIO();
-  return !io.WantTextInput && (io.KeyCtrl || io.KeySuper) && !io.KeyShift &&
-         !io.KeyAlt && ImGui::IsKeyPressed(key, false);
 }
 
 } // namespace

@@ -31,38 +31,28 @@ namespace {
 
 using namespace selector_detail;
 
-const char *add_folder_label() {
-  return megatoy::platform::is_web() ? "Import Folder..." : "Add Folder...";
-}
-
 /// Add Folder, a header button at the cursor.
 void render_add_folder_button(UiContext &ctx) {
-  if (tab_style_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS)) {
+  if (tab_style_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS,
+                       megatoy::platform::is_web() ? "Import Folder..."
+                                                   : "Add Folder...")) {
     ctx.state.open_add_folder_dialog = true;
-  }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", add_folder_label());
   }
 }
 
 #if defined(MEGATOY_PLATFORM_WEB)
 /// Import Files, a header button at the cursor.
 void render_import_files_button(UiContext &ctx) {
-  if (tab_style_button("##import_files", ICON_MEGATOY_FILE_PLUS)) {
+  if (tab_style_button("##import_files", ICON_MEGATOY_FILE_PLUS,
+                       "Import Files...")) {
     app::request_files_import(ctx);
-  }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Import Files...");
   }
 }
 #endif
 
-/**
- * The buttons at the right end of the header row, its right edge on the
- * tree's below: the search button and the sidebar's, which hides the
- * library; folded, Add Folder and Import Files. Drawn before the row,
- * which is kept clear of them; returns the width they take.
- */
+/// The buttons at the right end of the header row, its right edge on the tree's
+/// below. Drawn before the row, which is kept clear of them; returns the width
+/// they take.
 float render_header_end_buttons(UiContext &ctx, bool folded) {
   const ImVec2 row = ImGui::GetCursorScreenPos();
   const float size = ImGui::GetFrameHeight();
@@ -84,11 +74,9 @@ float render_header_end_buttons(UiContext &ctx, bool folded) {
     render_add_folder_button(ctx);
   } else {
     next();
-    if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, true)) {
+    if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE,
+                         true)) {
       ctx.state.prefs.show_patch_selector = false;
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s", LIBRARY_TITLE);
     }
     next();
     render_search_button();
@@ -136,13 +124,8 @@ void render_tree(UiContext &ctx) {
   ImGui::EndChild();
 }
 
-/**
- * Everything inside the library, whether a window or folded away. Its
- * header row leads with the menu button, Add Folder and, in the browser,
- * Import Files, and ends with search and the sidebar's button, the search
- * row opening below it; folded, the search row itself stands in the header
- * row beside them.
- */
+/// Everything inside the library, whether a window or folded away: its header
+/// row, the search row below it, or in its place when folded, and the tree.
 void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
   // The row stands at the window's top, as tall as the editors' tabs beside
   // it, its contents as far in as the folders' below.
@@ -237,13 +220,9 @@ library_tab_button(UiContext &ctx) {
                                   ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE)};
 }
 
-/**
- * The library folded into a button at the left of the editors' tabs.
- * It opens the browser as a menu does, over the editor at its least width
- * from the window's left edge, its search row always shown,
- * and leaves it open while patches are chosen so each shows behind it; a
- * click outside closes it.
- */
+/// The library folded into a button at the left of the editors' tabs. It opens
+/// over the editor, and stays open while patches are chosen so each shows
+/// behind it; a click outside closes it.
 void render_folded_patch_selector(UiContext &ctx) {
   static const ImGuiID popup_id = ImHashStr("##folded_library");
   static bool open_at_press = false;

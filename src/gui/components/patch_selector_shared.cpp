@@ -5,6 +5,7 @@
 #include "gui/components/instrument_icon_picker.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/tab_style_button.hpp"
+#include "gui/input/document_shortcuts.hpp"
 
 #include "common.hpp"
 #include "gui/save_export_popups.hpp"
@@ -22,9 +23,9 @@
 
 #include "gui/fonts/megatoy_icons.hpp"
 #include <algorithm>
-#include <cstring>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <string>
 
 namespace ui::selector_detail {
@@ -214,22 +215,17 @@ patches::SearchQuery library_search() {
 void render_search_button() {
   auto &row = search_row();
   const bool filtering = is_filtering();
-  const bool pressed = tab_style_button(
-      "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, row.open, filtering,
-      row.open || filtering ? ImGui::GetColorU32(ImGuiCol_Text)
-                            : styles::color_u32(styles::MegatoyCol::TextMuted));
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("Search");
-  }
-  if (pressed) {
+  if (tab_style_button(
+          "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, "Search", row.open,
+          filtering,
+          row.open || filtering
+              ? ImGui::GetColorU32(ImGuiCol_Text)
+              : styles::color_u32(styles::MegatoyCol::TextMuted))) {
     row.open = !row.open;
     row.focus = row.open;
   }
-  // Not while another box takes the keys or a dialog is up.
-  const ImGuiIO &io = ImGui::GetIO();
-  if (!io.WantTextInput && ImGui::GetTopMostPopupModal() == nullptr &&
-      (io.KeyCtrl || io.KeySuper) && !io.KeyShift && !io.KeyAlt &&
-      ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+  if (pressed_with_command(ImGuiKey_F) &&
+      ImGui::GetTopMostPopupModal() == nullptr) {
     row.open = true;
     row.focus = true;
   }
@@ -243,10 +239,6 @@ bool search_row_open() {
 
 void render_search_row() {
   auto &row = search_row();
-  char search_buffer[128];
-  std::strncpy(search_buffer, row.text.c_str(), sizeof(search_buffer));
-  search_buffer[sizeof(search_buffer) - 1] = '\0';
-
   // Into the box as the row opens; back into it once a rating is picked,
   // typing on after its text rather than over it.
   static bool to_end = false;
@@ -271,12 +263,9 @@ void render_search_row() {
                           style.ItemSpacing.x);
   // The clear button sits over the box's right end and has to win the hover.
   ImGui::SetNextItemAllowOverlap();
-  if (ImGui::InputTextWithHint(
-          "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...",
-          search_buffer, sizeof(search_buffer),
-          ImGuiInputTextFlags_CallbackAlways, place_cursor)) {
-    row.text = search_buffer;
-  }
+  ImGui::InputTextWithHint(
+      "##SharedSearch", ICON_MEGATOY_MAGNIFYING_GLASS " Search...", &row.text,
+      ImGuiInputTextFlags_CallbackAlways, place_cursor);
   const bool typing = ImGui::IsItemActive();
   const bool box_left = ImGui::IsItemDeactivated();
   // The box shows it takes the keys by its text cursor alone, without the
