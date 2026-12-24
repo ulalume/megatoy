@@ -54,7 +54,7 @@ emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
 ## Current limitations
 
 - Unlike the desktop build, folders are imported rather than referenced.
-  "Import Folder into Workspace" copies the chosen tree into `/megatoy`, and
+  "Import Folder" copies the chosen tree into `/megatoy`, and
   edits never reach the original folder -- use Download to get them back out.
 - Clearing site data removes the library. Download anything you want to keep.
 - MIDI input needs a browser with Web MIDI (Chromium-based) and one-time

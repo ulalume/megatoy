@@ -176,7 +176,8 @@ void render_library_page(UiContext &ctx) {
   }
 
   ImGui::Spacing();
-  if (ImGui::Button("Add Folder...")) {
+  if (ImGui::Button(platform::is_web() ? "Import Folder..."
+                                       : "Add Folder...")) {
     ctx.state.open_add_folder_dialog = true;
   }
 
