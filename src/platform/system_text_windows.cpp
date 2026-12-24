@@ -1,5 +1,7 @@
 #include "platform/system_text.hpp"
 
+#include "core/utf8_utils.hpp"
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -127,6 +129,23 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
                               glyph.alpha.data(),
                               static_cast<UINT32>(glyph.alpha.size()));
   return glyph;
+}
+
+std::string composed(std::string_view text) {
+  const int size = static_cast<int>(text.size());
+  std::wstring given(size, L'\0');
+  given.resize(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                                   size, given.data(), size));
+  // NFC makes three units of one at most.
+  std::wstring result(given.size() * 3, L'\0');
+  const int length = NormalizeString(
+      NormalizationC, given.data(), static_cast<int>(given.size()),
+      result.data(), static_cast<int>(result.size()));
+  if (given.empty() || length <= 0) {
+    return std::string(text);
+  }
+  result.resize(length);
+  return megatoy::utf8::from_path(result);
 }
 
 } // namespace platform

@@ -21,6 +21,7 @@
 #include "patch_selector.hpp"
 #include "patches/patch_lab.hpp"
 #include "patches/patch_lab_sources.hpp"
+#include "platform/system_text.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -217,8 +218,9 @@ void render_source_slot(const char *id, AppContext &ctx,
             [&source](const ym2612::Patch &patch,
                       const std::filesystem::path &path) {
               source = {.patch = patch,
-                        .label = patch.name.empty() ? path.stem().string()
-                                                    : patch.name};
+                        .label = platform::composed(patch.name.empty()
+                                                        ? path.stem().string()
+                                                        : patch.name)};
             });
       }
     }

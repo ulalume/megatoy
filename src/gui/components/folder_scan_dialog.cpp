@@ -3,6 +3,7 @@
 #include "common.hpp"
 #include "modal.hpp"
 #include "patches/background_folder_scan.hpp"
+#include "platform/system_text.hpp"
 
 #include <cfloat>
 #include <chrono>
@@ -58,7 +59,8 @@ void render_folder_scan_dialog() {
   // No way out but the button: Cancel stops the scan, and a dismissal that
   // only hid the dialog would leave it running with nothing to stop it.
   if (begin_modal(kScanPopupTitle, ModalDismiss::None).visible) {
-    ImGui::Text("Scanning \"%s\"... %zu files", status.folder_name.c_str(),
+    ImGui::Text("Scanning \"%s\"... %zu files",
+                platform::composed(status.folder_name).c_str(),
                 status.files_seen);
     if (status.containers_parsed > 0) {
       ImGui::TextDisabled("%zu banks parsed", status.containers_parsed);

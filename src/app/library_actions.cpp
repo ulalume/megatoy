@@ -13,6 +13,7 @@
 #include "platform/file_manager.hpp"
 #include "platform/file_system.hpp"
 #include "platform/platform_config.hpp"
+#include "platform/system_text.hpp"
 #include "platform/trash.hpp"
 #if defined(__EMSCRIPTEN__)
 #include "core/files.hpp"
@@ -481,7 +482,8 @@ void request_patch_rename(AppContext &ctx, const patches::PatchEntry &entry) {
   const bool folder = patches::is_folder(entry);
   const std::string title = folder ? "Rename Folder" : "Rename Patch";
   const std::string label = folder ? "Folder name" : "Filename";
-  const std::string initial = patches::renamable_name(entry);
+  const std::string initial =
+      platform::composed(patches::renamable_name(entry));
 
   ctx.state.text_prompt = {
       title,

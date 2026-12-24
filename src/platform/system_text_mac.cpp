@@ -59,4 +59,24 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   return glyph;
 }
 
+std::string composed(std::string_view text) {
+  const Owned<CFStringRef> given(CFStringCreateWithBytes(
+      nullptr, reinterpret_cast<const UInt8 *>(text.data()), text.size(),
+      kCFStringEncodingUTF8, false));
+  if (!given) {
+    return std::string(text);
+  }
+  const Owned<CFMutableStringRef> joined(
+      CFStringCreateMutableCopy(nullptr, 0, given.get()));
+  CFStringNormalize(joined.get(), kCFStringNormalizationFormC);
+  const CFRange all = CFRangeMake(0, CFStringGetLength(joined.get()));
+  CFIndex size = 0;
+  CFStringGetBytes(joined.get(), all, kCFStringEncodingUTF8, 0, false, nullptr,
+                   0, &size);
+  std::string result(size, '\0');
+  CFStringGetBytes(joined.get(), all, kCFStringEncodingUTF8, 0, false,
+                   reinterpret_cast<UInt8 *>(result.data()), size, nullptr);
+  return result;
+}
+
 } // namespace platform

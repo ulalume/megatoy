@@ -1,6 +1,10 @@
 #include "platform/system_text.hpp"
 
+#include "platform/web/js_string.hpp"
+
 #include <emscripten.h>
+
+EM_JS_DEPS(megatoy_system_text, "$stringToNewUTF8");
 
 // clang-format off
 // Measures a character for megatoy_draw_glyph() to draw next. `box` gets its
@@ -38,6 +42,17 @@ EM_JS(void, megatoy_draw_glyph, (unsigned char *alpha), {
     HEAPU8[alpha + i] = pixels[i * 4 + 3];
   }
 });
+
+// Null for what is not UTF-8.
+EM_JS(char *, megatoy_compose, (const char *text, int size), {
+  try {
+    const given = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
+        .decode(HEAPU8.slice(text, text + size));
+    return stringToNewUTF8(given.normalize());
+  } catch (error) {
+    return 0;
+  }
+});
 // clang-format on
 
 namespace platform {
@@ -49,6 +64,11 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   glyph.alpha.resize(glyph.width * glyph.height);
   megatoy_draw_glyph(glyph.alpha.data());
   return glyph;
+}
+
+std::string composed(std::string_view text) {
+  return web::take_js_string(megatoy_compose(text.data(), text.size()))
+      .value_or(std::string(text));
 }
 
 } // namespace platform

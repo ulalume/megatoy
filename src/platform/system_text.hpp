@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace platform {
@@ -20,5 +22,10 @@ struct SystemGlyph {
 /// Draws `character` with the font the system has for it, at `em` pixels to the
 /// em. The picture is empty where the system has none.
 SystemGlyph draw_system_glyph(char16_t character, float em);
+
+/// `text` with each letter and its marks as one character where there is one
+/// (Unicode's NFC), for showing: macOS keeps them apart in file names.
+/// Text that is not UTF-8 is returned as it is.
+std::string composed(std::string_view text);
 
 } // namespace platform

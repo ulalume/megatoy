@@ -2,6 +2,7 @@
 #include "support/test.hpp"
 
 #include <algorithm>
+#include <string>
 
 namespace {
 void check_drawn(char16_t character) {
@@ -34,4 +35,14 @@ TEST_CASE("the system's fonts draw what they have") {
 
 TEST_CASE("a character no font has is not drawn") {
   CHECK(platform::draw_system_glyph(u'\uFFFE', 26.0f).alpha.empty());
+}
+
+TEST_CASE("letters and their marks are joined") {
+  CHECK(platform::composed("") == "");
+  CHECK(platform::composed("Bass 01") == "Bass 01");
+  // "ga" in katakana, "han" in Hangul and an accented e, apart and joined.
+  CHECK(platform::composed("\u30ab\u3099 \u1112\u1161\u11ab e\u0301") ==
+        "\u30ac \ud55c \u00e9");
+  CHECK(platform::composed("\u30ac \ud55c \u00e9") == "\u30ac \ud55c \u00e9");
+  CHECK(platform::composed("\xff\u30ab\u3099") == "\xff\u30ab\u3099");
 }

@@ -3,6 +3,7 @@
 #include "gui/components/common.hpp"
 #include "gui/components/modal.hpp"
 #include "gui/ui_scale.hpp"
+#include "platform/system_text.hpp"
 #include "web/folder_import.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -90,9 +91,10 @@ void render_confirmation(const FolderImportProgress &folder) {
   if (!begin_dialog(kConfirmTitle)) {
     return;
   }
-  ImGui::TextWrapped(
-      "Import %zu files (%s MB) from \"%s\"?", folder.total_files,
-      format_megabytes(folder.total_bytes).c_str(), folder.folder_name.c_str());
+  ImGui::TextWrapped("Import %zu files (%s MB) from \"%s\"?",
+                     folder.total_files,
+                     format_megabytes(folder.total_bytes).c_str(),
+                     platform::composed(folder.folder_name).c_str());
   if (folder.unrelated_files > 0) {
     ImGui::TextDisabled("%zu unrelated files skipped", folder.unrelated_files);
   }

@@ -1,6 +1,7 @@
 #include "workspace/workspace.hpp"
 
 #include "core/files.hpp"
+#include "platform/system_text.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -84,7 +85,7 @@ std::string Workspace::telling_parents(const Folder &folder) const {
 }
 
 std::string Workspace::display_name(const Folder &folder) const {
-  return telling_parents(folder) + folder.name;
+  return platform::composed(telling_parents(folder) + folder.name);
 }
 
 const Folder *Workspace::enclosing(const fs::path &path) const {
