@@ -41,7 +41,7 @@ megatoy_fetch(ym2612_eg ulalume/ym2612_eg v0.11.0)
 
 # The built-in presets.
 megatoy_fetch(ym2612_patches ulalume/ym2612-patches
-  bf0a750b9c67b04cfe8815cec2503d17b5b5abaa)
+  61b9ce8d4ed46f5fae693af660b64e9b211bca7f)
 
 if(EMSCRIPTEN)
   return()
