@@ -70,4 +70,12 @@ std::string composed(std::string_view text) {
   return result ? std::string(result.get()) : std::string(text);
 }
 
+std::optional<std::string> from_shift_jis(std::string_view bytes) {
+  const std::unique_ptr<gchar, decltype(&g_free)> result(
+      g_convert(bytes.data(), bytes.size(), "UTF-8", "CP932", nullptr, nullptr,
+                nullptr),
+      g_free);
+  return result ? std::optional<std::string>(result.get()) : std::nullopt;
+}
+
 } // namespace platform

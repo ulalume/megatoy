@@ -15,6 +15,15 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
+/// Empty when `bytes` are not in the code page.
+std::wstring decoded(std::string_view bytes, UINT code_page) {
+  const int size = static_cast<int>(bytes.size());
+  std::wstring text(size, L'\0');
+  text.resize(MultiByteToWideChar(code_page, MB_ERR_INVALID_CHARS, bytes.data(),
+                                  size, text.data(), size));
+  return text;
+}
+
 /// One character in the user's language, on the stack: it is never freed.
 class Character final : public IDWriteTextAnalysisSource {
 public:
@@ -132,10 +141,7 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
 }
 
 std::string composed(std::string_view text) {
-  const int size = static_cast<int>(text.size());
-  std::wstring given(size, L'\0');
-  given.resize(MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
-                                   size, given.data(), size));
+  const std::wstring given = decoded(text, CP_UTF8);
   // NFC makes three units of one at most.
   std::wstring result(given.size() * 3, L'\0');
   const int length = NormalizeString(
@@ -146,6 +152,13 @@ std::string composed(std::string_view text) {
   }
   result.resize(length);
   return megatoy::utf8::from_path(result);
+}
+
+std::optional<std::string> from_shift_jis(std::string_view bytes) {
+  const std::wstring text = decoded(bytes, 932);
+  return text.empty() && !bytes.empty()
+             ? std::nullopt
+             : std::optional(megatoy::utf8::from_path(text));
 }
 
 } // namespace platform
