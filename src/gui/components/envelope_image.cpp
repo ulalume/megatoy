@@ -102,8 +102,8 @@ struct EnvelopeSlot {
   /// The curves of whatever is sounding, keyed on key-scale value rather than
   /// on the note; see VoiceCurveCache.
   envelope::VoiceCurveCache voices;
-  /// 0 until this operator has been drawn once; the first frame then starts at
-  /// its target instead of growing into it from nothing.
+  /// 0 until this operator of the patch has been drawn once; the first frame
+  /// then starts at its target instead of moving there.
   double drawn_span_ms = 0.0;
   /// The voices this operator has already watched fade out. A released voice
   /// only ever gets quieter, so one that has gone is never drawn again. Six
@@ -458,6 +458,12 @@ envelope::EnvelopeHandles render_envelope_image(
   // Before BeginChild, so the ID comes from the operator's stack rather than
   // from the child window.
   EnvelopeSlot &slot = slot_for(ImGui::GetID("##envelope_curve"));
+  // A short loop is slow to simulate across the last patch's long axis, and
+  // the cache may put a build off and return that patch's curve.
+  if (state.new_patch) {
+    slot.curve = {};
+    slot.drawn_span_ms = 0.0;
+  }
   const auto params = ym2612::to_operator_params(op);
   const auto pitch = ym2612::reference_pitch();
   const EnvelopeCurve &curve =
@@ -476,7 +482,7 @@ envelope::EnvelopeHandles render_envelope_image(
   // the right end. It moves while the graph is out of view too, but never
   // while a handle is held: it must not rescale under the pointer.
   const float plot_width = std::max(size.x - 2.0f, 1.0f);
-  if (!state.handle_active) {
+  if (!state.handle_active || slot.drawn_span_ms <= 0.0) {
     slot.drawn_span_ms =
         approach_span(slot.drawn_span_ms, target_ms, ImGui::GetIO().DeltaTime,
                       target_ms / plot_width);

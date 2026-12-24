@@ -334,6 +334,10 @@ void render_document_window(UiContext &ctx, patches::PatchDocument &document,
     }
     render_document_header(drawn, is_active);
     ImGui::Spacing();
+    for (auto &envelope : ui.envelope_states) {
+      envelope.new_patch = ui.drawn_source != document.source();
+    }
+    ui.drawn_source = document.source();
     // Only the active document is what the chip is playing.
     render_operator_section(drawn, is_active ? frame.voices : EnvelopeVoices{});
     render_patch_editor_tools(drawn);
