@@ -1,6 +1,7 @@
 #pragma once
 
 #include "patches/patch_document.hpp"
+#include "patches/relocation.hpp"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -33,6 +34,8 @@ public:
   bool commit(const Snapshot &after);
   void cancel() { open_.reset(); }
   void clear();
+  /// Has the steps lead to where a renamed or moved file is now.
+  void follow(const patches::Relocation &relocation);
 
   /// Whether the open step has changed how `document` sounds. A control let go
   /// as it was leaves its step open, and another file may come after it.

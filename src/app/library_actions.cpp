@@ -298,10 +298,24 @@ entry_at(AppContext &ctx, const std::filesystem::path &path) {
   return entry != nullptr ? std::optional(*entry) : std::nullopt;
 }
 
+/// Has the undo steps of the open documents follow; false when nothing was
+/// relocated.
+static bool
+followed_by_undo(AppContext &ctx,
+                 const std::optional<patches::Relocation> &relocation) {
+  if (relocation) {
+    for (auto &[document, history] : ctx.services.histories) {
+      history.follow(*relocation);
+    }
+  }
+  return relocation.has_value();
+}
+
 static void perform_patch_rename(AppContext &ctx,
                                  const patches::PatchEntry &entry,
                                  const std::string &new_stem, bool undoable) {
-  if (!ctx.services.patch_session.rename_patch(entry, new_stem)) {
+  if (!followed_by_undo(
+          ctx, ctx.services.patch_session.rename_patch(entry, new_stem))) {
     megatoy::status::error("Could not rename \"" + entry.name + "\".");
     return;
   }
@@ -335,7 +349,8 @@ static void perform_patch_move(AppContext &ctx,
                            entry.name + "\".");
     return;
   }
-  if (error || !ctx.services.patch_session.move_patch(entry, destination)) {
+  if (error || !followed_by_undo(ctx, ctx.services.patch_session.move_patch(
+                                          entry, destination))) {
     megatoy::status::error("Could not move \"" + entry.name + "\".");
     return;
   }

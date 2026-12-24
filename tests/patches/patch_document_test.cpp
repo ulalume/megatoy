@@ -252,6 +252,25 @@ TEST_CASE("an instrument keeps its name when its bank is renamed") {
   CHECK(session.document_entry(*document) != nullptr);
 }
 
+TEST_CASE("an instrument called after its bank follows its name") {
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto bank = env.folder / "bank.opm";
+  add_bank(bank, {1, 2}, /*named=*/false);
+  session.repository().refresh();
+  const auto *document = session.find_document(
+      open_behind(session, env.entry_at(bank).children.at(1)));
+  CHECK(document->patch().name == "bank_1");
+
+  CHECK(session.rename_patch(env.entry_at(bank), "kit"));
+  CHECK(document->patch().name == "kit_1");
+  CHECK(!document->is_modified());
+  CHECK(session.document_entry(*document) ==
+        &session.repository()
+             .find_by_full_path(env.folder / "kit.opm")
+             ->children.at(1));
+}
+
 TEST_CASE("delete clears every document showing it") {
   LaunchedEnvironment env;
   auto &session = env.session;

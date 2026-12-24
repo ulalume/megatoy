@@ -6,6 +6,7 @@
 #include "patch_repository.hpp"
 #include "patches/filename_utils.hpp"
 #include "patches/patch_write.hpp"
+#include "patches/relocation.hpp"
 #include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include "ym2612/patch.hpp"
@@ -158,7 +159,10 @@ public:
                              std::string_view extension);
   SaveResult create_folder_in(const std::filesystem::path &parent,
                               const std::string &name);
-  bool rename_patch(const PatchEntry &entry, const std::string &new_stem);
+  /// Open documents and a workspace folder at the old path follow. Nothing
+  /// when it could not be renamed.
+  std::optional<Relocation> rename_patch(const PatchEntry &entry,
+                                         const std::string &new_stem);
   /// A document a deletion left without its file, and what that was.
   struct DetachedDocument {
     DocumentId id;
@@ -182,7 +186,8 @@ public:
                       const PatchEntry &destination) const;
   /// Within one workspace folder. Open documents and a workspace folder at the
   /// moved path follow, as they do when renaming.
-  bool move_patch(const PatchEntry &entry, const PatchEntry &destination);
+  std::optional<Relocation> move_patch(const PatchEntry &entry,
+                                       const PatchEntry &destination);
   std::vector<formats::SaveFormatInfo> save_formats() const;
 
   PatchSnapshot capture_snapshot() const {
@@ -207,11 +212,12 @@ public:
 
 private:
   /// Runs `change`, which takes `entry` to `to`, and has the documents that
-  /// show it follow, and the workspace when it is a folder of it. False when
-  /// it is one that may not be relocated or the change failed.
+  /// show it follow, and the workspace when it is a folder of it. Nothing
+  /// when it is one that may not be relocated or the change failed.
   template <typename Change>
-  bool relocating(const PatchEntry &entry, const std::filesystem::path &to,
-                  bool renamed, Change &&change);
+  std::optional<Relocation> relocating(const PatchEntry &entry,
+                                       const std::filesystem::path &to,
+                                       Change &&change);
   /// Runs `remove`, which takes `entry` off the disk, and detaches the
   /// documents that showed it once it has.
   template <typename Remove>

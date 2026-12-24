@@ -48,49 +48,54 @@ bool PatchSession::set_entry_icon(const PatchEntry &entry,
 }
 
 template <typename Change>
-bool PatchSession::relocating(const PatchEntry &entry,
-                              const std::filesystem::path &to, bool renamed,
-                              Change &&change) {
+std::optional<Relocation>
+PatchSession::relocating(const PatchEntry &entry,
+                         const std::filesystem::path &to, Change &&change) {
   // The change lists the tree again, and `entry` with it.
-  const auto from = entry.full_path;
+  const auto children =
+      is_folder(entry) ? std::vector<PatchEntry>{} : entry.children;
+  Relocation relocation{entry.full_path, to, {}};
   // Looked up before the change: once the directory is gone its old path no
   // longer resolves to what is stored.
   std::optional<std::filesystem::path> workspace_folder;
   if (entry.is_directory) {
-    if (const auto *folder = preferences_.workspace().find(from)) {
+    if (const auto *folder = preferences_.workspace().find(entry.full_path)) {
       if (preferences_.workspace_folder_is_protected(folder->path)) {
-        return false;
+        return std::nullopt;
       }
       workspace_folder = folder->path;
     }
   }
   if (!change()) {
-    return false;
+    return std::nullopt;
   }
   if (workspace_folder) {
     preferences_.rename_workspace_folder(*workspace_folder, to);
     repository_->sync_workspace();
   }
-  for (const auto &document : documents_) {
-    auto source = document->source();
-    if (!megatoy::files::within(source.file, from)) {
-      continue;
-    }
-    source.file =
-        source.file == from ? to : to / source.file.lexically_relative(from);
-    set_source(*document, source);
-    // An instrument of a bank has a name of its own; a package is one patch.
-    if (renamed && (!formats::holds_several_patches(source.file) ||
-                    formats::lowercase_extension(source.file) == ".ginpkg")) {
-      document->set_file_identity(source.file);
+  const auto *now = repository_->find_by_full_path(to);
+  if (now != nullptr && now->children.size() == children.size()) {
+    for (std::size_t index = 0; index < children.size(); ++index) {
+      const auto &child = now->children[index];
+      if (auto from = item_of(children[index]); from != item_of(child)) {
+        relocation.items.push_back(
+            {std::move(from), item_of(child), child.name});
+      }
     }
   }
-  return true;
+  for (const auto &document : documents_) {
+    auto snapshot = document->capture_snapshot();
+    if (relocation.apply(snapshot)) {
+      restore_snapshot(document->id(), snapshot);
+    }
+  }
+  return relocation;
 }
 
-bool PatchSession::rename_patch(const PatchEntry &entry,
-                                const std::string &new_stem) {
-  return relocating(entry, renamed_path(entry, new_stem), /*renamed=*/true,
+std::optional<Relocation>
+PatchSession::rename_patch(const PatchEntry &entry,
+                           const std::string &new_stem) {
+  return relocating(entry, renamed_path(entry, new_stem),
                     [&] { return repository_->rename_patch(entry, new_stem); });
 }
 
@@ -164,12 +169,12 @@ bool PatchSession::can_move_patch(const PatchEntry &entry,
   return repository_->can_move_patch(entry, destination);
 }
 
-bool PatchSession::move_patch(const PatchEntry &entry,
-                              const PatchEntry &destination) {
-  return relocating(entry, destination.full_path / entry.full_path.filename(),
-                    /*renamed=*/false, [&] {
-                      return repository_->move_patch(entry, destination);
-                    });
+std::optional<Relocation>
+PatchSession::move_patch(const PatchEntry &entry,
+                         const PatchEntry &destination) {
+  return relocating(
+      entry, destination.full_path / entry.full_path.filename(),
+      [&] { return repository_->move_patch(entry, destination); });
 }
 
 } // namespace patches
