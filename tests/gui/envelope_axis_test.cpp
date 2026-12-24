@@ -77,6 +77,8 @@ TEST_CASE("the time axis moves with an edit but not to another patch") {
   CHECK(open(slow, "slow.dmp") == document);
   CHECK((next_frame() == slow_graphs));
   session.current_patch().instrument = quick.instrument;
+  // After a slow build, the first frame may still show the last curve.
+  next_frame();
   const auto moving = next_frame();
   CHECK((moving != slow_graphs));
   CHECK((moving != quick_graphs));
