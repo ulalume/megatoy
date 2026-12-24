@@ -45,11 +45,16 @@ struct EnvelopeState {
   /// A handle on the graph is being dragged, which holds the time axis
   /// still.
   bool handle_active = false;
+  /// The document shows another patch than last frame, whose graph starts at
+  /// its own width.
+  bool new_patch = false;
 };
 
 /// What the patch editor keeps for each open document.
 struct DocumentUi {
   EnvelopeState envelope_states[4];
+  /// Where the patch last drawn came from.
+  patches::PatchSource drawn_source;
   /// The height the operators' frames share, and the tallest drawn so far
   /// this frame, which is the next one's.
   float operator_height = 0.0f;
