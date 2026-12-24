@@ -1,6 +1,7 @@
 #include "gui_manager.hpp"
 #include "core/utf8_utils.hpp"
 #include "fonts/icon_font.hpp"
+#include "fonts/system_font.hpp"
 #include "gui/app_window.hpp"
 #include "gui/areas.hpp"
 #include "gui/input/key_positions.hpp"
@@ -134,6 +135,7 @@ bool GuiManager::initialize(const char *title, int width, int height) {
 #endif
 
   ui::init_icon_font();
+  ui::init_system_font();
   ui::window_chrome::attach(
       window_, preferences_.ui_preferences().use_system_title_bar);
 

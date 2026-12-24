@@ -117,6 +117,7 @@ target_link_libraries(megatoy_logic PUBLIC
 
 add_library(megatoy_core
   src/gui/areas.cpp
+  src/gui/fonts/system_font.cpp
   src/gui/gui_manager.cpp
   src/gui/layouts.cpp
   src/gui/os_file_drop.cpp
@@ -171,6 +172,7 @@ if(EMSCRIPTEN)
     src/platform/web/keyboard_layout.cpp
     src/platform/web/local_storage.cpp
     src/platform/web/storage.cpp
+    src/platform/web/system_text.cpp
     src/workspace/stored_folders.cpp
     src/audio/web_audio_worklet.cpp
     src/midi/web_midi_backend.cpp
@@ -197,6 +199,7 @@ endif()
 if(APPLE)
   target_sources(megatoy_logic PRIVATE
     src/platform/file_dialog_mac.mm
+    src/platform/system_text_mac.cpp
     src/platform/trash_mac.mm
     src/audio/core_audio_transport.cpp)
   target_sources(megatoy_core PRIVATE
@@ -210,10 +213,13 @@ if(APPLE)
     "-framework AudioToolbox"
     "-framework CoreAudio"
     "-framework CoreFoundation"
+    "-framework CoreGraphics"
+    "-framework CoreText"
     "-framework Foundation"
     "-framework UniformTypeIdentifiers")
 elseif(WIN32)
   target_sources(megatoy_logic PRIVATE
+    src/platform/system_text_windows.cpp
     src/platform/trash_windows.cpp
     src/audio/sdl_audio_transport.cpp)
   target_sources(megatoy_core PRIVATE
@@ -223,16 +229,20 @@ elseif(WIN32)
   # are UTF-8 with it, from Windows 10 1903 on.
   target_sources(megatoy_logic INTERFACE
     ${CMAKE_SOURCE_DIR}/cmake/windows_utf8.manifest)
-  target_link_libraries(megatoy_logic PUBLIC shell32 ole32 uuid)
+  target_link_libraries(megatoy_logic PUBLIC dwrite shell32 ole32 uuid)
   target_link_libraries(megatoy_core PUBLIC comctl32)
 else()
   target_sources(megatoy_core PRIVATE
     src/gui/native_menu.cpp
     src/gui/window_chrome_sdl.cpp)
   if(NOT EMSCRIPTEN)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
     target_sources(megatoy_logic PRIVATE
+      src/platform/system_text_linux.cpp
       src/platform/trash_linux.cpp
       src/audio/sdl_audio_transport.cpp)
+    target_link_libraries(megatoy_logic PUBLIC PkgConfig::PANGOCAIRO)
   endif()
 endif()
 
