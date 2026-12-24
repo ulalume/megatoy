@@ -39,6 +39,18 @@ void History::clear() {
   cancel();
 }
 
+void History::follow(const patches::Relocation &relocation) {
+  const auto follow = [&relocation](Step &step) {
+    relocation.apply(step.before);
+    relocation.apply(step.after);
+  };
+  std::for_each(undo_.begin(), undo_.end(), follow);
+  std::for_each(redo_.begin(), redo_.end(), follow);
+  if (open_) {
+    follow(*open_);
+  }
+}
+
 std::string_view History::undo_label() const {
   return can_undo() ? undo_.back().label : std::string_view{};
 }

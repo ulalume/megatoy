@@ -15,6 +15,24 @@ struct Release {
 template <typename Ref>
 using Owned = std::unique_ptr<std::remove_pointer_t<Ref>, Release>;
 
+/// Null when `bytes` are not in `encoding`.
+Owned<CFStringRef> decoded(std::string_view bytes, CFStringEncoding encoding) {
+  return Owned<CFStringRef>(CFStringCreateWithBytes(
+      nullptr, reinterpret_cast<const UInt8 *>(bytes.data()), bytes.size(),
+      encoding, false));
+}
+
+std::string utf8(CFStringRef text) {
+  const CFRange all = CFRangeMake(0, CFStringGetLength(text));
+  CFIndex size = 0;
+  CFStringGetBytes(text, all, kCFStringEncodingUTF8, 0, false, nullptr, 0,
+                   &size);
+  std::string result(size, '\0');
+  CFStringGetBytes(text, all, kCFStringEncodingUTF8, 0, false,
+                   reinterpret_cast<UInt8 *>(result.data()), size, nullptr);
+  return result;
+}
+
 } // namespace
 
 SystemGlyph draw_system_glyph(char16_t character, float em) {
@@ -60,23 +78,19 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
 }
 
 std::string composed(std::string_view text) {
-  const Owned<CFStringRef> given(CFStringCreateWithBytes(
-      nullptr, reinterpret_cast<const UInt8 *>(text.data()), text.size(),
-      kCFStringEncodingUTF8, false));
+  const auto given = decoded(text, kCFStringEncodingUTF8);
   if (!given) {
     return std::string(text);
   }
   const Owned<CFMutableStringRef> joined(
       CFStringCreateMutableCopy(nullptr, 0, given.get()));
   CFStringNormalize(joined.get(), kCFStringNormalizationFormC);
-  const CFRange all = CFRangeMake(0, CFStringGetLength(joined.get()));
-  CFIndex size = 0;
-  CFStringGetBytes(joined.get(), all, kCFStringEncodingUTF8, 0, false, nullptr,
-                   0, &size);
-  std::string result(size, '\0');
-  CFStringGetBytes(joined.get(), all, kCFStringEncodingUTF8, 0, false,
-                   reinterpret_cast<UInt8 *>(result.data()), size, nullptr);
-  return result;
+  return utf8(joined.get());
+}
+
+std::optional<std::string> from_shift_jis(std::string_view bytes) {
+  const auto text = decoded(bytes, kCFStringEncodingDOSJapanese);
+  return text ? std::optional(utf8(text.get())) : std::nullopt;
 }
 
 } // namespace platform

@@ -9,7 +9,7 @@ set(layers
   "ym2612: core"
   "platform: core"
   "workspace: core platform"
-  "formats: core ym2612"
+  "formats: core platform ym2612"
   "audio: platform ym2612"
   "midi: audio core platform ym2612"
   "preferences: core platform workspace ym2612"

@@ -57,20 +57,9 @@ struct LibraryApp : App {
     repository.refresh();
   }
 
-  /// Adds a bank with one instrument, "v<algorithm>", for each algorithm.
-  void add_bank(const std::string &path,
-                std::initializer_list<int> algorithms) {
-    std::string text = "//MiOPMdrv\n";
-    int index = 0;
-    for (const int algorithm : algorithms) {
-      const auto number = std::to_string(algorithm);
-      text += "@:" + std::to_string(index++) + " v" + number + "\nCH: 64 0 " +
-              number + " 0 0 120 0\n";
-      for (const char *op : {"M1", "C1", "M2", "C2"}) {
-        text += op + std::string(": 31 0 0 5 2 0 0 15 3 0 0\n");
-      }
-    }
-    write_bytes(root / path, {text.begin(), text.end()});
+  void add_bank(const std::string &path, std::initializer_list<int> algorithms,
+                bool named = true) {
+    ::add_bank(root / path, algorithms, named);
     repository.refresh();
   }
 

@@ -1,4 +1,5 @@
 #include "support/files.hpp"
+#include "support/package.hpp"
 #include "support/session_test_environment.hpp"
 
 #include <chrono>
@@ -250,6 +251,52 @@ TEST_CASE("an instrument keeps its name when its bank is renamed") {
   CHECK(document->patch().name == "warm");
   CHECK(!document->is_modified());
   CHECK(session.document_entry(*document) != nullptr);
+}
+
+TEST_CASE("an instrument called after its bank follows its name") {
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto bank = env.folder / "bank.opm";
+  add_bank(bank, {1, 2}, /*named=*/false);
+  session.repository().refresh();
+  const auto *document = session.find_document(
+      open_behind(session, env.entry_at(bank).children.at(1)));
+  CHECK(document->patch().name == "bank_1");
+
+  CHECK(session.rename_patch(env.entry_at(bank), "kit"));
+  CHECK(document->patch().name == "kit_1");
+  CHECK(!document->is_modified());
+  CHECK(session.document_entry(*document) ==
+        &session.repository()
+             .find_by_full_path(env.folder / "kit.opm")
+             ->children.at(1));
+}
+
+TEST_CASE("a package without a name goes by its file's") {
+  LaunchedEnvironment env;
+  auto &session = env.session;
+  const auto file = env.folder / "pack.ginpkg";
+  add_patch(file, 1);
+  add_patch(file, 2);
+  auto files = read_package_files(file);
+  for (auto &[name, text] : files) {
+    const std::string named = "\"name\": \"pack\"";
+    if (const auto at = text.find(named); at != std::string::npos) {
+      text.replace(at, named.size(), "\"name\": \"\"");
+    }
+  }
+  write_package_files(file, files);
+  session.repository().refresh();
+  const auto package = env.entry_at(file);
+  CHECK(package.children.front().name == "Latest");
+  for (const auto &item : package.children) {
+    const auto *document = session.find_document(open_behind(session, item));
+    CHECK(document->patch().name == "pack");
+    CHECK(!document->is_modified());
+  }
+
+  CHECK(session.delete_patch(package));
+  CHECK(patches::document_label(*session.documents().back()) == "pack");
 }
 
 TEST_CASE("delete clears every document showing it") {

@@ -14,6 +14,10 @@
 
 namespace patches {
 
+/// The patches in `file` as PatchSource tells them apart, in the order they
+/// are listed; none unless it is a bank or package.
+std::vector<std::string> items_in(const std::filesystem::path &file);
+
 /// One workspace folder, or that of the built-in presets, as a source of
 /// patches.
 class FilesystemPatchStorage {

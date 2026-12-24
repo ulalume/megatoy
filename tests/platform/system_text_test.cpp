@@ -46,3 +46,16 @@ TEST_CASE("letters and their marks are joined") {
   CHECK(platform::composed("\u30ac \ud55c \u00e9") == "\u30ac \ud55c \u00e9");
   CHECK(platform::composed("\xff\u30ab\u3099") == "\xff\u30ab\u3099");
 }
+
+TEST_CASE("Shift JIS becomes UTF-8") {
+  using platform::from_shift_jis;
+  CHECK(from_shift_jis("") == "");
+  CHECK(from_shift_jis("Bass 01") == "Bass 01");
+  // "piano" in katakana, in half-width katakana and a circled number.
+  CHECK(from_shift_jis("\x83\x73\x83\x41\x83\x6d 1") == "\u30d4\u30a2\u30ce 1");
+  CHECK(from_shift_jis("\xcb\xdf\xb1\xc9 \x87\x40") ==
+        "\uff8b\uff9f\uff71\uff89 \u2460");
+  // The first byte of a character without the second, or with a wrong one.
+  CHECK(!from_shift_jis("\x83\x73\x83"));
+  CHECK(!from_shift_jis("F\xfcr"));
+}

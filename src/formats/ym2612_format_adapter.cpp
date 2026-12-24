@@ -1,6 +1,7 @@
 #include "formats/ym2612_format_adapter.hpp"
 #include "core/files.hpp"
 #include "core/utf8_utils.hpp"
+#include "platform/system_text.hpp"
 
 #include <cstddef>
 #include <ym2612_format/converter.hpp>
@@ -8,6 +9,13 @@
 
 namespace formats::adapter {
 namespace {
+
+/// Patch files do not tell the encoding of their names. What is not UTF-8 is
+/// taken as Shift JIS.
+std::string utf8_name(const std::string &name) {
+  auto valid = megatoy::utf8::replace_invalid(name);
+  return valid == name ? valid : platform::from_shift_jis(name).value_or(valid);
+}
 
 ym2612_format::Patch to_library(const ym2612::Patch &patch) {
   ym2612_format::Patch out;
@@ -48,7 +56,7 @@ ym2612_format::Patch to_library(const ym2612::Patch &patch) {
 
 ym2612::Patch from_library(const ym2612_format::Patch &patch) {
   ym2612::Patch out;
-  out.name = megatoy::utf8::replace_invalid(patch.name);
+  out.name = utf8_name(patch.name);
 
   // Left out: the DAC, the LFO, the speakers and each operator's enable are
   // how a patch is played, not the patch (ym2612/playback.hpp).

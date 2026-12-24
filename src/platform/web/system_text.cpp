@@ -43,12 +43,13 @@ EM_JS(void, megatoy_draw_glyph, (unsigned char *alpha), {
   }
 });
 
-// Null for what is not UTF-8.
-EM_JS(char *, megatoy_compose, (const char *text, int size), {
+// UTF-8 is composed. Null for what is not in the encoding.
+EM_JS(char *, megatoy_decode, (const char *text, int size, bool shift_jis), {
   try {
-    const given = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true})
+    const encoding = shift_jis ? "shift_jis" : "utf-8";
+    const given = new TextDecoder(encoding, {fatal: true, ignoreBOM: true})
         .decode(HEAPU8.slice(text, text + size));
-    return stringToNewUTF8(given.normalize());
+    return stringToNewUTF8(shift_jis ? given : given.normalize());
   } catch (error) {
     return 0;
   }
@@ -67,8 +68,12 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
 }
 
 std::string composed(std::string_view text) {
-  return web::take_js_string(megatoy_compose(text.data(), text.size()))
+  return web::take_js_string(megatoy_decode(text.data(), text.size(), false))
       .value_or(std::string(text));
+}
+
+std::optional<std::string> from_shift_jis(std::string_view bytes) {
+  return web::take_js_string(megatoy_decode(bytes.data(), bytes.size(), true));
 }
 
 } // namespace platform

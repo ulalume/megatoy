@@ -437,6 +437,55 @@ TEST_CASE(
   app.expect(random);
 }
 
+TEST_CASE("undo gives the patch back its file where that is now") {
+  LibraryApp app;
+  app.add("patches/pads/lead.dmp", 4);
+  app.add("patches/pads/pack.ginpkg", 3);
+  app.add_bank("patches/pads/bank.opm", {1, 2}, /*named=*/false);
+  const auto detach = [&](const std::string &path) {
+    app.open(path);
+    app::begin_change(app.context, "Random", {});
+    app.session.show_untitled(make_patch(6));
+    app::commit_change(app.context);
+  };
+  const auto shown = [&] {
+    const auto &document = app.session.active_document();
+    return patches::document_label(document) + " in " +
+           app.repository.path_of(document.source()) +
+           (document.is_modified() ? " modified" : "");
+  };
+  const auto rename = [&](const std::string &path, const std::string &name) {
+    request_patch_rename(app.context, app.entry(path));
+    app.answer(name);
+  };
+
+  detach("patches/pads/lead.dmp");
+  rename("patches/pads/lead.dmp", "solo");
+  app::undo(app.context);
+  CHECK(shown() == "solo in patches/pads/solo.dmp");
+  app::redo(app.context);
+  CHECK(shown() == "Untitled in  modified");
+
+  // A document further back in the tabs follows too, and so does what a
+  // redo brings back.
+  detach("patches/pads/pack.ginpkg/latest");
+  rename("patches/pads/pack.ginpkg", "crate");
+  rename("patches/pads", "shelf");
+  app::undo(app.context);
+  CHECK(shown() == "crate in patches/shelf/crate.ginpkg/latest");
+  app::undo(app.context, app.session.documents().front()->id());
+  CHECK(shown() == "solo in patches/shelf/solo.dmp");
+
+  detach("patches/shelf/bank.opm/1_bank_1");
+  rename("patches/shelf/bank.opm", "kit");
+  request_patch_move(app.context, app.entry("patches/shelf/kit.opm"),
+                     app.entry("patches"));
+  app::undo(app.context);
+  CHECK(shown() == "kit_1 in patches/kit.opm/1_kit_1");
+  app.press("Undo");
+  CHECK(shown() == "kit_1 in patches/shelf/kit.opm/1_kit_1");
+}
+
 TEST_CASE("a patch counts as unsaved while its file is gone") {
   LibraryApp app;
   app.add("patches/a.dmp", 1);

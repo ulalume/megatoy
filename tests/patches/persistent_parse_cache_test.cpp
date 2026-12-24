@@ -234,6 +234,8 @@ TEST_CASE("a bank with a name that is not utf-8 is listed and kept") {
   auto patch = integration_patch();
   patch.name = "\x83\x73\x83\x41"; // Shift JIS
   CHECK(formats::write_patch(patch, library / "bank.mml"));
+  patch.name = "F\xfcr";
+  CHECK(formats::write_patch(patch, library / "other.mml"));
 
   patches::PersistentParseCache cache;
   cache.load(root / "cache.json");
@@ -242,9 +244,8 @@ TEST_CASE("a bank with a name that is not utf-8 is listed and kept") {
   std::vector<patches::PatchEntry> tree;
   storage.append_entries(tree);
   CHECK(cache.save());
-  CHECK(tree[0].children.at(0).children.at(0).name ==
-        "\xEF\xBF\xBDs\xEF\xBF\xBD"
-        "A");
+  CHECK(tree[0].children.at(0).children.at(0).name == "\u30d4\u30a2");
+  CHECK(tree[0].children.at(1).children.at(0).name == "F\uFFFDr");
 }
 
 } // namespace

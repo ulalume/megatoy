@@ -71,6 +71,50 @@ TEST_CASE("repository rename") {
   CHECK(fs::exists(collision.path));
 }
 
+TEST_CASE("the instruments of a bank keep their metadata under its new name") {
+  Library library;
+  auto repository = library.open();
+  add_bank(library.folder / "bank.opm", {1}, /*named=*/true);
+  add_bank(library.folder / "plain.opm", {1, 2, 3}, /*named=*/false);
+  repository.refresh();
+  const auto rate = [&](const fs::path &bank, std::size_t index, int stars) {
+    const auto entry = entry_at(repository, bank).children.at(index);
+    CHECK(repository.update_patch_metadata(entry.relative_path,
+                                           {.star_rating = stars}));
+  };
+  const auto ratings = [&](const fs::path &bank) {
+    std::string text;
+    for (const auto &item : entry_at(repository, bank).children) {
+      text += item.name + " " +
+              std::to_string(item.metadata ? item.metadata->star_rating : 0) +
+              "\n";
+    }
+    return text;
+  };
+  rate(library.folder / "bank.opm", 0, 1);
+  rate(library.folder / "plain.opm", 1, 2);
+  rate(library.folder / "plain.opm", 2, 3);
+
+  CHECK(repository.rename_patch(
+      entry_at(repository, library.folder / "bank.opm"), "kit"));
+  CHECK(ratings(library.folder / "kit.opm") == "v1 1\n");
+  CHECK(repository.rename_patch(
+      entry_at(repository, library.folder / "plain.opm"), "crate"));
+  CHECK(ratings(library.folder / "crate.opm") ==
+        "crate_0 0\ncrate_1 2\ncrate_2 3\n");
+  CHECK(patches::sidecar::files_of(library.folder / "crate.opm").size() == 2);
+
+  // A copy has the ratings under its own name, and the original keeps them.
+  const auto copy =
+      repository.copy_patch(entry_at(repository, library.folder / "crate.opm"),
+                            entry_at(repository, library.folder), "");
+  CHECK(copy == library.folder / "crate copy.opm");
+  CHECK(ratings(library.folder / "crate copy.opm") ==
+        "crate copy_0 0\ncrate copy_1 2\ncrate copy_2 3\n");
+  CHECK(ratings(library.folder / "crate.opm") ==
+        "crate_0 0\ncrate_1 2\ncrate_2 3\n");
+}
+
 // Renaming a folder is a different operation from renaming a file: the whole
 // directory moves, and everything under it, sidecars included, moves with it.
 TEST_CASE("directory rename") {

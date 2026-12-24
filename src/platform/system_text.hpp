@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,5 +28,9 @@ SystemGlyph draw_system_glyph(char16_t character, float em);
 /// (Unicode's NFC), for showing: macOS keeps them apart in file names.
 /// Text that is not UTF-8 is returned as it is.
 std::string composed(std::string_view text);
+
+/// Shift JIS, as Windows extends it (code page 932), in UTF-8; nothing when
+/// `bytes` are not that.
+std::optional<std::string> from_shift_jis(std::string_view bytes);
 
 } // namespace platform

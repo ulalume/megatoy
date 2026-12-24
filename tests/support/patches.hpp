@@ -1,6 +1,7 @@
 #pragma once
 
 #include "patches/patch_write.hpp"
+#include "support/files.hpp"
 #include "support/test.hpp"
 #include "ym2612/patch.hpp"
 
@@ -8,6 +9,8 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
+#include <string>
 #include <vector>
 
 /// A patch that differs from others made here in its algorithm.
@@ -21,6 +24,23 @@ inline ym2612::Patch make_patch(int algorithm) {
 inline void add_patch(const std::filesystem::path &path, int algorithm = 0) {
   std::filesystem::create_directories(path.parent_path());
   CHECK(formats::write_patch(make_patch(algorithm), path));
+}
+
+/// Writes a bank with an instrument for each of `algorithms`, called
+/// "v<algorithm>" or nothing.
+inline void add_bank(const std::filesystem::path &path,
+                     std::initializer_list<int> algorithms, bool named = true) {
+  std::string text = "//MiOPMdrv\n";
+  int index = 0;
+  for (const int algorithm : algorithms) {
+    const auto number = std::to_string(algorithm);
+    text += "@:" + std::to_string(index++) + (named ? " v" + number : "") +
+            "\nCH: 64 0 " + number + " 0 0 120 0\n";
+    for (const char *op : {"M1", "C1", "M2", "C2"}) {
+      text += op + std::string(": 31 0 0 5 2 0 0 15 3 0 0\n");
+    }
+  }
+  write_bytes(path, {text.begin(), text.end()});
 }
 
 /// Every operator is heard, at once and for as long as the key is down.

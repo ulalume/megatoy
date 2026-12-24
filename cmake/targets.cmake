@@ -79,6 +79,7 @@ add_library(megatoy_logic STATIC
   src/patches/patch_session.cpp
   src/patches/patch_session_documents.cpp
   src/patches/patch_session_entries.cpp
+  src/patches/relocation.cpp
   src/patches/patch_session_files.cpp
   src/patches/patch_session_workspace.cpp
   src/patches/patch_tree_flatten.cpp

@@ -3,9 +3,11 @@
 #include "core/files.hpp"
 #include "formats/patch_io.hpp"
 #include "patches/filename_utils.hpp"
+#include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_metadata.hpp"
 #include "platform/trash.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace patches {
@@ -59,12 +61,36 @@ bool restore_from_trash(const DeletedEntry &deleted) {
   return true;
 }
 
+/// What items_in() a file gives before it is called `to`; nothing when it
+/// keeps its name.
+std::vector<std::string> items_to_rename(const fs::path &file,
+                                         const fs::path &to) {
+  return file.stem() == to.stem() ? std::vector<std::string>{} : items_in(file);
+}
+
+/// Has the sidecars of `file`, still under the names in `items`, follow the
+/// instruments that are called after it.
+void rename_items(const std::vector<std::string> &items, const fs::path &file) {
+  if (items.empty()) {
+    return;
+  }
+  const auto now = items_in(file);
+  for (std::size_t i = 0; i < std::min(items.size(), now.size()); ++i) {
+    if (items[i] != now[i]) {
+      std::error_code ec;
+      fs::rename(sidecar::path_for(file, items[i]),
+                 sidecar::path_for(file, now[i]), ec);
+    }
+  }
+}
+
 } // namespace
 
 bool move_with_sidecars(const fs::path &from, const fs::path &to) {
   if (from == to) {
     return true;
   }
+  const auto items = items_to_rename(from, to);
   std::error_code ec;
   // Where case is ignored, a name in another case is the file itself.
   if (fs::exists(to, ec) && !(from.parent_path() == to.parent_path() &&
@@ -81,6 +107,7 @@ bool move_with_sidecars(const fs::path &from, const fs::path &to) {
     fs::rename(to, from, ec);
     return false;
   }
+  rename_items(items, to);
   return true;
 }
 
@@ -123,6 +150,7 @@ fs::path copy_into(const fs::path &source, const fs::path &folder) {
       return {};
     }
     sidecar::copy(source, target);
+    rename_items(items_to_rename(source, target), target);
     return target;
   }
   const auto target = unused_copy_path(folder, source.filename().string(), "");
