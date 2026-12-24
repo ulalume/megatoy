@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(megatoy VERSION 0.10.2)
+project(megatoy VERSION 0.10.3)
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
