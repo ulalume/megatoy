@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/system_text.hpp"
 #include "ym2612/patch.hpp"
 #include <cstdint>
 #include <filesystem>
@@ -115,10 +116,10 @@ private:
 /// file's own for a single-patch file and the instrument's inside a bank.
 inline std::string document_label(const patches::PatchDocument &document) {
   if (!document.patch().name.empty()) {
-    return document.patch().name;
+    return platform::composed(document.patch().name);
   }
   const auto &file = document.source().file;
-  return file.empty() ? "Untitled" : file.stem().string();
+  return file.empty() ? "Untitled" : platform::composed(file.stem().string());
 }
 
 } // namespace patches

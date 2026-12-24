@@ -39,6 +39,24 @@ TEST_CASE("a workspace folder lists Japanese names in UTF-8") {
   CHECK(repository.to_absolute_path(entry.relative_path) == entry.full_path);
 }
 
+TEST_CASE("a name with its marks apart is shown with them joined") {
+  // "ga" in katakana, as macOS writes it in a file's name.
+  const fs::path apart = u"\u30ab\u3099";
+  const auto joined = from_path(u"\u30ac");
+  Library library;
+  library.folder = library.root / apart;
+  add_patch(library.folder / apart / (apart.string() + ".dmp"));
+
+  const auto repository = library.open();
+  const auto entry =
+      entry_at(repository, library.folder / apart / (apart.string() + ".dmp"));
+  CHECK(entry.name == joined);
+  CHECK(repository.tree().front().name == joined);
+  const auto name = from_path(apart);
+  CHECK(entry.relative_path == name + "/" + name + "/" + name + ".dmp");
+  CHECK(repository.to_absolute_path(entry.relative_path) == entry.full_path);
+}
+
 TEST_CASE("the parse cache keeps Japanese names") {
   const TempDir root;
   const auto folder = root / kFolder;

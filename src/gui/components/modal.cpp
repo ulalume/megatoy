@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "platform/system_text.hpp"
 
 #include <imgui_internal.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -100,7 +101,8 @@ void close_modal(const char *title) {
   }
 }
 
-void dialog_text(std::string_view text) {
+void dialog_text(std::string_view given) {
+  const std::string text = platform::composed(given);
   ImFont *font = ImGui::GetFont();
   const float size = ImGui::GetFontSize();
   const float x = ImGui::GetCursorPosX();

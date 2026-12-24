@@ -3,6 +3,7 @@
 #include "core/status.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/ui_scale.hpp"
+#include "platform/system_text.hpp"
 
 #include "gui/fonts/megatoy_icons.hpp"
 #include <chrono>
@@ -140,7 +141,7 @@ void render_status_toasts() {
       ImGui::SameLine();
       ImGui::PushTextWrapPos(toast_width - style.WindowPadding.x * 2.0f -
                              close_width - style.ItemSpacing.x);
-      ImGui::TextUnformatted(entry.message.c_str());
+      ImGui::TextUnformatted(platform::composed(entry.message).c_str());
       ImGui::PopTextWrapPos();
 
       if (entry.action.valid()) {

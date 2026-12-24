@@ -7,6 +7,7 @@
 #include "formats/ym2612_format_adapter.hpp"
 #include "patches/import_pipeline.hpp"
 #include "platform/file_system.hpp"
+#include "platform/system_text.hpp"
 #include <algorithm>
 #include <system_error>
 #include <utility>
@@ -39,8 +40,9 @@ void FilesystemPatchStorage::append_entries(
   scan_aborted_ = false;
 
   PatchEntry root_entry;
-  root_entry.name = listed_name_.empty() ? root_label_ : listed_name_;
-  root_entry.telling_parents = listed_parents_;
+  root_entry.name =
+      platform::composed(listed_name_.empty() ? root_label_ : listed_name_);
+  root_entry.telling_parents = platform::composed(listed_parents_);
   root_entry.relative_path = root_label_;
   root_entry.full_path = root_;
   root_entry.is_directory = true;
@@ -259,6 +261,7 @@ bool FilesystemPatchStorage::scan_directory(
     holds_nothing = false;
     entry.full_path = found.path;
     entry.relative_path = relative_path + "/" + entry.name;
+    entry.name = platform::composed(entry.name);
 
     if (found.is_directory) {
       if (found.is_symlink && leads_back(found.path, root_)) {
@@ -291,7 +294,7 @@ bool FilesystemPatchStorage::scan_file(PatchEntry &file) const {
   if (!format) {
     return false;
   }
-  file.name = file.full_path.stem().string();
+  file.name = platform::composed(file.full_path.stem().string());
   file.format = ym2612_format::format_to_extension(*format);
   file.is_directory = formats::holds_several_patches(file.full_path);
   return !file.is_directory || scan_container(file);

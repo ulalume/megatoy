@@ -8,6 +8,7 @@
 #include "patches/patch_entry_actions.hpp"
 #include "patches/persistent_parse_cache.hpp"
 #include "platform/host.hpp"
+#include "platform/system_text.hpp"
 #include "ym2612/patch.hpp"
 #include <algorithm>
 #include <iostream>
@@ -446,15 +447,13 @@ PatchRepository::to_relative_path(const std::filesystem::path &path) const {
 
 std::string PatchRepository::display_path(const std::string &relative) const {
   for (const auto &root : tree_cache_) {
-    if (relative == root.relative_path) {
-      return root.telling_parents + root.name;
-    }
-    if (relative.starts_with(root.relative_path + "/")) {
+    if (relative == root.relative_path ||
+        relative.starts_with(root.relative_path + "/")) {
       return root.telling_parents + root.name +
-             relative.substr(root.relative_path.size());
+             platform::composed(relative.substr(root.relative_path.size()));
     }
   }
-  return relative;
+  return platform::composed(relative);
 }
 
 std::filesystem::path

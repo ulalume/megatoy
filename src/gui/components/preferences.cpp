@@ -16,6 +16,7 @@
 #include "gui/window_title.hpp"
 #include "midi/midi_backend.hpp"
 #include "platform/platform_config.hpp"
+#include "platform/system_text.hpp"
 #include "side_list.hpp"
 #include "view_patch_drop.hpp"
 #include "ym2612/envelope_curve.hpp"
@@ -149,17 +150,18 @@ void render_library_page(UiContext &ctx) {
     }
 
     ImGui::SameLine();
+    const std::string name = platform::composed(folder.name);
     if (!folder.available) {
       ImGui::TextColored(styles::color(styles::MegatoyCol::StatusError),
-                         "%s (missing)", folder.name.c_str());
+                         "%s (missing)", name.c_str());
     } else if (!folder.writable) {
       ImGui::TextColored(styles::color(styles::MegatoyCol::TextMuted),
-                         "%s (read-only)", folder.name.c_str());
+                         "%s (read-only)", name.c_str());
     } else {
-      ImGui::TextUnformatted(folder.name.c_str());
+      ImGui::TextUnformatted(name.c_str());
     }
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s", folder.path.string().c_str());
+      ImGui::SetTooltip("%s", platform::composed(folder.path.string()).c_str());
     }
 
     // The first writable folder is where new patches land.
