@@ -159,6 +159,19 @@ list_items(const PatchEntry &file,
 
 } // namespace
 
+std::vector<std::string> items_in(const std::filesystem::path &file) {
+  std::vector<std::string> items;
+  if (formats::holds_several_patches(file)) {
+    PatchEntry container;
+    container.full_path = file;
+    container.relative_path = file.filename().string();
+    for (const auto &entry : list_items(container)) {
+      items.push_back(item_of(entry));
+    }
+  }
+  return items;
+}
+
 bool FilesystemPatchStorage::copy_metadata_to(
     const std::optional<PatchMetadata> &source,
     const std::filesystem::path &file) {
@@ -177,15 +190,10 @@ bool FilesystemPatchStorage::copy_metadata_to(
   }
 
   // In a bank or package, the patch just written is the first.
-  std::string item;
-  if (formats::holds_several_patches(file)) {
-    PatchEntry container;
-    container.full_path = file;
-    if (const auto items = list_items(container); !items.empty()) {
-      item = items.front().relative_path.substr(1);
-    }
-  }
-  return sidecar::write(sidecar::path_for(file, item), entry);
+  const auto items = items_in(file);
+  return sidecar::write(
+      sidecar::path_for(file, items.empty() ? std::string{} : items.front()),
+      entry);
 }
 
 std::optional<std::filesystem::path> FilesystemPatchStorage::to_relative_path(
