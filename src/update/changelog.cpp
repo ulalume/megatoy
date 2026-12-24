@@ -27,6 +27,7 @@ constexpr std::string_view kPlaybackDetails[] = {
 constexpr ChangelogItem kItems_0_10_3[] = {
     {"One macOS app for both Apple silicon and Intel", {}},
     {"File and folder names in Japanese and other languages", {}},
+    {"Lower memory use", {}},
     {"Bug fixes", {}},
 };
 
