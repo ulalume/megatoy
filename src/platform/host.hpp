@@ -13,9 +13,15 @@ namespace platform::host {
 /// flushed on request flushes it.
 void files_written();
 
-/// The query of the page's address; empty, and not kept, outside a page.
-std::string page_query();
-void set_page_query(const std::string &query);
+/// The query of the page's address and a note on what it was written for. The
+/// note comes back with a reload, but not to who opens the address anew. Both
+/// are empty, and not kept, outside a page.
+struct PageAddress {
+  std::string query;
+  std::string note;
+};
+PageAddress page_address();
+void set_page_address(const PageAddress &address);
 
 /// True when the host keeps the settings itself instead of in a file.
 bool keeps_settings();

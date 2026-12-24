@@ -15,10 +15,15 @@ EM_JS(char *, megatoy_page_query, (), {
   return stringToNewUTF8(location.search);
 });
 
-EM_JS(void, megatoy_set_page_query, (const char *query), {
+EM_JS(char *, megatoy_page_note, (), {
+  return typeof history.state === "string" ? stringToNewUTF8(history.state) : 0;
+});
+
+EM_JS(void, megatoy_set_page_address, (const char *query, const char *note), {
   query = UTF8ToString(query);
-  if (query !== location.search) {
-    history.replaceState(null, "", location.pathname + query + location.hash);
+  note = UTF8ToString(note);
+  if (query !== location.search || note !== (history.state || "")) {
+    history.replaceState(note, "", location.pathname + query + location.hash);
   }
 });
 // clang-format on
@@ -29,12 +34,13 @@ constexpr const char *kSettingsKey = "megatoy_preferences";
 
 void files_written() { web::request_storage_persist(); }
 
-std::string page_query() {
-  return web::take_js_string(megatoy_page_query()).value_or("");
+PageAddress page_address() {
+  return {web::take_js_string(megatoy_page_query()).value_or(""),
+          web::take_js_string(megatoy_page_note()).value_or("")};
 }
 
-void set_page_query(const std::string &query) {
-  megatoy_set_page_query(query.c_str());
+void set_page_address(const PageAddress &address) {
+  megatoy_set_page_address(address.query.c_str(), address.note.c_str());
 }
 
 bool keeps_settings() { return true; }

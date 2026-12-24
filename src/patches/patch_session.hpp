@@ -128,6 +128,12 @@ public:
   /// Reopen them, skipping files that are gone. Once any opened, the document
   /// the session started with is closed; false when none did.
   bool restore_open_documents();
+  /// The path the document's file is kept by; empty without a file.
+  std::string remembered_path(const PatchDocument &document) const;
+  /// Activates the document of the file kept by `path`, or opens it, and puts
+  /// the sound of `patch` in it as changes yet to be saved. False when no such
+  /// file is listed.
+  bool reopen_changed(const std::string &path, const ym2612::Patch &patch);
 
   void initialize_patch_defaults();
   /// The built-in presets' init.dmp, or megatoy's own defaults without it.

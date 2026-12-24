@@ -945,6 +945,43 @@ TEST_CASE("open documents round trip") {
   CHECK(file_label(again) == env.relative(env.cold));
 }
 
+TEST_CASE("a reload gives a file its unsaved changes back") {
+  BrowserFixture env;
+  auto &session = env.session;
+  const auto cold = session.open_or_activate(env.entry_at(env.cold), true);
+  const auto warm = session.open_or_activate(env.entry_at(env.warm), true);
+  CHECK(cold);
+  CHECK(warm);
+  const auto path = session.remembered_path(session.active_document());
+  CHECK(path == env.relative(env.warm));
+  CHECK(session.activate(*cold));
+
+  // The address may have cut the name short.
+  auto changed = make_patch(1);
+  changed.name = "wa";
+  changed.instrument.feedback = 7;
+  CHECK(session.reopen_changed(path, changed));
+  CHECK(session.active_document_id() == *warm);
+  CHECK(session.documents().size() == 2);
+  CHECK(session.current_patch().instrument.feedback == 7);
+  CHECK(session.current_patch().name == env.warm.stem().string());
+  CHECK(session.is_modified());
+
+  // A file that is not open is opened, and one without changes stays clean.
+  CHECK(session.close_document(*warm));
+  auto unchanged = make_patch(1);
+  unchanged.name = "wa";
+  CHECK(session.reopen_changed(path, unchanged));
+  CHECK(session.remembered_path(session.active_document()) == path);
+  CHECK(!session.is_modified());
+
+  CHECK(!session.reopen_changed("patches/gone.dmp", changed));
+  CHECK(!session.reopen_changed({}, changed));
+  CHECK(!session.is_modified());
+  session.open_new_document();
+  CHECK(session.remembered_path(session.active_document()).empty());
+}
+
 TEST_CASE("a package outside the workspace opens again") {
   LaunchedEnvironment env;
   const auto package = env.root / "outside" / "kit.ginpkg";

@@ -100,16 +100,20 @@ void AppServices::initialize_app(AppState &state) {
 #endif
   patch_session.initialize_patch_defaults();
   // Read against the defaults, before anything else is opened.
+  const auto address = platform::host::page_address();
   const auto url_patch = formats::patch_url::parse_query(
-      platform::host::page_query(), patch_session.current_patch());
+      address.query, patch_session.current_patch());
   bool opened = patch_session.restore_open_documents();
   if (!opened && !url_patch) {
     opened = patch_session.restore_patch(preference_manager.last_patch_path());
   }
   if (url_patch) {
-    // The URL follows the active patch, so a reload finds the document it
-    // came from already open.
-    if (const auto open = patch_session.find_document_with_sound(*url_patch)) {
+    // The URL follows the active patch: after a reload it is the contents of
+    // the document it came from, unsaved changes and all.
+    if (patch_session.reopen_changed(address.note, *url_patch)) {
+      opened = true;
+    } else if (const auto open =
+                   patch_session.find_document_with_sound(*url_patch)) {
       patch_session.activate(*open);
     } else {
       patch_session.open_or_activate_patch(*url_patch, {}, /*pinned=*/false);
@@ -119,6 +123,7 @@ void AppServices::initialize_app(AppState &state) {
   if (!opened) {
     // The page's address stays plain until there is something to name.
     state.told_patch = patch_session.current_patch();
+    state.told_source = patch_session.active_document().source();
   }
   state.reveal_document = patch_session.active_document_id();
 
