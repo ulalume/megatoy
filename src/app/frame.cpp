@@ -35,13 +35,16 @@ void end_frame(AppContext &ctx) {
   services.patch_player.update();
   // Not while a control is held: browsers limit how often the address changes.
   const auto &document = services.patch_session.active_document();
-  if (state.told_patch != document.patch() &&
+  if ((state.told_patch != document.patch() ||
+       state.told_source != document.source()) &&
       !services.history().is_editing(document)) {
     if (platform::is_web()) {
-      platform::host::set_page_query(
-          formats::patch_url::build_query(document.patch()));
+      platform::host::set_page_address(
+          {formats::patch_url::build_query(document.patch()),
+           services.patch_session.remembered_path(document)});
     }
     state.told_patch = document.patch();
+    state.told_source = document.source();
   }
   services.patch_session.remember_open_documents();
 

@@ -4,9 +4,9 @@ namespace platform::host {
 
 void files_written() {}
 
-std::string page_query() { return {}; }
+PageAddress page_address() { return {}; }
 
-void set_page_query(const std::string &) {}
+void set_page_address(const PageAddress &) {}
 
 bool keeps_settings() { return false; }
 

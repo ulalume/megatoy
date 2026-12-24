@@ -137,10 +137,30 @@ void PatchSession::remember_open_documents() {
     if (document->id() == active_id_) {
       active = static_cast<int>(records.size());
     }
-    records.push_back(
-        {repository_->path_of(document->source()), document->pinned()});
+    records.push_back({remembered_path(*document), document->pinned()});
   }
   preferences_.set_open_patches(std::move(records), active);
+}
+
+std::string PatchSession::remembered_path(const PatchDocument &document) const {
+  return document.source().file.empty()
+             ? std::string{}
+             : repository_->path_of(document.source());
+}
+
+bool PatchSession::reopen_changed(const std::string &path,
+                                  const ym2612::Patch &patch) {
+  const auto *entry = path.empty() ? nullptr : find_entry(path);
+  if (entry == nullptr || !open_or_activate(*entry, /*pinned=*/false)) {
+    return false;
+  }
+  auto &shown = current_patch();
+  if (!same_sound(shown, patch)) {
+    auto name = std::move(shown.name);
+    shown = patch;
+    shown.name = std::move(name);
+  }
+  return true;
 }
 
 bool PatchSession::restore_open_documents() {

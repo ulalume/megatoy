@@ -235,6 +235,15 @@ TEST_CASE("the host is told of a patch once it is not being changed") {
   session.open_or_activate_patch(other, file, /*pinned=*/true);
   app::end_frame(context);
   CHECK((told == other));
+
+  // The same patch from another file is told of too.
+  const auto copy = app.root / "copy.ginpkg";
+  session.open_document(other, {copy, {}});
+  CHECK(session.close_document(session.active_document_id()));
+  const auto &source = session.active_document().source();
+  CHECK(source.file == copy);
+  app::end_frame(context);
+  CHECK(app.state.told_source == source);
 }
 
 TEST_CASE("the host is told of the patch a launch opened") {
