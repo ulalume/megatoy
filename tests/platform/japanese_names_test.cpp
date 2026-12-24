@@ -52,7 +52,8 @@ TEST_CASE("a name with its marks apart is shown with them joined") {
       entry_at(repository, library.folder / apart / (apart.string() + ".dmp"));
   CHECK(entry.name == joined);
   CHECK(repository.tree().front().name == joined);
-  CHECK(entry.relative_path == from_path(apart / apart / apart) + ".dmp");
+  const auto name = from_path(apart);
+  CHECK(entry.relative_path == name + "/" + name + "/" + name + ".dmp");
   CHECK(repository.to_absolute_path(entry.relative_path) == entry.full_path);
 }
 
