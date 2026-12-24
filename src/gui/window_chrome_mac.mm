@@ -91,6 +91,7 @@ void watch_header_presses(NSWindow *window) {
     return;
   }
   static bool forwarding = false;
+  static bool double_clicked = false;
   __weak NSWindow *watched = window;
   const NSEventMask mask =
       NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged |
@@ -129,6 +130,17 @@ void watch_header_presses(NSWindow *window) {
                                          break;
                                        }
                                      }
+                                     // The title bar acts on a double click
+                                     // as the button comes up, so the release
+                                     // of one acted on here stays here.
+                                     if (double_clicked &&
+                                         (type == NSEventTypeLeftMouseUp ||
+                                          type == NSEventTypeLeftMouseDown)) {
+                                       double_clicked = false;
+                                       if (type == NSEventTypeLeftMouseUp) {
+                                         return nil;
+                                       }
+                                     }
                                      if ([event window] != target) {
                                        return event;
                                      }
@@ -162,6 +174,7 @@ void watch_header_presses(NSWindow *window) {
                                          return event;
                                        }
                                        if ([event clickCount] == 2) {
+                                         double_clicked = true;
                                          act_on_double_click(target);
                                        } else {
                                          [target
