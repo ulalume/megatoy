@@ -1,7 +1,6 @@
 #include "patches/background_folder_scan.hpp"
 
 #include "patches/filesystem_patch_storage.hpp"
-#include "patches/patch_repository.hpp"
 
 #include <memory>
 #include <thread>
@@ -16,11 +15,12 @@ struct ActiveScan {
   std::filesystem::path folder;
   std::string folder_name;
   ScanProgress progress;
-  std::function<void(bool cancelled)> on_complete;
+  /// The worker's until progress.finished.
+  std::vector<PatchEntry> tree;
+  OnComplete on_complete;
   std::thread worker;
 };
 
-PersistentParseCache *g_cache = nullptr;
 std::unique_ptr<ActiveScan> g_active_scan;
 
 std::string folder_display_name(const std::filesystem::path &folder) {
@@ -37,11 +37,10 @@ std::string folder_display_name(const std::filesystem::path &folder) {
 
 } // namespace
 
-void scan_and_warm(const std::filesystem::path &folder,
-                   std::string_view root_label, PersistentParseCache *cache,
-                   ScanProgress &progress) {
-  FilesystemPatchStorage storage(folder, std::string(root_label),
-                                 /*writable=*/true, cache);
+std::vector<PatchEntry> scan(const std::filesystem::path &folder,
+                             const std::string &root_label,
+                             ScanProgress &progress) {
+  FilesystemPatchStorage storage(folder, root_label, /*writable=*/true);
   storage.set_scan_observer([&progress, &storage](const auto &) {
     progress.files_seen.fetch_add(1, std::memory_order_relaxed);
     progress.containers_parsed.store(storage.containers_parsed(),
@@ -49,33 +48,28 @@ void scan_and_warm(const std::filesystem::path &folder,
     return !progress.cancel.load(std::memory_order_relaxed);
   });
 
-  // The tree is thrown away: walking it is what fills the cache, and the
-  // workspace builds its own tree from scratch afterwards.
-  std::vector<PatchEntry> discarded;
-  storage.append_entries(discarded);
-
+  std::vector<PatchEntry> tree;
+  storage.append_entries(tree);
   progress.containers_parsed.store(storage.containers_parsed(),
                                    std::memory_order_relaxed);
-  progress.finished.store(true, std::memory_order_release);
+  return tree;
 }
 
-void configure(PersistentParseCache *cache) { g_cache = cache; }
-
-bool begin(const std::filesystem::path &folder,
-           std::function<void(bool cancelled)> on_complete) {
+bool begin(const std::filesystem::path &folder, OnComplete on_complete) {
   if (g_active_scan) {
     return false;
   }
 
-  auto scan = std::make_unique<ActiveScan>();
-  scan->folder = folder;
-  scan->folder_name = folder_display_name(folder);
-  scan->on_complete = std::move(on_complete);
+  auto active = std::make_unique<ActiveScan>();
+  active->folder = folder;
+  active->folder_name = folder_display_name(folder);
+  active->on_complete = std::move(on_complete);
 
-  auto *raw = scan.get();
-  g_active_scan = std::move(scan);
-  g_active_scan->worker = std::thread([raw, cache = g_cache] {
-    scan_and_warm(raw->folder, raw->folder_name, cache, raw->progress);
+  auto *raw = active.get();
+  g_active_scan = std::move(active);
+  g_active_scan->worker = std::thread([raw] {
+    raw->tree = scan(raw->folder, raw->folder_name, raw->progress);
+    raw->progress.finished.store(true, std::memory_order_release);
   });
   return true;
 }
@@ -114,8 +108,10 @@ void poll_completion() {
     finished->worker.join();
   }
   if (finished->on_complete) {
-    finished->on_complete(
-        finished->progress.cancel.load(std::memory_order_relaxed));
+    const bool cancelled =
+        finished->progress.cancel.load(std::memory_order_relaxed);
+    finished->on_complete(cancelled ? std::nullopt
+                                    : std::optional(std::move(finished->tree)));
   }
 }
 

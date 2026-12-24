@@ -1,17 +1,16 @@
 #include "formats/ginpkg.hpp"
 #include "patches/background_folder_scan.hpp"
-#include "patches/filesystem_patch_storage.hpp"
+#include "patches/patch_repository.hpp"
 #include "patches/patch_write.hpp"
-#include "patches/persistent_parse_cache.hpp"
+#include "workspace/workspace.hpp"
 #include "ym2612/patch.hpp"
 
 #include "support/temp_dir.hpp"
 #include "support/test.hpp"
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <system_error>
-#include <vector>
+#include <utility>
 
 namespace {
 
@@ -56,79 +55,48 @@ Library make_library(const fs::path &root, const std::string &name) {
   return library;
 }
 
-TEST_CASE("warm fills cache") {
+TEST_CASE("a scan lists the folder and counts what it reads") {
   const TempDir root;
-  const auto library = make_library(root, "warm-library");
-  const auto label = library.label();
-
-  patches::PersistentParseCache cache;
-  cache.load(root / "warm-cache.json");
-  CHECK(!cache.dirty());
-
+  const auto library = make_library(root, "library");
   scan::ScanProgress progress;
-  scan::scan_and_warm(library.folder, label, &cache, progress);
-
-  CHECK(progress.finished.load());
-  CHECK(!progress.cancel.load());
-  CHECK(progress.files_seen.load() >= library.file_count);
+  const auto tree = scan::scan(library.folder, library.label(), progress);
+  CHECK(progress.files_seen.load() == library.file_count);
   CHECK(progress.containers_parsed.load() == 1);
-  CHECK(cache.dirty());
-
-  std::error_code error;
-  const auto file_size = fs::file_size(library.container, error);
-  CHECK(!error);
-  const auto modified = fs::last_write_time(library.container, error);
-  CHECK(!error);
-
-  const auto hit = cache.lookup(library.container, file_size, modified, label);
-  CHECK(hit.has_value());
-  CHECK(hit->is_directory);
-  CHECK(hit->format == "ginpkg");
-  CHECK(!hit->children.empty());
-  // The label is part of the identity, so a folder that ends up under a
-  // uniquified name simply misses and parses again.
-  CHECK(!cache.lookup(library.container, file_size, modified, "other")
-             .has_value());
-}
-
-TEST_CASE("warm then scan is parse free") {
-  const TempDir root;
-  const auto library = make_library(root, "reuse-library");
-  const auto label = library.label();
-
-  patches::PersistentParseCache cache;
-  cache.load(root / "reuse-cache.json");
-  scan::ScanProgress progress;
-  scan::scan_and_warm(library.folder, label, &cache, progress);
-  CHECK(progress.containers_parsed.load() == 1);
-
-  patches::FilesystemPatchStorage storage(library.folder, label,
-                                          /*writable=*/true, &cache);
-  std::vector<patches::PatchEntry> tree;
-  storage.append_entries(tree);
-
-  // The whole point: the sync that follows an Add Folder re-walks the
-  // directory without parsing a single container.
-  CHECK(storage.containers_parsed() == 0);
   CHECK(tree.size() == 1);
   CHECK(tree[0].children.size() == library.file_count);
 }
 
+TEST_CASE("a folder scanned before it joins is not parsed again") {
+  const TempDir root;
+  const auto library = make_library(root, "library");
+  const auto listed_name = [&](const std::string &label) {
+    megatoy::workspace::Workspace workspace;
+    patches::PatchRepository repository(workspace);
+    scan::ScanProgress progress;
+    auto tree = scan::scan(library.folder, label, progress);
+    for (auto &entry : tree[0].children) {
+      if (entry.is_directory) {
+        entry.children[0].name = "as scanned";
+      }
+    }
+    CHECK(workspace.add(library.folder));
+    repository.reuse(std::move(tree));
+    CHECK(repository.sync_workspace());
+    return repository.find_entry(patches::PatchSource{library.container, {}})
+        ->name;
+  };
+  CHECK(listed_name(library.label()) == "as scanned");
+  CHECK(listed_name("another label") == "Warmed (Latest)");
+}
+
 TEST_CASE("cancel stops the walk") {
   const TempDir root;
-  const auto library = make_library(root, "cancel-library");
-
-  patches::PersistentParseCache cache;
-  cache.load(root / "cancel-cache.json");
+  const auto library = make_library(root, "library");
   scan::ScanProgress progress;
   progress.cancel.store(true);
-  scan::scan_and_warm(library.folder, library.label(), &cache, progress);
-
-  CHECK(progress.finished.load());
+  scan::scan(library.folder, library.label(), progress);
   CHECK(progress.files_seen.load() <= 1);
   CHECK(progress.containers_parsed.load() == 0);
-  CHECK(!cache.dirty());
 }
 
 } // namespace
-

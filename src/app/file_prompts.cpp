@@ -70,7 +70,7 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
 #else
   using megatoy::status::lasts::kMedium;
   const auto &workspace = preferences.workspace();
-  // As the workspace will store it, which is what the parse cache is keyed by.
+  // As the workspace will store it.
   const auto folder = megatoy::files::normalize_path(chosen);
   const std::string name = "\"" + folder.filename().string() + "\"";
   if (const auto *outer = workspace.enclosing(folder)) {
@@ -93,12 +93,15 @@ void add_workspace_folder(AppContext &ctx, const std::filesystem::path &chosen,
 
   // Scanned on a worker first: the first parse of a folder with thousands of
   // banks would hold up the UI thread for seconds.
-  auto scan = [&preferences, folder, name, added = std::move(added)]() {
+  auto &repository = ctx.services.patch_session.repository();
+  auto scan = [&preferences, &repository, folder, name,
+               added = std::move(added)]() {
     const bool started = patches::background_folder_scan::begin(
-        folder, [&preferences, folder, name, added](bool cancelled) {
-          if (cancelled) {
+        folder, [&preferences, &repository, folder, name, added](auto listed) {
+          if (!listed) {
             megatoy::status::info("Folder scan cancelled.");
           } else if (preferences.add_workspace_folder(folder)) {
+            repository.reuse(std::move(*listed));
             added();
           } else {
             megatoy::status::warning(name + " is already in the workspace.");

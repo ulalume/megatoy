@@ -13,7 +13,7 @@ bool PatchSession::update_entry_metadata(const PatchEntry &entry,
   if (entry.is_directory || !repository_->can_edit_metadata(entry)) {
     return false;
   }
-  auto metadata = entry.metadata.value_or(PatchMetadata{});
+  auto metadata = entry.metadata ? *entry.metadata : PatchMetadata{};
   if (metadata.hash.empty()) {
     ym2612::Patch patch;
     if (repository_->load_patch(entry, patch)) {

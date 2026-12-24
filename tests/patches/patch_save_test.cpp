@@ -62,7 +62,7 @@ TEST_CASE("save and metadata roundtrip") {
   const auto *entry = repository.find_entry(relative);
   CHECK(entry != nullptr);
   const auto &stored = entry->metadata;
-  CHECK(stored.has_value());
+  CHECK(stored);
   CHECK(stored->star_rating == 4);
   CHECK(stored->icon == "bass");
 
@@ -74,7 +74,7 @@ TEST_CASE("save and metadata roundtrip") {
   const auto *reopened_entry = second.find_entry(relative);
   CHECK(reopened_entry != nullptr);
   const auto &reloaded = reopened_entry->metadata;
-  CHECK(reloaded.has_value());
+  CHECK(reloaded);
   CHECK(reloaded->star_rating == 4);
 }
 

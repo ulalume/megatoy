@@ -1,20 +1,19 @@
 #pragma once
 
+#include "patches/patch_repository.hpp"
 #include <atomic>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
-#include <string_view>
+#include <vector>
 
 namespace patches {
 
-class PersistentParseCache;
-
-/// Parses a folder on a worker thread before it joins the workspace, to fill
-/// the persistent parse cache that the workspace then reads it from. The worker
-/// touches only ScanProgress and the cache; all but scan_and_warm() is for the
-/// UI thread. Desktop only.
+/// Lists a folder on a worker thread before it joins the workspace, for
+/// PatchRepository::reuse(). The worker touches only ScanProgress and its own
+/// tree; all but scan() is for the UI thread. Desktop only.
 namespace background_folder_scan {
 
 struct ScanProgress {
@@ -31,24 +30,21 @@ struct Status {
   std::string folder_name;
 };
 
-/// Parses every container in `folder` into `cache`. `root_label` is the label
-/// the workspace will give the folder; under another one the entries are not
-/// found and are parsed again.
-void scan_and_warm(const std::filesystem::path &folder,
-                   std::string_view root_label, PersistentParseCache *cache,
-                   ScanProgress &progress);
-
-/// Cache every later scan warms. Called once at app init.
-void configure(PersistentParseCache *cache);
+/// `folder` as a storage lists it. `root_label` is the label the workspace will
+/// give the folder; under another one the banks are parsed again.
+std::vector<PatchEntry> scan(const std::filesystem::path &folder,
+                             const std::string &root_label,
+                             ScanProgress &progress);
 
 /**
- * Start warming `folder` on a worker thread.
+ * Start listing `folder` on a worker thread.
  *
  * Returns false, having done nothing, when a scan is already running.
- * `on_complete` runs on the UI thread from `poll_completion`, exactly once.
+ * `on_complete` runs on the UI thread from `poll_completion`, exactly once,
+ * with nothing when the scan was cancelled.
  */
-bool begin(const std::filesystem::path &folder,
-           std::function<void(bool cancelled)> on_complete);
+using OnComplete = std::function<void(std::optional<std::vector<PatchEntry>>)>;
+bool begin(const std::filesystem::path &folder, OnComplete on_complete);
 
 Status status();
 void request_cancel();

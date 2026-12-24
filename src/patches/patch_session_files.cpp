@@ -63,7 +63,7 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
   stem = sanitize_filename(stem.empty() ? "patch" : stem);
 
   // The copy takes the metadata of the patch it was opened from.
-  std::optional<PatchMetadata> source_metadata;
+  std::shared_ptr<const PatchMetadata> source_metadata;
   std::filesystem::path source_file;
   if (const auto *source = document_entry(active_document())) {
     source_metadata = source->metadata;

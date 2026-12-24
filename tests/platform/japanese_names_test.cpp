@@ -1,7 +1,6 @@
 #include "core/utf8_utils.hpp"
 #include "formats/ginpkg.hpp"
 #include "patches/background_folder_scan.hpp"
-#include "patches/persistent_parse_cache.hpp"
 #include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include "support/files.hpp"
@@ -57,7 +56,7 @@ TEST_CASE("a name with its marks apart is shown with them joined") {
   CHECK(repository.to_absolute_path(entry.relative_path) == entry.full_path);
 }
 
-TEST_CASE("the parse cache keeps Japanese names") {
+TEST_CASE("a scan keeps Japanese names") {
   const TempDir root;
   const auto folder = root / kFolder;
   const auto package = folder / kPackage;
@@ -65,21 +64,12 @@ TEST_CASE("the parse cache keeps Japanese names") {
   fs::create_directories(folder);
   CHECK(formats::ginpkg::save_patch(package, make_patch(3)));
 
-  patches::PersistentParseCache cache;
-  cache.load(folder / "cache.json");
   patches::background_folder_scan::ScanProgress progress;
-  patches::background_folder_scan::scan_and_warm(folder, label, &cache,
-                                                 progress);
-  CHECK(cache.dirty());
-  CHECK(cache.save());
-
-  patches::PersistentParseCache loaded;
-  loaded.load(folder / "cache.json");
-  const auto hit = loaded.lookup(package, fs::file_size(package),
-                                 fs::last_write_time(package), label);
-  CHECK(hit.has_value());
-  CHECK(hit->full_path == package);
-  CHECK(hit->relative_path == label + "/" + from_path(kPackage));
+  const auto tree =
+      patches::background_folder_scan::scan(folder, label, progress);
+  const auto &listed = tree.at(0).children.at(0);
+  CHECK(listed.full_path == package);
+  CHECK(listed.relative_path == label + "/" + from_path(kPackage));
 }
 
 TEST_CASE("preferences keep Japanese folders") {

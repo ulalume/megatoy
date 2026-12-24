@@ -28,7 +28,7 @@ TEST_CASE("file copy") {
   CHECK(*copied == folder / "pads" / "lead.dmp");
   CHECK(fs::exists(folder / "lead.dmp"));
   const auto copy = entry_at(repository, *copied);
-  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata);
   CHECK(copy.metadata->star_rating == 4);
 
   // Into its own folder it takes a name of its own.
@@ -64,7 +64,7 @@ TEST_CASE("directory copy") {
   CHECK(fs::exists(folder / "bass" / "inner" / "sub.dmp"));
   const auto copy =
       entry_at(repository, folder / "low" / "bass" / "inner" / "sub.dmp");
-  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata);
   CHECK(copy.metadata->icon == "Bass");
 }
 
@@ -141,7 +141,7 @@ TEST_CASE("whole package copy") {
                             entry_at(repository, folder / "keep"), "");
   CHECK(copied == folder / "keep" / "pack.ginpkg");
   const auto copy = entry_at(repository, *copied);
-  CHECK(copy.children.front().metadata.has_value());
+  CHECK(copy.children.front().metadata);
   CHECK(copy.children.front().metadata->star_rating == 2);
 }
 
@@ -176,7 +176,7 @@ TEST_CASE("undo") {
   // Not over something that has taken its place since.
   CHECK(!repository.restore(*kept));
   const auto restored = entry_at(repository, folder / "snare.dmp");
-  CHECK(restored.metadata.has_value());
+  CHECK(restored.metadata);
   CHECK(restored.metadata->star_rating == 3);
   ym2612::Patch loaded;
   CHECK(repository.load_patch(restored, loaded));
@@ -199,7 +199,7 @@ TEST_CASE("undo") {
   CHECK(repository.restore(*kept_kit));
   CHECK(fs::is_directory(folder / "kit" / "empty"));
   const auto x = entry_at(repository, folder / "kit" / "inner" / "x.dmp");
-  CHECK(x.metadata.has_value());
+  CHECK(x.metadata);
   CHECK(x.metadata->star_rating == 3);
 
   // Too large to keep: no undo offered.

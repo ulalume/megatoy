@@ -63,7 +63,7 @@ TEST_CASE("repository rename") {
       patches::sidecar::path_for(renamed_path, "latest"));
   CHECK(renamed_child.has_value());
   CHECK((*renamed_child)["icon"] == "latest");
-  CHECK(renamed_entry.children.front().metadata.has_value());
+  CHECK(renamed_entry.children.front().metadata);
   CHECK(renamed_entry.children.front().metadata->icon == "latest");
 
   CHECK(!repository.rename_patch(renamed_entry, "collision"));
@@ -140,7 +140,7 @@ TEST_CASE("directory rename") {
   CHECK(repository.load_patch(moved, loaded));
   CHECK(loaded.instrument.algorithm == 6);
 
-  CHECK(moved.metadata.has_value());
+  CHECK(moved.metadata);
   CHECK(moved.metadata->star_rating == 3);
   CHECK(fs::exists(folder / "low" / ".ym2612" / "deep.dmp.json"));
 

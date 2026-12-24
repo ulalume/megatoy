@@ -4,7 +4,6 @@
 #include "gui/components/operator_commands.hpp"
 #include "gui/input/history_shortcuts.hpp"
 #include "gui/view_state.hpp"
-#include "patches/background_folder_scan.hpp"
 #include "support/app.hpp"
 #include "support/headless_imgui.hpp"
 #include "support/test.hpp"
@@ -209,7 +208,6 @@ TEST_CASE("the host is told of a patch once it is not being changed") {
   auto &session = app.services.patch_session;
   const auto &told = app.state.told_patch;
   app.services.initialize_app(app.state);
-  patches::background_folder_scan::configure(nullptr);
 
   // A launch that opened nothing leaves the host with nothing to show.
   const auto untouched = session.current_patch();
@@ -253,7 +251,6 @@ TEST_CASE("the host is told of the patch a launch opened") {
   AppState state;
   AppContext context{launched, state};
   launched.initialize_app(state);
-  patches::background_folder_scan::configure(nullptr);
   CHECK(launched.patch_session.current_patch().name == "Kept");
   CHECK(!state.told_patch);
   app::end_frame(context);

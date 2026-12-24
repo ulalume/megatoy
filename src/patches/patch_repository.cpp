@@ -6,7 +6,6 @@
 #include "patches/filename_utils.hpp"
 #include "patches/filesystem_patch_storage.hpp"
 #include "patches/patch_entry_actions.hpp"
-#include "patches/persistent_parse_cache.hpp"
 #include "platform/host.hpp"
 #include "platform/system_text.hpp"
 #include "ym2612/patch.hpp"
@@ -31,8 +30,16 @@ directory_times(const std::vector<std::filesystem::path> &directories) {
   return times;
 }
 
-std::string key_of(const std::filesystem::path &file, const std::string &item) {
-  return file.generic_string() + (item.empty() ? "" : "/" + item);
+/// Moves the banks and packages out of `tree`.
+void take_containers(std::vector<PatchEntry> &tree, ListedContainers &taken) {
+  for (auto &entry : tree) {
+    if (is_folder(entry)) {
+      take_containers(entry.children, taken);
+    } else if (entry.is_directory) {
+      auto path = entry.relative_path;
+      taken.insert_or_assign(std::move(path), std::move(entry));
+    }
+  }
 }
 
 } // namespace
@@ -40,11 +47,9 @@ std::string key_of(const std::filesystem::path &file, const std::string &item) {
 PatchRepository::PatchRepository(
     const megatoy::workspace::Workspace &workspace,
     const std::filesystem::path &builtin_presets_dir,
-    const std::filesystem::path &builtin_presets_metadata,
-    PersistentParseCache *persistent_cache)
+    const std::filesystem::path &builtin_presets_metadata)
     : workspace_(workspace), builtin_presets_directory_(builtin_presets_dir),
-      builtin_presets_metadata_(builtin_presets_metadata),
-      persistent_cache_(persistent_cache) {
+      builtin_presets_metadata_(builtin_presets_metadata) {
   rebuild_storages();
   refresh();
 }
@@ -99,8 +104,7 @@ void PatchRepository::rebuild_storages() {
       sidecar::migrate_folder(folder.path);
     }
     auto storage = std::make_unique<FilesystemPatchStorage>(
-        folder.path, unique_label(folder.name), folder.writable,
-        persistent_cache_);
+        folder.path, unique_label(folder.name), folder.writable);
     storage->set_listed_as(folder.name, workspace_.telling_parents(folder));
     storages_.push_back(std::move(storage));
     if (folder.available) {
@@ -115,41 +119,41 @@ void PatchRepository::rebuild_storages() {
     // The sidecars the presets ship with are the base under the user's own.
     storages_.push_back(std::make_unique<FilesystemPatchStorage>(
         builtin_presets_directory_, kBuiltinRootName,
-        /*writable=*/false, persistent_cache_, builtin_presets_metadata_));
+        /*writable=*/false, builtin_presets_metadata_));
     watched_directories_.push_back(builtin_presets_directory_);
   }
 
   synced_revision_ = workspace_.revision();
 }
 
+void PatchRepository::reuse(std::vector<PatchEntry> tree) {
+  take_containers(tree, listed_);
+}
+
 void PatchRepository::refresh() {
-  tree_cache_.clear();
+  reuse(std::exchange(tree_cache_, {}));
 
   watched_times_ = directory_times(watched_directories_);
 
   for (const auto &storage : storages_) {
-    storage->append_entries(tree_cache_);
+    storage->append_entries(tree_cache_, &listed_);
   }
+  listed_.clear();
   index_tree();
-
-  if (persistent_cache_ && persistent_cache_->dirty() &&
-      persistent_cache_->save()) {
-    platform::host::files_written();
-  }
 
   ++revision_;
 }
 
 void PatchRepository::index_tree() {
-  by_source_.clear();
+  by_file_.clear();
   const auto add = [this](const auto &self,
                           const std::vector<PatchEntry> &entries) -> void {
     for (const auto &entry : entries) {
-      if (!entry.is_directory) {
-        by_source_.emplace(key_of(entry.full_path, item_of(entry)), &entry);
-        by_source_.emplace(key_of(entry.full_path, {}), &entry);
+      if (is_folder(entry)) {
+        self(self, entry.children);
+      } else {
+        by_file_.emplace(entry.full_path.generic_string(), &entry);
       }
-      self(self, entry.children);
     }
   };
   add(add, tree_cache_);
@@ -471,7 +475,8 @@ PatchRepository::to_absolute_path(const std::filesystem::path &path) const {
 
 std::string PatchRepository::path_of(const PatchSource &source) const {
   const auto file = to_relative_path(source.file);
-  return key_of(file, file.is_absolute() ? std::string{} : source.item);
+  const bool in_file = !file.is_absolute() && !source.item.empty();
+  return file.generic_string() + (in_file ? "/" + source.item : "");
 }
 
 bool PatchRepository::update_patch_metadata(const std::string &relative_path,
@@ -486,7 +491,7 @@ bool PatchRepository::update_patch_metadata(const std::string &relative_path,
 }
 
 void PatchRepository::copy_patch_metadata(
-    const std::optional<PatchMetadata> &source,
+    const std::shared_ptr<const PatchMetadata> &source,
     const std::filesystem::path &file) {
   for (const auto &storage : storages_) {
     if (storage->copy_metadata_to(source, file)) {
@@ -520,8 +525,30 @@ PatchRepository::find_by_full_path(const std::filesystem::path &path) const {
 }
 
 const PatchEntry *PatchRepository::find_entry(const PatchSource &source) const {
-  const auto it = by_source_.find(key_of(source.file, source.item));
-  return it == by_source_.end() ? nullptr : it->second;
+  auto file = source.file.generic_string();
+  auto item = source.item;
+  auto found = by_file_.find(file);
+  if (found == by_file_.end() && item.empty()) {
+    // An item's own path goes on from that of its bank or package.
+    const auto slash = file.rfind('/');
+    if (slash == std::string::npos) {
+      return nullptr;
+    }
+    item = file.substr(slash + 1);
+    file.resize(slash);
+    found = by_file_.find(file);
+  }
+  if (found == by_file_.end()) {
+    return nullptr;
+  }
+  const auto &listed = *found->second;
+  if (item.empty()) {
+    return listed.is_directory ? &listed.children.front() : &listed;
+  }
+  const auto path = listed.relative_path + "/" + item;
+  const auto child =
+      std::ranges::find(listed.children, path, &PatchEntry::relative_path);
+  return child == listed.children.end() ? nullptr : &*child;
 }
 
 const PatchEntry *

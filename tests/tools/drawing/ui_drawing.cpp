@@ -82,10 +82,7 @@ update::UpdateCheckResult update::check_for_updates(std::string_view,
 }
 
 namespace patches::background_folder_scan {
-void configure(PersistentParseCache *) {}
-bool begin(const std::filesystem::path &, std::function<void(bool)>) {
-  return false;
-}
+bool begin(const std::filesystem::path &, OnComplete) { return false; }
 Status status() { return folder_scan; }
 void request_cancel() { folder_scan.active = false; }
 void poll_completion() {}

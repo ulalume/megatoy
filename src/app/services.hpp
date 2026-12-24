@@ -5,7 +5,6 @@
 #include "audio/audio_manager.hpp"
 #include "audio/spectrum_analyzer.hpp"
 #include "patches/patch_session.hpp"
-#include "patches/persistent_parse_cache.hpp"
 #include "platform/path_service.hpp"
 #include "preferences/preference_manager.hpp"
 #include <cstdint>
@@ -27,7 +26,6 @@ struct AppServices {
   platform::PathService path_service;
   PreferenceManager preference_manager;
   AudioManager audio_manager;
-  std::unique_ptr<patches::PersistentParseCache> persistent_parse_cache;
   patches::PatchSession patch_session;
   app::PatchPlayer patch_player;
   /// Undo history, one per open document.
