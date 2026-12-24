@@ -247,8 +247,7 @@ private:
     if (file.extension() == ".ginpkg") {
       const auto package = formats::ginpkg::load_package(file).value();
       for (const auto &version : package.versions) {
-        text +=
-            algorithm_of(formats::ginpkg::read_patch(version.snapshot).value());
+        text += algorithm_of(formats::ginpkg::read_patch(version.gin).value());
       }
     }
     for (const auto &patch : formats::load_patch_from_file(file).patches) {

@@ -8,12 +8,20 @@
 #include <string>
 #include <vector>
 #include <ym2612_format/format.hpp>
+#include <ym2612_format/patch.hpp>
 
 /// ym2612::Patch to and from the ym2612_format library's own patch, whose
 /// macros megatoy drops.
 namespace formats::adapter {
 
-/// Every patch in the file, with the names it gives them. Empty on failure.
+ym2612_format::Patch to_library(const ym2612::Patch &patch);
+
+/// Every patch in `bytes`, with the names they give them, and `name` for those
+/// without. Empty on failure.
+std::vector<ym2612::Patch> read(ym2612_format::Format format,
+                                const std::vector<std::uint8_t> &bytes,
+                                const std::string &name = {});
+/// The same of a file, whose own name stands in.
 std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
                                      const std::filesystem::path &path);
 

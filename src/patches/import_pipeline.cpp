@@ -138,13 +138,13 @@ ValidationResult validate_file(const std::filesystem::path &path) {
       return invalid(extension, "missing ZIP header");
     }
     auto package = formats::ginpkg::load_package(path);
-    if (!package || !formats::ginpkg::read_patch(package->current)) {
+    if (!package || !formats::ginpkg::read_patch(package->gin)) {
       return invalid(extension);
     }
     for (const auto &version : package->versions) {
       // One without a time was found beside the history and may be no patch.
       if (!version.timestamp.empty() &&
-          !formats::ginpkg::read_patch(version.snapshot)) {
+          !formats::ginpkg::read_patch(version.gin)) {
         return invalid(extension, "invalid package history");
       }
     }

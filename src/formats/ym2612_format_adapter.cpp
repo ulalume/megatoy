@@ -17,6 +17,40 @@ std::string utf8_name(const std::string &name) {
   return valid == name ? valid : platform::from_shift_jis(name).value_or(valid);
 }
 
+ym2612::Patch from_library(const ym2612_format::Patch &patch) {
+  ym2612::Patch out;
+  out.name = utf8_name(patch.name);
+
+  // Left out: the DAC, the LFO, the speakers and each operator's enable are
+  // how a patch is played, not the patch (ym2612/playback.hpp).
+  out.channel.amplitude_modulation_sensitivity = patch.ams;
+  out.channel.frequency_modulation_sensitivity = patch.fms;
+
+  out.instrument.algorithm = patch.algorithm;
+  out.instrument.feedback = patch.feedback;
+
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto &source = patch.operators[i];
+    auto &target = out.instrument.operators[i];
+    target.attack_rate = source.ar;
+    target.decay_rate = source.dr;
+    target.sustain_rate = source.sr;
+    target.release_rate = source.rr;
+    target.sustain_level = source.sl;
+    target.total_level = source.tl;
+    target.key_scale = source.ks;
+    target.multiple = source.ml;
+    target.detune = source.dt;
+    target.ssg_type_envelope_control = source.ssg;
+    target.ssg_enable = source.ssg_enable;
+    target.amplitude_modulation_enable = source.am;
+  }
+
+  return out;
+}
+
+} // namespace
+
 ym2612_format::Patch to_library(const ym2612::Patch &patch) {
   ym2612_format::Patch out;
   out.name = patch.name;
@@ -54,49 +88,11 @@ ym2612_format::Patch to_library(const ym2612::Patch &patch) {
   return out;
 }
 
-ym2612::Patch from_library(const ym2612_format::Patch &patch) {
-  ym2612::Patch out;
-  out.name = utf8_name(patch.name);
-
-  // Left out: the DAC, the LFO, the speakers and each operator's enable are
-  // how a patch is played, not the patch (ym2612/playback.hpp).
-  out.channel.amplitude_modulation_sensitivity = patch.ams;
-  out.channel.frequency_modulation_sensitivity = patch.fms;
-
-  out.instrument.algorithm = patch.algorithm;
-  out.instrument.feedback = patch.feedback;
-
-  for (std::size_t i = 0; i < 4; ++i) {
-    const auto &source = patch.operators[i];
-    auto &target = out.instrument.operators[i];
-    target.attack_rate = source.ar;
-    target.decay_rate = source.dr;
-    target.sustain_rate = source.sr;
-    target.release_rate = source.rr;
-    target.sustain_level = source.sl;
-    target.total_level = source.tl;
-    target.key_scale = source.ks;
-    target.multiple = source.ml;
-    target.detune = source.dt;
-    target.ssg_type_envelope_control = source.ssg;
-    target.ssg_enable = source.ssg_enable;
-    target.amplitude_modulation_enable = source.am;
-  }
-
-  return out;
-}
-
-} // namespace
-
-std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
-                                     const std::filesystem::path &path) {
-  const auto bytes = megatoy::files::read_bytes(path);
-  if (!bytes || bytes->empty()) {
-    return {};
-  }
-
-  auto result = ym2612_format::parse_as(format, bytes->data(), bytes->size(),
-                                        path.stem().string());
+std::vector<ym2612::Patch> read(ym2612_format::Format format,
+                                const std::vector<std::uint8_t> &bytes,
+                                const std::string &name) {
+  auto result =
+      ym2612_format::parse_as(format, bytes.data(), bytes.size(), name);
   if (!ym2612_format::is_ok(result)) {
     return {};
   }
@@ -108,6 +104,13 @@ std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
     patches.push_back(from_library(patch));
   }
   return patches;
+}
+
+std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
+                                     const std::filesystem::path &path) {
+  const auto bytes = megatoy::files::read_bytes(path);
+  return bytes ? read(format, *bytes, path.stem().string())
+               : std::vector<ym2612::Patch>{};
 }
 
 std::optional<std::vector<uint8_t>> serialize(ym2612_format::Format format,

@@ -29,10 +29,10 @@ set(KISSFFT_TEST OFF CACHE BOOL "" FORCE)
 set(KISSFFT_TOOLS OFF CACHE BOOL "" FORCE)
 megatoy_fetch(kissfft mborgerding/kissfft 131.2.0)
 
-# Also has the miniz that .ginpkg files are packed with.
+# Also has the miniz that downloads are packed with.
 set(YM2612_FORMAT_BUILD_CLI OFF CACHE BOOL "" FORCE)
 set(YM2612_FORMAT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-megatoy_fetch(ym2612_format ulalume/ym2612_format v0.5.0)
+megatoy_fetch(ym2612_format ulalume/ym2612_format v0.6.0)
 
 set(YM2612_EG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(YM2612_EG_BUILD_BENCH OFF CACHE BOOL "" FORCE)
