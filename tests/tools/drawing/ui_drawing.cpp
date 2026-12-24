@@ -418,7 +418,11 @@ private:
 
   void write_patch(const std::string &step) {
     Hash patch;
-    for (const char c : nlohmann::json(session.current_patch()).dump()) {
+    const auto &current = session.current_patch();
+    const nlohmann::json data{{"name", current.name},
+                              {"channel", current.channel},
+                              {"instrument", current.instrument}};
+    for (const char c : data.dump()) {
       patch.add(c);
     }
     std::string undo(app.services.history().undo_label());

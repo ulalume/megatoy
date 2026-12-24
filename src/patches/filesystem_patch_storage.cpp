@@ -134,7 +134,7 @@ list_items(const PatchEntry &file,
   const auto package =
       warmed ? warmed->package : formats::ginpkg::load_package(file.full_path);
   const auto current =
-      package ? formats::ginpkg::read_patch(package->current) : std::nullopt;
+      package ? formats::ginpkg::read_patch(package->gin) : std::nullopt;
   if (!current) {
     return items;
   }
@@ -144,7 +144,7 @@ list_items(const PatchEntry &file,
        version != package->versions.rend(); ++version) {
     auto name =
         version->comment.empty() ? version->timestamp : version->comment;
-    const auto patch = formats::ginpkg::read_patch(version->snapshot);
+    const auto patch = formats::ginpkg::read_patch(version->gin);
     if (patch && !patch->name.empty()) {
       name += (name.empty() ? "" : " - ") + patch->name;
     }

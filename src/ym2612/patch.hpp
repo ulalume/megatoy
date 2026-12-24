@@ -25,20 +25,18 @@ inline bool same_sound(const Patch &a, const Patch &b) {
          a.instrument == b.instrument;
 }
 
-// GIN as ym2612_format 0.4.0 defines it. The DAC, the LFO, the speakers and
-// each operator's enable are how a patch is played rather than the patch (see
-// ym2612/playback.hpp), so they are neither written nor read.
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ChannelSettings,
-                                   amplitude_modulation_sensitivity,
-                                   frequency_modulation_sensitivity)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(OperatorSettings, attack_rate, decay_rate,
-                                   sustain_rate, release_rate, sustain_level,
-                                   total_level, key_scale, multiple, detune,
-                                   ssg_type_envelope_control, ssg_enable,
-                                   amplitude_modulation_enable)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ChannelInstrument, feedback, algorithm,
-                                   operators)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Patch, name, channel, instrument)
+// What hash() is made of. The DAC, the LFO, the speakers and each operator's
+// enable are how a patch is played rather than the patch (see
+// ym2612/playback.hpp).
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(
+    ChannelSettings, amplitude_modulation_sensitivity,
+    frequency_modulation_sensitivity)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(
+    OperatorSettings, attack_rate, decay_rate, sustain_rate, release_rate,
+    sustain_level, total_level, key_scale, multiple, detune,
+    ssg_type_envelope_control, ssg_enable, amplitude_modulation_enable)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(ChannelInstrument, feedback,
+                                                  algorithm, operators)
 
 inline std::string Patch::hash() const {
   const nlohmann::json data{{"channel", channel}, {"instrument", instrument}};
