@@ -29,7 +29,7 @@ TEST_CASE("round trip keeps unknown fields") {
 
   auto repository = library.open();
   const auto entry = entry_at(repository, patch);
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->icon == "synth-bass");
   CHECK(entry.metadata->extra["role"] == "bass");
 
@@ -61,7 +61,7 @@ TEST_CASE("wrong types are ignored and kept") {
 
   auto repository = library.open();
   const auto entry = entry_at(repository, patch);
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->icon.empty());
   CHECK(entry.metadata->star_rating == 0);
   CHECK(entry.metadata->tags.empty());
@@ -89,8 +89,8 @@ TEST_CASE("unreadable sidecar affects one patch") {
   auto repository = library.open();
   const auto a = entry_at(repository, folder / "a.dmp");
   const auto b = entry_at(repository, folder / "b.dmp");
-  CHECK(!a.metadata.has_value());
-  CHECK(b.metadata.has_value());
+  CHECK(!a.metadata);
+  CHECK(b.metadata);
   CHECK(b.metadata->icon == "bell");
 
   // Not written over: the file may be someone's to fix.
@@ -152,7 +152,7 @@ TEST_CASE("migration") {
   CHECK(!fs::exists(folder / ".megatoy"));
 
   const auto entry = entry_at(repository, folder / "a.dmp");
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->icon == "organ");
 }
 
@@ -168,7 +168,7 @@ TEST_CASE("unreadable legacy file is left") {
 
   CHECK(read_text(legacy) == "{broken");
   const auto entry = entry_at(repository, folder / "a.dmp");
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->icon == "bass");
 }
 
@@ -189,7 +189,7 @@ TEST_CASE("builtin base layer") {
 
   const auto entry_in = [&](const patches::PatchRepository &repository) {
     const auto entry = entry_at(repository, preset);
-    CHECK(entry.metadata.has_value());
+    CHECK(entry.metadata);
     return entry;
   };
   const auto stored_entry = [&]() {
@@ -237,7 +237,7 @@ TEST_CASE("builtin base layer") {
     CHECK(entry.metadata->icon.empty());
     CHECK(entry.metadata->extra["role"] == "keys");
     const auto rated = entry_at(repository, plain).metadata;
-    CHECK(rated.has_value());
+    CHECK(rated);
     CHECK(rated->star_rating == 4);
     CHECK(rated->icon == "bass");
 
@@ -271,7 +271,7 @@ TEST_CASE("copy takes metadata without bookkeeping") {
   CHECK(copied["created_at"] != "2020-01-01T00:00:00Z");
 
   // A copy of a patch with nothing recorded has nothing either.
-  repository.copy_patch_metadata(std::nullopt, folder / "b.dmp");
+  repository.copy_patch_metadata(nullptr, folder / "b.dmp");
   CHECK(!fs::exists(folder / ".ym2612" / "b.dmp.json"));
 
   // In a bank or package the metadata is that of the patch it lists.
@@ -284,7 +284,7 @@ TEST_CASE("copy takes metadata without bookkeeping") {
     const auto container = entry_at(repository, folder / name);
     CHECK(container.children.size() == 1);
     const auto &listed = container.children.front();
-    CHECK(listed.metadata.has_value());
+    CHECK(listed.metadata);
     CHECK(listed.metadata->icon == "bell");
     CHECK(!fs::exists(folder / ".ym2612" / (name + ".json")));
   }

@@ -2,7 +2,6 @@
 
 #include "patch_repository.hpp"
 #include "patches/patch_metadata.hpp"
-#include "patches/persistent_parse_cache.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -27,7 +26,6 @@ public:
   /// `metadata_overlay_file`, laid over the sidecars.
   FilesystemPatchStorage(std::filesystem::path root, std::string root_label,
                          bool writable,
-                         PersistentParseCache *parse_cache = nullptr,
                          std::filesystem::path metadata_overlay_file = {});
 
   const std::filesystem::path &root() const { return root_; }
@@ -44,20 +42,22 @@ public:
     listed_parents_ = std::move(parents);
   }
 
-  void append_entries(std::vector<PatchEntry> &tree) const;
+  /// Takes the banks and packages whose files are as they were from `listed`.
+  void append_entries(std::vector<PatchEntry> &tree,
+                      ListedContainers *listed = nullptr) const;
 
   bool update_patch_metadata(const std::string &relative_path,
                              const PatchMetadata &metadata);
   /// Give `file`, a patch just written, the metadata `source` without its
   /// hash and timestamps. False when `file` is not in this writable folder.
-  bool copy_metadata_to(const std::optional<PatchMetadata> &source,
+  bool copy_metadata_to(const std::shared_ptr<const PatchMetadata> &source,
                         const std::filesystem::path &file);
   std::optional<std::filesystem::path>
   to_relative_path(const std::filesystem::path &path) const;
   std::optional<std::filesystem::path>
   to_absolute_path(const std::filesystem::path &path) const;
 
-  /// How many banks and packages the scans so far found in no cache.
+  /// How many banks and packages the scans so far had to parse.
   std::size_t containers_parsed() const { return containers_parsed_; }
 
   /// Runs once per regular file of a scan, before that file is classified or
@@ -74,9 +74,6 @@ private:
   std::string listed_name_;
   std::string listed_parents_;
   std::unique_ptr<MetadataOverlay> overlay_;
-  /// The parses of a storage that was given no cache.
-  std::unique_ptr<PersistentParseCache> own_cache_;
-  PersistentParseCache &parse_cache_;
   mutable std::size_t containers_parsed_ = 0;
   ScanObserver scan_observer_;
   mutable bool scan_aborted_ = false;
@@ -85,13 +82,13 @@ private:
   /// but dotfiles.
   bool scan_directory(const std::filesystem::path &directory,
                       std::vector<PatchEntry> &tree,
-                      const std::string &relative_path) const;
+                      const std::string &relative_path,
+                      ListedContainers *listed) const;
   /// Completes the entry of a file megatoy reads, but for its metadata. False
   /// for one it does not, or a bank or package without a patch.
-  bool scan_file(PatchEntry &file) const;
-  /// scan_file() for a bank or package, out of the cache while it is as it
-  /// was.
-  bool scan_container(PatchEntry &file) const;
+  bool scan_file(PatchEntry &file, ListedContainers *listed) const;
+  /// scan_file() for a bank or package.
+  bool scan_container(PatchEntry &file, ListedContainers *listed) const;
   /// Reads the metadata of a patch, or of those in a bank or package.
   /// `sidecars_here` is whether the file's folder has a sidecar folder.
   void load_metadata(PatchEntry &entry, bool sidecars_here) const;

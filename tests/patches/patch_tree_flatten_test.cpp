@@ -2,6 +2,7 @@
 #include "patches/patch_tree_flatten.hpp"
 #include "support/test.hpp"
 
+#include <memory>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -25,7 +26,7 @@ patches::PatchEntry make_file(const std::string &name,
   patches::PatchMetadata metadata;
   metadata.star_rating = stars;
   metadata.icon = icon;
-  entry.metadata = metadata;
+  entry.metadata = std::make_shared<const patches::PatchMetadata>(metadata);
   return entry;
 }
 

@@ -16,14 +16,9 @@ namespace patches {
 
 FilesystemPatchStorage::FilesystemPatchStorage(
     std::filesystem::path root, std::string root_label, bool writable,
-    PersistentParseCache *parse_cache,
     std::filesystem::path metadata_overlay_file)
     : root_(std::move(root)), root_label_(std::move(root_label)),
-      writable_(writable),
-      own_cache_(parse_cache == nullptr
-                     ? std::make_unique<PersistentParseCache>()
-                     : nullptr),
-      parse_cache_(parse_cache == nullptr ? *own_cache_ : *parse_cache) {
+      writable_(writable) {
   if (!writable_ && !metadata_overlay_file.empty()) {
     overlay_ =
         std::make_unique<MetadataOverlay>(std::move(metadata_overlay_file));
@@ -35,8 +30,8 @@ bool FilesystemPatchStorage::owns(const std::string &relative_path) const {
          relative_path.starts_with(root_label_ + "/");
 }
 
-void FilesystemPatchStorage::append_entries(
-    std::vector<PatchEntry> &tree) const {
+void FilesystemPatchStorage::append_entries(std::vector<PatchEntry> &tree,
+                                            ListedContainers *listed) const {
   scan_aborted_ = false;
 
   PatchEntry root_entry;
@@ -52,7 +47,7 @@ void FilesystemPatchStorage::append_entries(
   std::error_code ec;
   if (std::filesystem::is_directory(root_, ec)) {
     root_entry.holds_nothing =
-        scan_directory(root_, root_entry.children, root_label_);
+        scan_directory(root_, root_entry.children, root_label_, listed);
   }
   tree.push_back(std::move(root_entry));
 }
@@ -117,6 +112,7 @@ list_items(const PatchEntry &file,
     const auto instruments =
         warmed ? warmed->instruments
                : formats::adapter::read_file(format, file.full_path);
+    items.reserve(instruments.size());
     for (std::size_t index = 0; index < instruments.size(); ++index) {
       const auto number = std::to_string(index);
       auto name = instruments[index].name;
@@ -138,6 +134,7 @@ list_items(const PatchEntry &file,
   if (!current) {
     return items;
   }
+  items.reserve(package->versions.size() + 1);
   add(current->name.empty() ? "Latest" : current->name + " (Latest)", "latest")
       .container_item_id = kCurrentItem;
   for (auto version = package->versions.rbegin();
@@ -173,12 +170,12 @@ std::vector<std::string> items_in(const std::filesystem::path &file) {
 }
 
 bool FilesystemPatchStorage::copy_metadata_to(
-    const std::optional<PatchMetadata> &source,
+    const std::shared_ptr<const PatchMetadata> &source,
     const std::filesystem::path &file) {
   if (!writable_ || !to_relative_path(file)) {
     return false;
   }
-  PatchMetadata copied = source.value_or(PatchMetadata{});
+  auto copied = source ? *source : PatchMetadata{};
   copied.hash.clear();
   copied.created_at.clear();
   copied.updated_at.clear();
@@ -250,7 +247,7 @@ void sort_as_listed(std::vector<platform::DirectoryEntry> &entries) {
 
 bool FilesystemPatchStorage::scan_directory(
     const std::filesystem::path &directory, std::vector<PatchEntry> &tree,
-    const std::string &relative_path) const {
+    const std::string &relative_path, ListedContainers *listed) const {
   auto entries = platform::read_directory(directory);
   sort_as_listed(entries);
   const bool sidecars_here =
@@ -276,8 +273,8 @@ bool FilesystemPatchStorage::scan_directory(
         continue;
       }
       entry.is_directory = true;
-      entry.holds_nothing =
-          scan_directory(found.path, entry.children, entry.relative_path);
+      entry.holds_nothing = scan_directory(found.path, entry.children,
+                                           entry.relative_path, listed);
       // An empty folder is kept so a new one can be seen; one holding only
       // files megatoy does not read is not.
       if (!entry.children.empty() || entry.holds_nothing) {
@@ -285,7 +282,7 @@ bool FilesystemPatchStorage::scan_directory(
       }
     } else if (found.is_regular_file) {
       scan_aborted_ = scan_observer_ && !scan_observer_(found.path);
-      if (!scan_aborted_ && scan_file(entry)) {
+      if (!scan_aborted_ && scan_file(entry, listed)) {
         load_metadata(entry, sidecars_here);
         tree.push_back(std::move(entry));
       }
@@ -294,10 +291,12 @@ bool FilesystemPatchStorage::scan_directory(
       return false;
     }
   }
+  tree.shrink_to_fit();
   return holds_nothing;
 }
 
-bool FilesystemPatchStorage::scan_file(PatchEntry &file) const {
+bool FilesystemPatchStorage::scan_file(PatchEntry &file,
+                                       ListedContainers *listed) const {
   const auto format = formats::readable_format(file.full_path);
   if (!format) {
     return false;
@@ -305,38 +304,35 @@ bool FilesystemPatchStorage::scan_file(PatchEntry &file) const {
   file.name = platform::composed(file.full_path.stem().string());
   file.format = ym2612_format::format_to_extension(*format);
   file.is_directory = formats::holds_several_patches(file.full_path);
-  return !file.is_directory || scan_container(file);
+  return !file.is_directory || scan_container(file, listed);
 }
 
-bool FilesystemPatchStorage::scan_container(PatchEntry &file) const {
+bool FilesystemPatchStorage::scan_container(PatchEntry &file,
+                                            ListedContainers *listed) const {
   std::error_code ec;
   const auto path =
       std::filesystem::absolute(file.full_path, ec).lexically_normal();
   std::error_code size_error;
   std::error_code time_error;
-  const auto size = std::filesystem::file_size(path, size_error);
-  const auto modified = std::filesystem::last_write_time(path, time_error);
-  const bool has_identity = !size_error && !time_error;
+  file.file_size = std::filesystem::file_size(path, size_error);
+  file.modified = std::filesystem::last_write_time(path, time_error);
 
   const auto warmed = import_pipeline::take_warmed_container(path);
   if (!warmed) {
-    if (has_identity) {
-      if (auto parsed =
-              parse_cache_.lookup(path, size, modified, root_label_)) {
-        file = std::move(*parsed);
+    if (listed != nullptr && !size_error && !time_error) {
+      const auto before = listed->find(file.relative_path);
+      if (before != listed->end() &&
+          before->second.full_path == file.full_path &&
+          before->second.file_size == file.file_size &&
+          before->second.modified == file.modified) {
+        file = std::move(before->second);
         return true;
       }
     }
     ++containers_parsed_;
   }
   file.children = list_items(file, warmed.get());
-  if (file.children.empty()) {
-    return false;
-  }
-  if (has_identity) {
-    parse_cache_.store(path, size, modified, root_label_, file);
-  }
-  return true;
+  return !file.children.empty();
 }
 
 void FilesystemPatchStorage::load_metadata(PatchEntry &entry,
@@ -344,6 +340,8 @@ void FilesystemPatchStorage::load_metadata(PatchEntry &entry,
   for (auto &child : entry.children) {
     load_metadata(child, sidecars_here);
   }
+  // An entry listed before still has what was read then.
+  entry.metadata = nullptr;
   if (entry.is_directory || (!sidecars_here && !overlay_)) {
     return;
   }
@@ -354,7 +352,8 @@ void FilesystemPatchStorage::load_metadata(PatchEntry &entry,
     json = overlay_->apply(overlay_key(entry.relative_path), std::move(*json));
   }
   if (json && !json->empty()) {
-    entry.metadata = metadata_from_json(*json);
+    entry.metadata =
+        std::make_shared<const PatchMetadata>(metadata_from_json(*json));
   }
 }
 

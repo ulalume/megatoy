@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -125,7 +126,7 @@ struct AppState {
   struct PatchDuplicateState {
     std::optional<PatchSaveRequest> dialog;
     ym2612::Patch patch;
-    std::optional<patches::PatchMetadata> metadata;
+    std::shared_ptr<const patches::PatchMetadata> metadata;
   } patch_duplicate_state;
 
   /// Save As of the active document: the native dialog, or on the web a menu

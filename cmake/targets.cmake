@@ -86,7 +86,6 @@ add_library(megatoy_logic STATIC
   src/patches/patch_tree_navigation.cpp
   src/patches/patch_tweak.cpp
   src/patches/patch_write.cpp
-  src/patches/persistent_parse_cache.cpp
   src/patches/save_as_dialog.cpp
   src/patches/save_controls.cpp
   src/update/changelog.cpp

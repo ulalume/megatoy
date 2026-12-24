@@ -22,7 +22,6 @@
 
 namespace patches {
 
-class PersistentParseCache;
 
 struct SaveAsRequest {
   /// The workspace folder to write into. Empty asks the prompt, or without
@@ -39,8 +38,7 @@ struct SaveAsRequest {
 class PatchSession {
 public:
   PatchSession(platform::PathService &directories,
-               PreferenceManager &preferences,
-               PersistentParseCache *persistent_cache = nullptr);
+               PreferenceManager &preferences);
 
   using PatchSnapshot = PatchDocument::Snapshot;
 

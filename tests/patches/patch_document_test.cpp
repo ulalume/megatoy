@@ -493,7 +493,7 @@ TEST_CASE("rating and icon are kept with the entry") {
   CHECK(session.set_entry_icon(env.entry_at(env.warm), "pad"));
 
   const auto entry = env.entry_at(env.warm);
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->star_rating == 4);
   CHECK(entry.metadata->icon == "pad");
 
@@ -534,7 +534,7 @@ TEST_CASE("a nested folder is folded into the outer one") {
   CHECK(env.preferences.open_patches().front().path ==
         file_label(session, *document));
   const auto entry = env.entry_at(lead);
-  CHECK(entry.metadata.has_value());
+  CHECK(entry.metadata);
   CHECK(entry.metadata->star_rating == 4);
 
   // Opening it again finds the same document.
@@ -558,7 +558,7 @@ TEST_CASE("nesting saved earlier is folded when a session starts") {
   const auto *entry = started.find_entry(
       started.repository().to_relative_path(lead).generic_string());
   CHECK(entry != nullptr);
-  CHECK(entry->metadata.has_value());
+  CHECK(entry->metadata);
   CHECK(entry->metadata->star_rating == 2);
 }
 
@@ -1147,7 +1147,7 @@ TEST_CASE("save as selects what it wrote") {
       listed = patches::PatchEntry(listed.children.front());
     }
     CHECK(patch_label(session) == listed.relative_path);
-    CHECK(listed.metadata.has_value());
+    CHECK(listed.metadata);
     CHECK(listed.metadata->star_rating == 4);
     const auto open = session.active_document_id();
     CHECK(session.open_or_activate(listed, /*pinned=*/true) == open);
@@ -1172,7 +1172,7 @@ TEST_CASE("save as copies the rating of the instrument, not of its bank") {
   const auto saved = session.save_as({.extension = ".dmp", .stem = "copy"});
   CHECK(saved.is_success());
   const auto copy = env.entry_at(saved.path);
-  CHECK(copy.metadata.has_value());
+  CHECK(copy.metadata);
   CHECK(copy.metadata->star_rating == 4);
 }
 

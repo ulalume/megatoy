@@ -9,30 +9,35 @@
 #include "project_info.hpp"
 #include "update/changelog_gate.hpp"
 #include <algorithm>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace {
 
-std::unique_ptr<patches::PersistentParseCache> load_persistent_parse_cache() {
-  auto cache = std::make_unique<patches::PersistentParseCache>();
+/// Deletes the file that megatoy up to v0.10.2 kept parsed banks in.
+void remove_stored_parses() {
 #if defined(__EMSCRIPTEN__)
-  cache->load(platform::PathService::web_storage_root() / ".parse-cache.json");
+  const auto file =
+      platform::PathService::web_storage_root() / ".parse-cache.json";
 #else
-  cache->load(platform::PathService::preferences_file_path().parent_path() /
-              "parse_cache.json");
+  const auto file =
+      platform::PathService::preferences_file_path().parent_path() /
+      "parse_cache.json";
 #endif
-  return cache;
+  std::error_code ec;
+  if (std::filesystem::remove(file, ec)) {
+    platform::host::files_written();
+  }
 }
 
 } // namespace
 
 AppServices::AppServices(std::unique_ptr<AudioTransport> transport)
     : preference_manager(path_service), audio_manager(std::move(transport)),
-      persistent_parse_cache(load_persistent_parse_cache()),
-      patch_session(path_service, preference_manager,
-                    persistent_parse_cache.get()),
+      patch_session(path_service, preference_manager),
       patch_player(patch_session, audio_manager), spectrum_analyzer(2048) {
 #if !defined(__EMSCRIPTEN__)
   patch_session.set_save_path_prompt(app::ask_save_path);
@@ -95,9 +100,7 @@ void apply_audio_preferences(AudioManager &audio,
 
 void AppServices::initialize_app(AppState &state) {
   path_service.ensure_directories();
-#if !defined(__EMSCRIPTEN__)
-  patches::background_folder_scan::configure(persistent_parse_cache.get());
-#endif
+  remove_stored_parses();
   patch_session.initialize_patch_defaults();
   // Read against the defaults, before anything else is opened.
   const auto address = platform::host::page_address();
@@ -148,11 +151,7 @@ app::History &AppServices::history() {
 void AppServices::shutdown_app() {
   audio_manager.submit(audio::AudioCommand::all_notes_off());
 #if !defined(__EMSCRIPTEN__)
-  // Join first: a scan still running writes into the same cache.
   patches::background_folder_scan::shutdown();
-  if (persistent_parse_cache && persistent_parse_cache->dirty()) {
-    persistent_parse_cache->save();
-  }
 #endif
   audio_manager.shutdown();
 }

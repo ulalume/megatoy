@@ -9,12 +9,11 @@
 namespace patches {
 
 PatchSession::PatchSession(platform::PathService &directories,
-                           PreferenceManager &preferences,
-                           PersistentParseCache *persistent_cache)
+                           PreferenceManager &preferences)
     : directories_(directories), preferences_(preferences),
       repository_(std::make_unique<PatchRepository>(
           preferences_.workspace(), directories_.paths().builtin_presets_root,
-          directories_.paths().builtin_presets_metadata, persistent_cache)) {
+          directories_.paths().builtin_presets_metadata)) {
   repository_->set_show_builtin_presets(preferences_.show_builtin_presets());
   active_id_ = create_document(/*pinned=*/false).id();
   // A saved list can still hold a folder inside another.

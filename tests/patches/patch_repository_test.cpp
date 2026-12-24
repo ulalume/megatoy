@@ -52,7 +52,7 @@ TEST_CASE("a patch is saved in the folder asked for") {
   CHECK(save_in(library.root / "elsewhere").status == Status::Error);
 }
 
-TEST_CASE("container parse cache invalidates on change") {
+TEST_CASE("a bank or package is parsed again once its file has changed") {
   Library library;
   const auto &folder = library.folder;
   const auto package = folder / "versions.ginpkg";
@@ -76,16 +76,26 @@ TEST_CASE("container parse cache invalidates on change") {
   repository.refresh();
   container = entry_at(repository, package);
   CHECK(container.children.size() == 3);
-  CHECK(container.children.front().metadata.has_value());
+  CHECK(container.children.front().metadata);
   CHECK(container.children.front().metadata->star_rating == 4);
+  fs::remove_all(folder / patches::sidecar::kDirectory);
+  repository.refresh();
+  CHECK(!entry_at(repository, package).children.front().metadata);
 
   patches::FilesystemPatchStorage storage(folder, "cache",
                                           /*writable=*/true);
-  std::vector<patches::PatchEntry> tree;
-  storage.append_entries(tree);
+  const auto list = [&](patches::PatchEntry before) {
+    patches::ListedContainers listed;
+    listed["cache/versions.ginpkg"] = std::move(before);
+    std::vector<patches::PatchEntry> tree;
+    storage.append_entries(tree, &listed);
+    CHECK(tree.at(0).children.size() == 1);
+    return tree[0].children[0];
+  };
+  auto listed = list({});
   CHECK(storage.containers_parsed() == 1);
-  tree.clear();
-  storage.append_entries(tree);
+  listed = list(listed);
+  CHECK(listed.children.size() == 3);
   CHECK(storage.containers_parsed() == 1);
 
   save_version("fourth");
@@ -94,13 +104,62 @@ TEST_CASE("container parse cache invalidates on change") {
   CHECK(container.children.size() == 4);
   CHECK(container.children.front().name == "fourth (Latest)");
 
-  tree.clear();
-  storage.append_entries(tree);
+  listed = list(listed);
   CHECK(storage.containers_parsed() == 2);
-  CHECK(tree.size() == 1);
-  CHECK(tree.front().children.size() == 1);
-  CHECK(tree.front().children.front().full_path == package);
-  CHECK(tree.front().children.front().children.size() == 4);
+  CHECK(listed.full_path == package);
+  CHECK(listed.children.size() == 4);
+  // Another folder's, under the same label.
+  listed.full_path = folder / "other" / "versions.ginpkg";
+  CHECK(list(listed).full_path == package);
+  CHECK(storage.containers_parsed() == 3);
+}
+
+TEST_CASE("a bank with a name that is not utf-8 is listed") {
+  const TempDir root;
+  auto patch = make_patch(4);
+  patch.name = "\x83\x73\x83\x41"; // Shift JIS
+  CHECK(formats::write_patch(patch, root / "bank.mml"));
+  patch.name = "F\xfcr";
+  CHECK(formats::write_patch(patch, root / "other.mml"));
+
+  const patches::FilesystemPatchStorage storage(root, "library",
+                                                /*writable=*/true);
+  std::vector<patches::PatchEntry> tree;
+  storage.append_entries(tree);
+  CHECK(tree[0].children.at(0).children.at(0).name == "\u30d4\u30a2");
+  CHECK(tree[0].children.at(1).children.at(0).name == "F\uFFFDr");
+}
+
+TEST_CASE("an entry is found by its file, its item and its own path") {
+  Library library;
+  const auto bank = library.folder / "songs" / "bank.opm";
+  const auto solo = library.folder / "solo.dmp";
+  fs::create_directories(bank.parent_path());
+  add_bank(bank, {1, 2});
+  add_patch(solo, 3);
+  const auto repository = library.open();
+  const auto name = [&](const patches::PatchEntry *entry) {
+    return entry == nullptr ? "none" : entry->name;
+  };
+  const auto items = entry_at(repository, bank).children;
+  CHECK(items.size() == 2);
+
+  CHECK(name(repository.find_entry(patches::PatchSource{solo, {}})) == "solo");
+  CHECK(name(repository.find_entry(patches::PatchSource{solo, "0_v1"})) ==
+        "none");
+  CHECK(name(repository.find_entry(patches::PatchSource{bank, {}})) == "v1");
+  CHECK(name(repository.find_entry(patches::PatchSource{bank, "1_v2"})) ==
+        "v2");
+  CHECK(name(repository.find_entry(patches::PatchSource{bank, "2_v3"})) ==
+        "none");
+  CHECK(name(repository.find_entry(
+            patches::PatchSource{bank.parent_path(), {}})) == "none");
+  CHECK(name(repository.find_entry("library/solo.dmp")) == "solo");
+  CHECK(name(repository.find_entry("library/songs/bank.opm")) == "v1");
+  CHECK(name(repository.find_entry("library/songs/bank.opm/1_v2")) == "v2");
+  CHECK(name(repository.find_entry("library/songs/bank.opm/2_v3")) == "none");
+  CHECK(name(repository.find_entry("library")) == "none");
+  CHECK(name(repository.find_entry("elsewhere/solo.dmp")) == "none");
 }
 
 TEST_CASE("repository revision tracks refresh") {

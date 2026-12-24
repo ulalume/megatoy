@@ -32,7 +32,7 @@ TEST_CASE("file move") {
   CHECK(!fs::exists(folder / "lead.dmp"));
   CHECK(fs::exists(folder / "pads" / "lead.dmp"));
   const auto moved = entry_at(repository, folder / "pads" / "lead.dmp");
-  CHECK(moved.metadata.has_value());
+  CHECK(moved.metadata);
   CHECK(moved.metadata->star_rating == 4);
 
   CHECK(!fs::exists(folder / ".ym2612"));
@@ -79,7 +79,7 @@ TEST_CASE("directory move") {
 
   const auto moved =
       entry_at(repository, folder / "low" / "bass" / "inner" / "sub.dmp");
-  CHECK(moved.metadata.has_value());
+  CHECK(moved.metadata);
   CHECK(moved.metadata->star_rating == 5);
   CHECK(moved.metadata->icon == "Bass");
 
@@ -163,7 +163,7 @@ TEST_CASE("containers") {
   const auto moved =
       entry_at(repository, folder / "keep" / saved.path.filename());
   CHECK(!moved.children.empty());
-  CHECK(moved.children.front().metadata.has_value());
+  CHECK(moved.children.front().metadata);
   CHECK(moved.children.front().metadata->star_rating == 2);
 }
 

@@ -20,7 +20,6 @@
 namespace patches {
 
 class FilesystemPatchStorage;
-class PersistentParseCache;
 
 struct PatchEntry {
   std::string name;
@@ -35,17 +34,23 @@ struct PatchEntry {
   std::string telling_parents;
   std::vector<PatchEntry> children;
 
-  // Metadata (only valid for files, not directories)
-  std::optional<PatchMetadata> metadata;
+  /// What the folder keeps about a patch; null for none, and for a directory.
+  std::shared_ptr<const PatchMetadata> metadata;
 
   // For bank formats (.mml, .dmf, .fur, .opm): which instrument in the file
   size_t instrument_index = 0;
+  /// Of a bank or package: its file as it was when parsed.
+  std::uintmax_t file_size = 0;
+  std::filesystem::file_time_type modified{};
 
   /// The bank or package this is listed out of; empty for a file or folder.
   std::string source_relative_path;
   /// Which patch of a package: a version's uuid, or kCurrentItem.
   std::string container_item_id;
 };
+
+/// Banks and packages as they were listed, by relative path.
+using ListedContainers = std::unordered_map<std::string, PatchEntry>;
 
 inline constexpr const char *kCurrentItem = "__current__";
 
@@ -98,8 +103,7 @@ public:
   explicit PatchRepository(
       const megatoy::workspace::Workspace &workspace,
       const std::filesystem::path &builtin_presets_dir = {},
-      const std::filesystem::path &builtin_presets_metadata = {},
-      PersistentParseCache *persistent_cache = nullptr);
+      const std::filesystem::path &builtin_presets_metadata = {});
   ~PatchRepository();
 
   /// Rebuild the storage list if the workspace has changed since last call.
@@ -107,6 +111,9 @@ public:
   bool sync_workspace();
 
   void refresh();
+  /// Has the next listing take over the banks and packages in `tree`, which a
+  /// storage listed, but for those whose files have changed since.
+  void reuse(std::vector<PatchEntry> tree);
   /// After a change on disk: list it, and have the host keep it.
   void changed();
   const std::vector<PatchEntry> &tree() const;
@@ -185,7 +192,7 @@ public:
   /// Give `file`, a patch megatoy just wrote as a copy, the metadata of the
   /// one it copies, without its hash and timestamps. Nothing outside the
   /// writable folders.
-  void copy_patch_metadata(const std::optional<PatchMetadata> &source,
+  void copy_patch_metadata(const std::shared_ptr<const PatchMetadata> &source,
                            const std::filesystem::path &file);
 
   /// The folders the tree mirrors, in the order it lists them.
@@ -213,12 +220,12 @@ private:
   const megatoy::workspace::Workspace &workspace_;
   std::filesystem::path builtin_presets_directory_;
   std::filesystem::path builtin_presets_metadata_;
-  PersistentParseCache *persistent_cache_;
 
   std::vector<PatchEntry> tree_cache_;
-  /// tree_cache_'s patches by their file and item and by their file alone,
-  /// the first in tree order kept for each.
-  std::unordered_map<std::string, const PatchEntry *> by_source_;
+  /// The files in tree_cache_ by path, the first in tree order kept for each.
+  std::unordered_map<std::string, const PatchEntry *> by_file_;
+  /// What the next listing need not parse again.
+  ListedContainers listed_;
   std::vector<std::filesystem::path> watched_directories_;
   FolderWatcher folder_watcher_;
   /// When each of watched_directories_ last changed; none for a missing one.
