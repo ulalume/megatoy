@@ -23,6 +23,7 @@
 #include <imgui.h>
 #if defined(__EMSCRIPTEN__)
 #include "gui/web_layout_storage.hpp"
+#include "platform/web/clipboard.hpp"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #endif
@@ -125,6 +126,13 @@ bool GuiManager::initialize(const char *title, int width, int height) {
   apply_ui_scale(preferences_.ui_preferences().ui_scale);
 
   ImGui_ImplSDL3_InitForOpenGL(window_, gl_context_);
+#if defined(__EMSCRIPTEN__)
+  platform::web::follow_paste(window_);
+  ImGui::GetPlatformIO().Platform_SetClipboardTextFn = [](ImGuiContext *,
+                                                          const char *text) {
+    platform::web::set_clipboard_text(text);
+  };
+#endif
   if (!platform::host::has_keyboard_layout()) {
     ui::typed_characters().start_from_a_guess();
   }

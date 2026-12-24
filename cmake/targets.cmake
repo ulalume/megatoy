@@ -169,6 +169,7 @@ target_link_libraries(megatoy_core PUBLIC megatoy_logic imgui_lib)
 if(EMSCRIPTEN)
   target_sources(megatoy_logic PRIVATE
     src/platform/trash.cpp
+    src/platform/web/clipboard.cpp
     src/platform/web/host.cpp
     src/platform/web/keyboard_layout.cpp
     src/platform/web/local_storage.cpp
