@@ -144,11 +144,14 @@ public:
   bool update_patch_metadata(const std::string &relative_path,
                              const PatchMetadata &metadata);
 
-  /// Save into `folder`, one of the workspace's.
-  SaveResult save_patch_in(const std::filesystem::path &folder,
-                           const ym2612::Patch &patch, const std::string &name,
-                           bool overwrite,
-                           std::string_view preferred_extension);
+  /// Save into `folder`, one of the workspace's. The file gets `metadata` as
+  /// copy_patch_metadata() gives it, unless it is `source`, where that is from.
+  SaveResult
+  save_patch_in(const std::filesystem::path &folder, const ym2612::Patch &patch,
+                const std::string &name, bool overwrite,
+                std::string_view preferred_extension,
+                const std::shared_ptr<const PatchMetadata> &metadata = nullptr,
+                const std::filesystem::path &source = {});
 
   bool can_delete_patch(const PatchEntry &entry) const;
   bool can_rename_patch(const PatchEntry &entry) const;

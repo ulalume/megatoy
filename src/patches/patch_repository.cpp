@@ -199,11 +199,12 @@ bool PatchRepository::take_outside_change() {
   return folder_watcher_.take_settled_change();
 }
 
-SaveResult
-PatchRepository::save_patch_in(const std::filesystem::path &folder,
-                               const ym2612::Patch &patch,
-                               const std::string &name, bool overwrite,
-                               std::string_view preferred_extension) {
+SaveResult PatchRepository::save_patch_in(
+    const std::filesystem::path &folder, const ym2612::Patch &patch,
+    const std::string &name, bool overwrite,
+    std::string_view preferred_extension,
+    const std::shared_ptr<const PatchMetadata> &metadata,
+    const std::filesystem::path &source) {
   const auto storage =
       std::find_if(storages_.begin(), storages_.end(),
                    [&](const auto &each) { return each->root() == folder; });
@@ -223,6 +224,9 @@ PatchRepository::save_patch_in(const std::filesystem::path &folder,
   }
   if (!formats::write_patch(written, target)) {
     return SaveResult::error("Failed to save patch");
+  }
+  if (target != source) {
+    copy_patch_metadata(metadata, target);
   }
   changed();
   return SaveResult::success(target);

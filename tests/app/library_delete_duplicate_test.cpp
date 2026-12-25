@@ -179,6 +179,29 @@ success: Saved other.tfi
 )");
 }
 
+TEST_CASE("a duplicate named in megatoy's dialog is listed once") {
+  LibraryApp app;
+  app.add("patches/lead.dmp", 4);
+  app.rate("patches/lead.dmp", 3);
+  auto &duplicate = app.state.patch_duplicate_state;
+  duplicate.patch = make_patch(4);
+  duplicate.metadata = app.entry("patches/lead.dmp").metadata;
+  const auto before = app.repository.revision();
+  save_patch_duplicate(
+      app.context,
+      {.stem = "lead copy", .extension = ".dmp", .folder = app.folder});
+  CHECK(app.repository.revision() == before + 1);
+  CHECK(app.entry("patches/lead copy.dmp").metadata->star_rating == 3);
+  app.expect(R"(
+patches/.ym2612/lead copy.dmp.json rated 3
+patches/.ym2612/lead.dmp.json rated 3
+patches/lead copy.dmp 4
+patches/lead.dmp 4
+active "lead copy" 4 patches/lead copy.dmp
+success: Saved patches/lead copy.dmp
+)");
+}
+
 TEST_CASE("a duplicate of a read only or unreadable patch") {
   LibraryApp app;
   app.add("patches/lead.dmp", 4);
