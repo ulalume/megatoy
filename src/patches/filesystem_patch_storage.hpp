@@ -90,8 +90,9 @@ private:
   /// scan_file() for a bank or package.
   bool scan_container(PatchEntry &file, ListedContainers *listed) const;
   /// Reads the metadata of a patch, or of those in a bank or package.
-  /// `sidecars_here` is whether the file's folder has a sidecar folder.
-  void load_metadata(PatchEntry &entry, bool sidecars_here) const;
+  /// `sidecars` is of the file's folder; nothing when it has none.
+  void load_metadata(PatchEntry &entry,
+                     const std::optional<sidecar::Listing> &sidecars) const;
 
   /// What the overlay calls the patch at `relative_path`.
   std::string overlay_key(const std::string &relative_path) const {

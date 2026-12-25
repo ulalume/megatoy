@@ -1,6 +1,8 @@
 #include "patches/patch_metadata.hpp"
 
+#include "core/ascii.hpp"
 #include "core/files.hpp"
+#include "platform/file_system.hpp"
 
 #include <algorithm>
 #include <array>
@@ -223,6 +225,27 @@ std::optional<nlohmann::json> read(const fs::path &sidecar) {
   }
   std::cerr << "Patch metadata at " << sidecar << " is not an object\n";
   return std::nullopt;
+}
+
+Listing::Listing(const fs::path &folder) {
+  for (const auto &found : platform::read_directory(folder / kDirectory)) {
+    auto name = found.path.filename().string();
+    all_ascii_ = all_ascii_ && megatoy::ascii::is_ascii(name);
+    names_.insert(megatoy::ascii::lower(std::move(name)));
+  }
+}
+
+bool Listing::may_have(const fs::path &file, const std::string &item) const {
+  auto name = file.filename().string();
+  // The folder may not have been readable, and past ASCII a file system has
+  // its own rules for which names are the same.
+  if (names_.empty() || (!all_ascii_ && !megatoy::ascii::is_ascii(name))) {
+    return true;
+  }
+  if (item.empty()) {
+    name += ".json";
+  }
+  return names_.contains(megatoy::ascii::lower(std::move(name)));
 }
 
 bool write(const fs::path &sidecar, const nlohmann::json &entry) {

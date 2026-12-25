@@ -67,7 +67,7 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   return glyph;
 }
 
-std::string composed(std::string_view text) {
+std::string composed_by_system(std::string_view text) {
   return web::take_js_string(megatoy_decode(text.data(), text.size(), false))
       .value_or(std::string(text));
 }
