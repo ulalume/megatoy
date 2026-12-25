@@ -77,7 +77,8 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
             ? preferences_.workspace().default_save_folder().value_or("")
             : request.folder;
     const auto result = repository_->save_patch_in(
-        folder, written_patch(), stem, request.overwrite, request.extension);
+        folder, written_patch(), stem, request.overwrite, request.extension,
+        source_metadata, source_file);
     if (result.is_duplicated()) {
       return result;
     }
@@ -112,12 +113,12 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
       return SaveResult::error("Failed to write " + path_label(written));
     }
     preferences_.set_last_save_directory(written.parent_path());
+    if (written != source_file) {
+      repository_->copy_patch_metadata(source_metadata, written);
+    }
+    repository_->refresh();
   }
 
-  if (written != source_file) {
-    repository_->copy_patch_metadata(source_metadata, written);
-  }
-  repository_->refresh();
   // Read back, so the editor holds what the format kept.
   const auto loaded = formats::load_patch_from_file(written);
   auto &document = active_document();

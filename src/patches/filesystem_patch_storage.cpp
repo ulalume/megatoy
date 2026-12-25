@@ -10,6 +10,7 @@
 #include "platform/system_text.hpp"
 #include <algorithm>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace patches {
@@ -234,13 +235,24 @@ bool leads_back(const std::filesystem::path &link,
 /// A folder's contents by name, ignoring case, but for "user" at the top and
 /// "presets" at the bottom.
 void sort_as_listed(std::vector<platform::DirectoryEntry> &entries) {
-  const auto place = [](const platform::DirectoryEntry &entry) {
+  struct Placed {
+    int rank;
+    std::string name;
+    platform::DirectoryEntry entry;
+  };
+  std::vector<Placed> placed;
+  placed.reserve(entries.size());
+  for (auto &entry : entries) {
     auto name = entry.path.filename().string();
     const int rank = name == "user" ? 0 : name == "presets" ? 2 : 1;
-    return std::pair(rank, megatoy::ascii::lower(std::move(name)));
-  };
-  std::sort(entries.begin(), entries.end(),
-            [&](const auto &a, const auto &b) { return place(a) < place(b); });
+    placed.push_back(
+        {rank, megatoy::ascii::lower(std::move(name)), std::move(entry)});
+  }
+  std::sort(placed.begin(), placed.end(), [](const auto &a, const auto &b) {
+    return std::tie(a.rank, a.name) < std::tie(b.rank, b.name);
+  });
+  std::transform(placed.begin(), placed.end(), entries.begin(),
+                 [](auto &each) { return std::move(each.entry); });
 }
 
 } // namespace
@@ -250,11 +262,13 @@ bool FilesystemPatchStorage::scan_directory(
     const std::string &relative_path, ListedContainers *listed) const {
   auto entries = platform::read_directory(directory);
   sort_as_listed(entries);
-  const bool sidecars_here =
-      std::any_of(entries.begin(), entries.end(), [](const auto &entry) {
+  std::optional<sidecar::Listing> sidecars;
+  if (std::any_of(entries.begin(), entries.end(), [](const auto &entry) {
         return entry.is_directory &&
                entry.path.filename() == sidecar::kDirectory;
-      });
+      })) {
+    sidecars.emplace(directory);
+  }
 
   bool holds_nothing = true;
   for (const auto &found : entries) {
@@ -283,7 +297,7 @@ bool FilesystemPatchStorage::scan_directory(
     } else if (found.is_regular_file) {
       scan_aborted_ = scan_observer_ && !scan_observer_(found.path);
       if (!scan_aborted_ && scan_file(entry, listed)) {
-        load_metadata(entry, sidecars_here);
+        load_metadata(entry, sidecars);
         tree.push_back(std::move(entry));
       }
     }
@@ -335,19 +349,23 @@ bool FilesystemPatchStorage::scan_container(PatchEntry &file,
   return !file.children.empty();
 }
 
-void FilesystemPatchStorage::load_metadata(PatchEntry &entry,
-                                           bool sidecars_here) const {
+void FilesystemPatchStorage::load_metadata(
+    PatchEntry &entry, const std::optional<sidecar::Listing> &sidecars) const {
   for (auto &child : entry.children) {
-    load_metadata(child, sidecars_here);
+    load_metadata(child, sidecars);
   }
   // An entry listed before still has what was read then.
   entry.metadata = nullptr;
-  if (entry.is_directory || (!sidecars_here && !overlay_)) {
+  if (entry.is_directory) {
     return;
   }
-  auto json = sidecar::read(
-      sidecars_here ? sidecar::path_for(entry.full_path, item_of(entry))
-                    : std::filesystem::path{});
+  const auto item = item_of(entry);
+  const bool may_have = sidecars && sidecars->may_have(entry.full_path, item);
+  if (!may_have && !overlay_) {
+    return;
+  }
+  auto json = sidecar::read(may_have ? sidecar::path_for(entry.full_path, item)
+                                     : std::filesystem::path{});
   if (json && overlay_) {
     json = overlay_->apply(overlay_key(entry.relative_path), std::move(*json));
   }

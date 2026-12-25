@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace patches {
@@ -66,6 +67,22 @@ std::optional<nlohmann::json> read(const std::filesystem::path &sidecar);
  * if that leaves it empty.
  */
 bool write(const std::filesystem::path &sidecar, const nlohmann::json &entry);
+
+/// The names in a folder's sidecar folder, read once for all of its files.
+class Listing {
+public:
+  explicit Listing(const std::filesystem::path &folder);
+
+  /// False only when `file` in the folder, or the instrument `item` in it,
+  /// has no sidecar.
+  bool may_have(const std::filesystem::path &file,
+                const std::string &item) const;
+
+private:
+  /// In lower case, as a file system may ignore case.
+  std::unordered_set<std::string> names_;
+  bool all_ascii_ = true;
+};
 
 /// Move the sidecars of the file `from` to those of the file `to`.
 bool move(const std::filesystem::path &from, const std::filesystem::path &to);

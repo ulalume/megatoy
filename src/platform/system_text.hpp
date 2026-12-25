@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/ascii.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -24,10 +26,16 @@ struct SystemGlyph {
 /// em. The picture is empty where the system has none.
 SystemGlyph draw_system_glyph(char16_t character, float em);
 
+/// composed() for text beyond ASCII.
+std::string composed_by_system(std::string_view text);
+
 /// `text` with each letter and its marks as one character where there is one
 /// (Unicode's NFC), for showing: macOS keeps them apart in file names.
 /// Text that is not UTF-8 is returned as it is.
-std::string composed(std::string_view text);
+inline std::string composed(std::string_view text) {
+  return megatoy::ascii::is_ascii(text) ? std::string(text)
+                                        : composed_by_system(text);
+}
 
 /// Shift JIS, as Windows extends it (code page 932), in UTF-8; nothing when
 /// `bytes` are not that.

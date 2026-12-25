@@ -599,12 +599,11 @@ writable_entry_folder(AppContext &ctx, const patches::PatchEntry &entry) {
   return folder;
 }
 
-/// Lists a copy just written and opens it, kept open. `patch` is what was
+/// Opens a copy just written and listed, kept open. `patch` is what was
 /// written, for a copy outside the workspace that the Library does not list.
 static void open_duplicate(AppContext &ctx, const std::filesystem::path &path,
                            const ym2612::Patch &patch) {
   auto &session = ctx.services.patch_session;
-  session.repository().refresh();
   megatoy::status::success("Saved " + session.path_label(path));
   ctx.services.history().cancel();
   auto document = session.open_path(path, /*pinned=*/true);
@@ -685,6 +684,7 @@ void request_patch_duplicate(AppContext &ctx,
   if (selected != entry.full_path) {
     session.repository().copy_patch_metadata(entry.metadata, selected);
   }
+  session.repository().refresh();
   open_duplicate(ctx, selected, patch);
 #endif
 }
@@ -693,11 +693,10 @@ void save_patch_duplicate(AppContext &ctx,
                           const AppState::PatchSaveRequest &answer) {
   auto &repository = ctx.services.patch_session.repository();
   const auto &duplicate = ctx.state.patch_duplicate_state;
-  const auto result =
-      repository.save_patch_in(answer.folder, duplicate.patch, answer.stem,
-                               answer.overwrites, answer.extension);
+  const auto result = repository.save_patch_in(
+      answer.folder, duplicate.patch, answer.stem, answer.overwrites,
+      answer.extension, duplicate.metadata);
   if (result.is_success()) {
-    repository.copy_patch_metadata(duplicate.metadata, result.path);
     open_duplicate(ctx, result.path, duplicate.patch);
   } else {
     megatoy::status::error(result.is_duplicated()

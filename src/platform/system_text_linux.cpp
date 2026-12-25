@@ -64,7 +64,7 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   return glyph;
 }
 
-std::string composed(std::string_view text) {
+std::string composed_by_system(std::string_view text) {
   const std::unique_ptr<gchar, decltype(&g_free)> result(
       g_utf8_normalize(text.data(), text.size(), G_NORMALIZE_NFC), g_free);
   return result ? std::string(result.get()) : std::string(text);

@@ -77,7 +77,7 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   return glyph;
 }
 
-std::string composed(std::string_view text) {
+std::string composed_by_system(std::string_view text) {
   const auto given = decoded(text, kCFStringEncodingUTF8);
   if (!given) {
     return std::string(text);

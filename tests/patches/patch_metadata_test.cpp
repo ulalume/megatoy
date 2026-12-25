@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -47,6 +48,39 @@ TEST_CASE("round trip keeps unknown fields") {
   CHECK(written["timbre"] == nlohmann::json::array({"dark"}));
   CHECK(written["created_at"].is_string());
   CHECK(written["updated_at"].is_string());
+}
+
+TEST_CASE("a listed folder has every sidecar the file system finds") {
+  Library library;
+  const auto &folder = library.folder;
+  // "ga" in katakana and an accented e, joined and apart.
+  const std::vector<fs::path> patches = {
+      u"plain.dmp",  u"Upper.dmp",  u"none.dmp",       u"a.b.dmp",
+      u"\u30ac.dmp", u"\u30ad.dmp", u"\u00c9tude.dmp", u"bank.opm"};
+  const std::vector<fs::path> sidecars = {
+      u"plain.dmp.json",        u"upper.DMP.json",       u"a.b.dmp.json",
+      u"\u30ab\u3099.dmp.json", u"e\u0301TUDE.dmp.json", u"gone.dmp.json",
+      u"bank.opm.json"};
+  for (const auto &patch : patches) {
+    write_text(folder / patch, "");
+  }
+  for (const auto &sidecar : sidecars) {
+    write_text(folder / ".ym2612" / sidecar, "{}");
+  }
+  write_text(folder / ".ym2612" / "bank.opm" / "0_a.json", "{}");
+
+  const patches::sidecar::Listing listing(folder);
+  for (const auto &patch : patches) {
+    if (fs::exists(patches::sidecar::path_for(folder / patch))) {
+      CHECK(listing.may_have(folder / patch, {}));
+    }
+  }
+  CHECK(listing.may_have(folder / "bank.opm", "0_a"));
+  CHECK(!listing.may_have(folder / "none.dmp", {}));
+  CHECK(!listing.may_have(folder / "plain.dmp", "0_a"));
+  // One that cannot be read tells nothing.
+  CHECK(patches::sidecar::Listing(folder / "gone")
+            .may_have(folder / "plain.dmp", {}));
 }
 
 TEST_CASE("wrong types are ignored and kept") {

@@ -1,5 +1,6 @@
 #include "formats/patch_io.hpp"
 #include "patches/patch_metadata.hpp"
+#include "support/files.hpp"
 #include "support/package.hpp"
 #include "support/session_test_environment.hpp"
 
@@ -76,6 +77,36 @@ TEST_CASE("save and metadata roundtrip") {
   const auto &reloaded = reopened_entry->metadata;
   CHECK(reloaded);
   CHECK(reloaded->star_rating == 4);
+}
+
+TEST_CASE("a copy takes the metadata of its patch and is listed once") {
+  LaunchedEnvironment env;
+  auto &repository = env.session.repository();
+  const auto source = env.folder / "source.dmp";
+  add_patch(source);
+  const auto sidecar = patches::sidecar::path_for(source);
+  const std::string kept =
+      R"({"icon": "bell", "created_at": "2020-01-01T00:00:00Z"})";
+  write_text(sidecar, kept);
+  repository.refresh();
+  CHECK(env.session.open_path(source, /*pinned=*/true));
+
+  const auto save = [&](const std::string &stem) {
+    const auto before = repository.revision();
+    const auto saved = env.session.save_as({.folder = env.folder,
+                                            .extension = ".dmp",
+                                            .stem = stem,
+                                            .overwrite = true});
+    CHECK(saved.is_success());
+    CHECK(repository.revision() == before + 1);
+    return entry_at(repository, saved.path).metadata;
+  };
+  // Over itself, the patch keeps its own.
+  CHECK(save("source")->created_at == "2020-01-01T00:00:00Z");
+  CHECK(read_text(sidecar) == kept);
+  const auto copied = save("copy");
+  CHECK(copied->icon == "bell");
+  CHECK(copied->created_at != "2020-01-01T00:00:00Z");
 }
 
 TEST_CASE("default save format is dmp") {

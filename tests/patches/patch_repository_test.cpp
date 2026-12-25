@@ -195,6 +195,20 @@ TEST_CASE("a missing watched folder is a change once") {
   CHECK(!repository.has_directory_changed());
 }
 
+TEST_CASE("a folder is listed by name, ignoring case") {
+  Library library;
+  for (const std::string name : {"presets/a.dmp", "b.dmp", "C.dmp", "a.dmp",
+                                 "user/a.dmp", "Zed/a.dmp"}) {
+    add_patch(library.folder / name);
+  }
+  std::string names;
+  const auto repository = library.open();
+  for (const auto &entry : repository.tree().front().children) {
+    names += entry.name + " ";
+  }
+  CHECK(names == "user a b C Zed presets ");
+}
+
 TEST_CASE("scan lists folders that hold nothing") {
   Library library;
   const auto &folder = library.folder;

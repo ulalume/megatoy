@@ -140,7 +140,7 @@ SystemGlyph draw_system_glyph(char16_t character, float em) {
   return glyph;
 }
 
-std::string composed(std::string_view text) {
+std::string composed_by_system(std::string_view text) {
   const std::wstring given = decoded(text, CP_UTF8);
   // NFC makes three units of one at most.
   std::wstring result(given.size() * 3, L'\0');
