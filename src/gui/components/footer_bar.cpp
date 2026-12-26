@@ -394,14 +394,14 @@ void panel_switches(PreferenceManager::UIPreferences &prefs, float x) {
     prefs.show_waveform = !prefs.show_waveform;
   }
   x += step;
-  if (panel_switch("##patch_lab_switch", PATCH_LAB_ICON, PATCH_LAB_TITLE,
-                   prefs.show_patch_lab, x)) {
-    toggle_shared_footer_panel(prefs, prefs.show_patch_lab);
-  }
-  x += step;
   if (panel_switch("##soft_keyboard_switch", SOFT_KEYBOARD_ICON,
                    SOFT_KEYBOARD_TITLE, prefs.show_midi_keyboard, x)) {
     toggle_shared_footer_panel(prefs, prefs.show_midi_keyboard);
+  }
+  x += step;
+  if (panel_switch("##patch_lab_switch", PATCH_LAB_ICON, PATCH_LAB_TITLE,
+                   prefs.show_patch_lab, x)) {
+    toggle_shared_footer_panel(prefs, prefs.show_patch_lab);
   }
 }
 
