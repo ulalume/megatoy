@@ -106,8 +106,8 @@ TEST_CASE("duplicate runs once the tree is drawn") {
   };
   fake_desktop.choose(app.folder / "viola.dmp");
 
-  ui::selector_detail::open_tree_directory(
-      app.repository.tree().front().relative_path);
+  ctx.view.library.tree.set_open(app.repository.tree().front().relative_path,
+                                 true);
   frame(ctx);
   frame(ctx);
 
