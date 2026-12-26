@@ -65,7 +65,7 @@ ModalScope begin_modal(const char *title, ModalDismiss dismiss, float width,
   // ImGui clamps neither an explicit size nor auto-resize to the viewport,
   // and buttons past the bottom edge cannot be reached.
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
-  const ImVec2 margin = ui::scale::px(ImVec2(48.0f, 48.0f));
+  const ImVec2 margin = ui::scale::px(ImVec2(16.0f, 48.0f));
   ImGui::SetNextWindowSizeConstraints(
       ImVec2(0.0f, 0.0f),
       ImVec2(std::max(viewport->WorkSize.x - margin.x, ui::scale::px(240.0f)),
