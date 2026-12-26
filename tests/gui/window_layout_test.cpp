@@ -20,13 +20,18 @@ struct Screen : DrawnApp {
   float library() const { return view(ui::LIBRARY_ID).Size.x; }
   float waveform() const { return view(ui::WAVEFORM_TITLE).Size.x; }
 
-  /// Moves the divider at the right of `id` to `x` as the pointer holds it, to
-  /// be let go by hold(false).
-  void hold_divider(const char *id, float x) {
+  /// Points at the divider at the right of `id`; returns how far down.
+  float point_at_divider(const char *id) {
     const ImGuiWindow &left = view(id);
     const float y = left.Pos.y + left.Size.y * 0.5f;
     point_at(ImVec2(left.Pos.x + left.Size.x + 1.0f, y));
     frame();
+    return y;
+  }
+  /// Moves that divider to `x` as the pointer holds it, to be let go by
+  /// hold(false).
+  void hold_divider(const char *id, float x) {
+    const float y = point_at_divider(id);
     hold(true);
     point_at(ImVec2(x + 1.0f, y));
   }
@@ -122,6 +127,48 @@ TEST_CASE("the library and the waveform are equally wide") {
   CHECK(screen.waveform() == 450.0f);
   screen.resize(1200.0f);
   check_widths(380.0f);
+}
+
+TEST_CASE("the library's and the waveform's divider lights up as one") {
+  Screen screen;
+  // From where to where the line is lit, in one piece.
+  const auto lit = [&](ImGuiCol color) {
+    const ImU32 wanted = ImGui::GetColorU32(color);
+    float top = 0.0f;
+    float bottom = 0.0f;
+    for (const ImGuiWindow *window : GImGui->Windows) {
+      const auto &vertices = window->DrawList->VtxBuffer;
+      for (int i = 0; window->Active && i + 3 < vertices.Size; i += 4) {
+        if (vertices[i].col == wanted &&
+            vertices[i + 2].pos.y - vertices[i].pos.y > bottom - top) {
+          top = vertices[i].pos.y;
+          bottom = vertices[i + 2].pos.y;
+        }
+      }
+    }
+    return ImVec2(top, bottom);
+  };
+  const auto check_whole = [&](ImGuiCol color) {
+    const ImGuiWindow &waveform = screen.view(ui::WAVEFORM_TITLE);
+    CHECK(lit(color).x == screen.view(ui::LIBRARY_ID).Pos.y);
+    CHECK(lit(color).y == waveform.Pos.y + waveform.Size.y);
+  };
+  for (const char *id : {ui::LIBRARY_ID, ui::WAVEFORM_TITLE}) {
+    screen.point_at_divider(id);
+    screen.frames(5);
+    check_whole(ImGuiCol_SeparatorHovered);
+    screen.hold(true);
+    check_whole(ImGuiCol_SeparatorActive);
+    screen.hold(false);
+  }
+
+  // Alone when the other is hidden.
+  screen.prefs.show_patch_selector = false;
+  screen.frames(3);
+  screen.point_at_divider(ui::WAVEFORM_TITLE);
+  screen.frames(5);
+  CHECK(lit(ImGuiCol_SeparatorHovered).x ==
+        screen.view(ui::WAVEFORM_TITLE).Pos.y);
 }
 
 TEST_CASE("the keyboard and the waveform on it keep their heights") {

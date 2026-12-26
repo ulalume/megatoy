@@ -4,6 +4,8 @@
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
 #include <algorithm>
+#include <array>
+#include <cfloat>
 #include <cmath>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -74,6 +76,26 @@ ImGuiDockNode *row_of(const char *name) {
   return row;
 }
 
+/// The rows the left column is in, the library's and the waveform's.
+std::array<ImGuiDockNode *, 2> column_rows() {
+  return {row_of(ui::LIBRARY_ID), row_of(ui::WAVEFORM_TITLE)};
+}
+
+/// ImGui's ID of the divider between `split`'s two parts; 0 before the dock
+/// space is laid out.
+ImGuiID divider_id(const ImGuiDockNode &split) {
+  const ImGuiDockNode *root =
+      ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode *>(&split));
+  if (root->HostWindow == nullptr) {
+    return 0;
+  }
+  // ImGui names it under the split's ID in the dock space's window.
+  const int split_id = static_cast<int>(split.ID);
+  return ImHashStr(
+      "##Splitter", 0,
+      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID));
+}
+
 void collect_top_nodes(ImGuiDockNode *node, float top,
                        std::vector<ImGuiDockNode *> &nodes) {
   if (node == nullptr || !node->IsVisible) {
@@ -124,19 +146,50 @@ ImGuiDockNode *top_right_node() {
   return nodes.empty() ? nullptr : nodes.back();
 }
 
-ImGuiID divider_id(const ImGuiDockNode &split) {
-  const ImGuiDockNode *root = &split;
-  while (root->ParentNode != nullptr) {
-    root = root->ParentNode;
+ImU32 divider_color(const ImGuiDockNode &split) {
+  // ImGui's own delay, for the pointer to cross a divider without lighting it.
+  constexpr float kDelay = 0.04f;
+  const ImGuiContext &g = *GImGui;
+  const auto rows = column_rows();
+  const bool column = &split == rows[0] || &split == rows[1];
+  const auto is_divider = [&](ImGuiID id) {
+    return id != 0 &&
+           (id == divider_id(split) ||
+            (column && std::ranges::any_of(rows, [id](const auto *row) {
+               return row != nullptr && id == divider_id(*row);
+             })));
+  };
+  if (is_divider(g.ActiveId)) {
+    return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
   }
-  if (root->HostWindow == nullptr) {
-    return 0;
+  if (is_divider(g.HoveredId) && g.HoveredIdTimer >= kDelay) {
+    return ImGui::GetColorU32(ImGuiCol_SeparatorHovered);
   }
-  // ImGui names it under the split's ID in the dock space's window.
-  const int split_id = static_cast<int>(split.ID);
-  return ImHashStr(
-      "##Splitter", 0,
-      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID));
+  return 0;
+}
+
+void draw_column_divider() {
+  ImRect line(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+  const ImGuiDockNode *shown = nullptr;
+  for (const ImGuiDockNode *row : column_rows()) {
+    if (row == nullptr || !row->ChildNodes[0]->IsVisible ||
+        !row->ChildNodes[1]->IsVisible) {
+      continue;
+    }
+    shown = row;
+    line.Add(ImVec2(row->ChildNodes[0]->Rect().Max.x, row->Pos.y));
+    line.Add(ImVec2(row->ChildNodes[1]->Pos.x, row->Rect().Max.y));
+  }
+  const ImU32 color = shown != nullptr ? divider_color(*shown) : 0;
+  if (color == 0) {
+    return;
+  }
+  ImDrawList *draw_list =
+      ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode *>(shown))
+          ->HostWindow->DrawList;
+  draw_list->AddRectFilled(line.Min, line.Max,
+                           ImGui::GetColorU32(ImGuiCol_WindowBg));
+  draw_list->AddRectFilled(line.Min, line.Max, color);
 }
 
 bool window_is_narrow() {
@@ -296,8 +349,7 @@ void fit_columns_to_width() {
   if (window_is_narrow()) {
     return;
   }
-  ImGuiDockNode *library = row_of(ui::LIBRARY_ID);
-  ImGuiDockNode *waveform = row_of(ui::WAVEFORM_TITLE);
+  const auto [library, waveform] = column_rows();
   const ImGuiDockNode *read_from = library != nullptr ? library : waveform;
   if (read_from == nullptr) {
     return;

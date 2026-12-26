@@ -54,9 +54,13 @@ void fit_columns_to_width();
 /// The library's least width beside the editor, and its width folded.
 float library_min_width();
 
-/// ImGui's ID of the divider between `split`'s two parts; 0 before the dock
-/// space is laid out.
-unsigned int divider_id(const ImGuiDockNode &split);
+/// The colour of the divider between `split`'s two parts while it is pointed at
+/// or held, 0 at rest. The library's and the waveform's light up as one.
+unsigned int divider_color(const ImGuiDockNode &split);
+
+/// Draws the library's and the waveform's divider as one line, the room between
+/// the two included, while it is lit. Called as the frame ends.
+void draw_column_divider();
 
 /// Whether the library's divider was let go far enough in to close it since
 /// this was last asked.
