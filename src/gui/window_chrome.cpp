@@ -487,7 +487,7 @@ void movable_area(const ImRect &rect) {
 
 void end_frame() {
   arrange_top_right_tabs();
-  layouts::draw_column_divider();
+  layouts::end_frame();
   if (strip_height() > 0.0f) {
     draw_strip();
   }

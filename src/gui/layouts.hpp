@@ -59,8 +59,9 @@ float library_min_width();
 unsigned int divider_color(const ImGuiDockNode &split);
 
 /// Draws the library's and the waveform's divider as one line, the room between
-/// the two included, while it is lit. Called as the frame ends.
-void draw_column_divider();
+/// the two included, while it is lit. Where it meets the divider between them,
+/// the pointer holds both.
+void end_frame();
 
 /// Whether the library's and the waveform's divider was let go far enough in to
 /// close them since this was last asked.

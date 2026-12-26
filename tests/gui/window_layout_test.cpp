@@ -174,6 +174,59 @@ TEST_CASE("the library's and the waveform's divider lights up as one") {
         screen.view(ui::WAVEFORM_TITLE).Pos.y);
 }
 
+TEST_CASE("where the dividers cross both are moved") {
+  Screen screen;
+  const auto bottom = [&] {
+    const ImGuiWindow &library = screen.view(ui::LIBRARY_ID);
+    return library.Pos.y + library.Size.y;
+  };
+  const auto drag = [&](ImVec2 by) {
+    const ImVec2 from(screen.library() + 3.0f, bottom() + 3.0f);
+    screen.point_at(from);
+    screen.frames(5);
+    CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeAll);
+    screen.hold(true);
+    screen.point_at(ImVec2(from.x + by.x, from.y + by.y));
+    screen.frame();
+  };
+
+  const float width = screen.library();
+  const float height = bottom();
+  drag(ImVec2(60.0f, -90.0f));
+  CHECK(screen.library() == width + 60.0f);
+  CHECK(screen.waveform() == width + 60.0f);
+  CHECK(bottom() == height - 90.0f);
+  screen.hold(false);
+  screen.frames(2);
+  CHECK(screen.library() == width + 60.0f);
+  CHECK(screen.waveform() == width + 60.0f);
+  CHECK(bottom() == height - 90.0f);
+
+  // Elsewhere along it, the one between the rows moves alone.
+  screen.point_at(ImVec2(800.0f, bottom() + 3.0f));
+  screen.frames(5);
+  CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeNS);
+  screen.hold(true);
+  screen.point_at(ImVec2(screen.library() + 3.0f, bottom() + 43.0f));
+  screen.hold(false);
+  screen.frames(2);
+  CHECK(screen.library() == width + 60.0f);
+  CHECK(bottom() == height - 50.0f);
+
+  // Beside the library alone, and dragged shut.
+  screen.prefs.show_waveform = false;
+  screen.frames(3);
+  drag(ImVec2(-20.0f, 10.0f));
+  CHECK(screen.library() == width + 40.0f);
+  CHECK(bottom() == height - 40.0f);
+  screen.hold(false);
+  screen.frames(2);
+  drag(ImVec2(-width, 0.0f));
+  screen.hold(false);
+  screen.frames(2);
+  CHECK(!screen.prefs.show_patch_selector);
+}
+
 TEST_CASE("the keyboard and the waveform on it keep their heights") {
   Screen screen;
   const float keyboard = screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y;
