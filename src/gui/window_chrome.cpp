@@ -78,23 +78,15 @@ bool has_tab_bar(const ImGuiDockNode *node) {
          !node->IsHiddenTabBar();
 }
 
-/**
- * The colour of the divider between `left` and `right`, groups side by
- * side, while it is pointed at or held: 0 at rest.
- */
-ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
-  const ImGuiDockNode *split = left.ParentNode;
-  while (split != nullptr) {
-    const ImGuiDockNode *above = &right;
-    while (above != nullptr && above != split) {
-      above = above->ParentNode;
-    }
-    if (above == split) {
-      break;
-    }
+/// The split whose divider stands between `left` and `right`, groups side by
+/// side.
+const ImGuiDockNode *split_between(const ImGuiDockNode &left,
+                                   ImGuiDockNode &right) {
+  ImGuiDockNode *split = left.ParentNode;
+  while (split != nullptr && !ImGui::DockNodeIsInHierarchyOf(&right, split)) {
     split = split->ParentNode;
   }
-  return split != nullptr ? layouts::divider_color(*split) : 0;
+  return split;
 }
 
 bool holds_library(const ImGuiDockNode *node) {
@@ -137,12 +129,11 @@ void draw_strip() {
                              ImVec2(node->Pos.x + node->Size.x, bottom),
                              color);
     if (i + 1 < nodes.size()) {
-      if (const ImU32 lit = divider_color(*node, *nodes[i + 1]); lit != 0) {
-        const ImVec2 from(node->Pos.x + node->Size.x, top);
-        const ImVec2 to(nodes[i + 1]->Pos.x, bottom);
-        draw_list->AddRectFilled(from, to,
-                                 ImGui::GetColorU32(ImGuiCol_WindowBg));
-        draw_list->AddRectFilled(from, to, lit);
+      if (const auto *split = split_between(*node, *nodes[i + 1])) {
+        layouts::light_divider(*draw_list,
+                               ImRect(node->Pos.x + node->Size.x, top,
+                                      nodes[i + 1]->Pos.x, bottom),
+                               *split);
       }
     }
   }
@@ -487,7 +478,6 @@ void movable_area(const ImRect &rect) {
 
 void end_frame() {
   arrange_top_right_tabs();
-  layouts::end_frame();
   if (strip_height() > 0.0f) {
     draw_strip();
   }

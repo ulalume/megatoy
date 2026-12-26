@@ -256,15 +256,11 @@ public:
     write_patch(step);
   }
 
-  /// The `nth` item called `name` in a window whose name has `window` in it, as
-  /// the last frame had it.
+  /// find_item(), said to be missing when it is.
   ImRect find(std::string_view name, std::string_view window = "",
               int nth = 0) {
-    for (const ImGuiItem &item : imgui_items()) {
-      if (item.is(name) && item.rect.GetArea() > 0.0f &&
-          item.window.find(window) != std::string::npos && nth-- == 0) {
-        return item.rect;
-      }
+    if (const auto item = find_item(name, window, nth)) {
+      return *item;
     }
     std::printf(
         "%s | missing | item=%s\n", scene_.c_str(),
@@ -274,10 +270,7 @@ public:
 
   /// Whether find() finds it.
   bool has(std::string_view name, std::string_view window) {
-    return std::ranges::any_of(imgui_items(), [&](const ImGuiItem &item) {
-      return item.is(name) && item.rect.GetArea() > 0.0f &&
-             item.window.find(window) != std::string::npos;
-    });
+    return find_item(name, window).has_value();
   }
 
   void hover(std::string_view name, std::string_view window = "", int nth = 0) {

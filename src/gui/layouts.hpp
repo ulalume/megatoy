@@ -2,7 +2,9 @@
 
 #include <vector>
 
+struct ImDrawList;
 struct ImGuiDockNode;
+struct ImRect;
 
 namespace ui::layouts {
 
@@ -44,24 +46,24 @@ void fit_footer_to_width();
  */
 void fit_footer_to_waveform(bool waveform_shown);
 
-/// Keeps the library above and the waveform below equally wide, whichever's
-/// divider is dragged and whether or not each shows. As the window narrows,
-/// that column narrows before the rest, each down to its least width, and below
-/// the two together the library folds away. Called before the dock space is
-/// submitted.
+/// Keeps the library and the waveform below it equally wide, shown or not. As
+/// the window narrows they do before the rest, each down to its least width.
+/// Called before the dock space is submitted.
 void fit_columns_to_width();
 
 /// The library's least width beside the editor, and its width folded.
 float library_min_width();
 
-/// The colour of the divider between `split`'s two parts while it is pointed at
-/// or held, 0 at rest. The library's and the waveform's light up as one.
-unsigned int divider_color(const ImGuiDockNode &split);
+/// Fills `line`, the divider between `split`'s two parts, while it is pointed
+/// at or held, and returns whether it is. The library's and the waveform's
+/// light up as one.
+bool light_divider(ImDrawList &draw_list, const ImRect &line,
+                   const ImGuiDockNode &split);
 
-/// Draws the library's and the waveform's divider as one line, the room between
-/// the two included, while it is lit. Where it meets the divider between them,
-/// the pointer holds both.
-void end_frame();
+/// Once the windows are drawn: lights the library's and the waveform's divider
+/// as one line, the room between the two included. Where it meets the divider
+/// between them, the pointer holds both.
+void draw_column_divider();
 
 /// Whether the library's and the waveform's divider was let go far enough in to
 /// close them since this was last asked.

@@ -46,18 +46,6 @@ struct Screen : DrawnApp {
     frames(4);
   }
 
-  /// The `nth` item called `name` in a window whose name has `window` in it, as
-  /// the last frame had it.
-  ImRect find(std::string_view name, std::string_view window, int nth) const {
-    for (const ImGuiItem &item : imgui_items()) {
-      if (item.is(name) && item.rect.GetArea() > 0.0f &&
-          item.window.find(window) != std::string::npos && nth-- == 0) {
-        return item.rect;
-      }
-    }
-    CHECK(false);
-    return {};
-  }
   void click_at(ImVec2 at) {
     point_at(at);
     hold(true);
@@ -65,7 +53,9 @@ struct Screen : DrawnApp {
     frames(2);
   }
   void click(std::string_view name, std::string_view window, int nth = 0) {
-    click_at(find(name, window, nth).GetCenter());
+    const auto item = find_item(name, window, nth);
+    CHECK(item.has_value());
+    click_at(item->GetCenter());
   }
 
   /// How many popups are open, one over the other.
@@ -126,10 +116,34 @@ TEST_CASE("the library and the waveform are equally wide") {
   // They narrow before the rest as the window does, and come back with it.
   screen.resize(1000.0f);
   check_widths(least);
+  // Pressed and not moved, the divider changes nothing about that.
+  screen.drag_divider(ui::LIBRARY_ID, least);
   screen.resize(450.0f);
   CHECK(screen.waveform() == 450.0f);
   screen.resize(1200.0f);
   check_widths(380.0f);
+}
+
+TEST_CASE("the library and the waveform stop together at the next editor") {
+  Screen screen;
+  auto &session = screen.app.services.patch_session;
+  session.open_new_document();
+  const auto second = session.open_new_document();
+  screen.frames(2);
+  ImGui::DockBuilderSplitNode(
+      ImGui::DockBuilderGetCentralNode(ImGui::GetMainViewport()->ID)->ID,
+      ImGuiDir_Right, 0.4f, &screen.window.view.document_ui(second).dock_target,
+      nullptr);
+  screen.frames(3);
+
+  const float width = screen.library();
+  for (const char *id : {ui::LIBRARY_ID, ui::WAVEFORM_TITLE}) {
+    screen.hold_divider(id, 1000.0f);
+    CHECK(screen.library() > width);
+    CHECK(screen.waveform() == screen.library());
+    screen.hold(false);
+    screen.drag_divider(id, width);
+  }
 }
 
 TEST_CASE("the library's and the waveform's divider lights up as one") {
@@ -289,7 +303,11 @@ TEST_CASE("Settings closes as a dialog and stays under what it asks") {
   screen.click("##piano", ui::SETTINGS_TITLE);
   screen.press(ImGuiKey_Escape);
   CHECK(screen.popups() == 1);
+  screen.click("##piano", ui::SETTINGS_TITLE);
   screen.click("##page", ui::SETTINGS_TITLE, 0);
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 0);
+  open();
 
   const auto ask = [&] {
     state.danger_confirmation = {"Remove Folder?", "Remove it?", "Remove",
@@ -303,6 +321,15 @@ TEST_CASE("Settings closes as a dialog and stays under what it asks") {
   CHECK(screen.popups() == 1);
   screen.press(ImGuiKey_Escape);
   CHECK(screen.popups() == 0);
+
+  // Closed in the frame something is asked, it leaves the question open.
+  open();
+  state.danger_confirmation = {"Remove Folder?", "Remove it?", "Remove", [] {}};
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 1);
+  CHECK(state.danger_confirmation.has_value());
+  screen.press(ImGuiKey_Escape);
+  CHECK(!state.danger_confirmation);
 
   // It does not open over another dialog.
   ask();

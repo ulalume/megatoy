@@ -44,11 +44,6 @@ struct ColumnWidths {
   float right = 0.0f;
 } columns;
 
-/// How far right of the left column the pointer is on its divider where that
-/// meets the one between the rows: there the two are held as one. None
-/// elsewhere.
-std::optional<float> crossing;
-
 /// The group `node` is the part `side` of; null when there is none.
 ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
   ImGuiDockNode *split = node != nullptr ? node->ParentNode : nullptr;
@@ -62,11 +57,12 @@ ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
 /// docked in, whether or not it shows; null when there is none.
 ImGuiDockNode *row_of(const char *name) {
   const ImGuiID id = ImHashStr(name);
-  const ImGuiWindow *window = ImGui::FindWindowByID(id);
-  const ImGuiWindowSettings *saved = ImGui::FindWindowSettingsByID(id);
-  const ImGuiID dock_id = window != nullptr  ? window->DockId
-                          : saved != nullptr ? saved->DockId
-                                             : 0;
+  ImGuiID dock_id = 0;
+  if (const ImGuiWindow *window = ImGui::FindWindowByID(id)) {
+    dock_id = window->DockId;
+  } else if (const auto *saved = ImGui::FindWindowSettingsByID(id)) {
+    dock_id = saved->DockId;
+  }
   ImGuiDockNode *row =
       split_of(ImGui::DockContextFindNodeByID(GImGui, dock_id), 0);
   if (row == nullptr || row->SplitAxis != ImGuiAxis_X) {
@@ -89,64 +85,62 @@ std::array<ImGuiDockNode *, 2> column_rows() {
 /// ImGui's ID of the divider between `split`'s two parts; 0 before the dock
 /// space is laid out.
 ImGuiID divider_id(const ImGuiDockNode &split) {
-  const ImGuiDockNode *root =
-      ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode *>(&split));
-  if (root->HostWindow == nullptr) {
-    return 0;
-  }
+  const ImGuiWindow *host = split.HostWindow;
   // ImGui names it under the split's ID in the dock space's window.
-  const int split_id = static_cast<int>(split.ID);
-  return ImHashStr(
-      "##Splitter", 0,
-      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID));
+  return host != nullptr
+             ? ImGui::GetIDWithSeed(
+                   "##Splitter", nullptr,
+                   ImGui::GetIDWithSeed(static_cast<int>(split.ID), host->ID))
+             : 0;
 }
 
-/// Whether `id` is the divider between the rows the left column is in, held or
-/// pointed at where the column's meets it.
-bool is_crossing(ImGuiID id) {
-  if (!crossing || id == 0) {
-    return false;
-  }
-  return std::ranges::any_of(column_rows(), [id](const auto *row) {
-    return row != nullptr && row->ParentNode != nullptr &&
-           id == divider_id(*row->ParentNode);
-  });
+/// The left column's width in the window as it is. A drag of its divider counts
+/// once let go.
+float column_width() {
+  const float total = ImGui::GetMainViewport()->WorkSize.x;
+  return std::round(ImMax(ui::scale::px(kBrowserMinWidth),
+                          ImMin(columns.left, total - columns.right)));
 }
 
-/// The left column's divider as it shows, the room between its rows included,
-/// and a row it shows in: null when it does not.
-struct ColumnDivider {
-  ImRect line{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
-  ImGuiDockNode *row = nullptr;
-};
-ColumnDivider column_divider() {
-  ColumnDivider divider;
-  for (ImGuiDockNode *row : column_rows()) {
-    if (row == nullptr || !row->ChildNodes[0]->IsVisible ||
-        !row->ChildNodes[1]->IsVisible) {
-      continue;
-    }
-    divider.row = row;
-    divider.line.Add(ImVec2(row->ChildNodes[0]->Rect().Max.x, row->Pos.y));
-    divider.line.Add(ImVec2(row->ChildNodes[1]->Pos.x, row->Rect().Max.y));
-  }
-  return divider;
+bool shows_divider(const ImGuiDockNode *row) {
+  return row != nullptr && row->HostWindow != nullptr &&
+         row->ChildNodes[0]->IsVisible && row->ChildNodes[1]->IsVisible;
 }
 
-/// Sees whether the pointer is where the column's `divider` meets the one
-/// between the rows. Once held there, it stays so until let go.
-void find_crossing(const ColumnDivider &divider) {
+/// Whether `id` is a divider that moves the left column: its own in either row,
+/// or the one between the rows, pointed at or taken hold of where they meet.
+bool moves_column(ImGuiID id) {
   const ImGuiContext &g = *GImGui;
-  if (g.ActiveId != 0 && !g.ActiveIdIsJustActivated) {
-    return;
-  }
-  const float from_line = g.IO.MousePos.x - divider.line.Min.x;
+  const ImVec2 at = id == g.ActiveId ? g.IO.MouseClickedPos[0] : g.IO.MousePos;
+  const float from_line =
+      at.x - ImGui::GetMainViewport()->WorkPos.x - column_width();
   const float reach = g.WindowsBorderHoverPadding;
-  crossing.reset();
-  if (divider.row != nullptr && from_line >= -reach &&
-      from_line <= divider.line.GetWidth() + reach) {
-    crossing = from_line;
+  const bool at_column =
+      from_line >= -reach && from_line <= g.Style.DockingSeparatorSize + reach;
+  return id != 0 && std::ranges::any_of(column_rows(), [&](const auto *row) {
+           return shows_divider(row) &&
+                  (id == divider_id(*row) ||
+                   (at_column && row->ParentNode != nullptr &&
+                    id == divider_id(*row->ParentNode)));
+         });
+}
+
+/// How far right ImGui moves the left edge of `node`: to the least width of the
+/// groups along it.
+float left_edge_limit(const ImGuiDockNode &node) {
+  if (node.IsLeafNode()) {
+    return node.Rect().Max.x - GImGui->Style.WindowMinSize.x;
   }
+  float limit = FLT_MAX;
+  for (const ImGuiDockNode *child : node.ChildNodes) {
+    if (child->IsVisible) {
+      limit = ImMin(limit, left_edge_limit(*child));
+      if (node.SplitAxis == ImGuiAxis_X) {
+        break;
+      }
+    }
+  }
+  return limit;
 }
 
 void collect_top_nodes(ImGuiDockNode *node, float top,
@@ -199,46 +193,45 @@ ImGuiDockNode *top_right_node() {
   return nodes.empty() ? nullptr : nodes.back();
 }
 
-ImU32 divider_color(const ImGuiDockNode &split) {
+bool light_divider(ImDrawList &draw_list, const ImRect &line,
+                   const ImGuiDockNode &split) {
   // ImGui's own delay, for the pointer to cross a divider without lighting it.
   constexpr float kDelay = 0.04f;
   const ImGuiContext &g = *GImGui;
   const auto rows = column_rows();
   const bool column = &split == rows[0] || &split == rows[1];
   const auto is_divider = [&](ImGuiID id) {
-    return id != 0 &&
-           (id == divider_id(split) ||
-            (column && (is_crossing(id) ||
-                        std::ranges::any_of(rows, [id](const auto *row) {
-                          return row != nullptr && id == divider_id(*row);
-                        }))));
+    return column ? moves_column(id) : id != 0 && id == divider_id(split);
   };
-  if (is_divider(g.ActiveId)) {
-    return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
+  const bool held = is_divider(g.ActiveId);
+  if (!held && (!is_divider(g.HoveredId) || g.HoveredIdTimer < kDelay)) {
+    return false;
   }
-  if (is_divider(g.HoveredId) && g.HoveredIdTimer >= kDelay) {
-    return ImGui::GetColorU32(ImGuiCol_SeparatorHovered);
-  }
-  return 0;
+  draw_list.AddRectFilled(line.Min, line.Max,
+                          ImGui::GetColorU32(ImGuiCol_WindowBg));
+  draw_list.AddRectFilled(line.Min, line.Max,
+                          ImGui::GetColorU32(held ? ImGuiCol_SeparatorActive
+                                                  : ImGuiCol_SeparatorHovered));
+  return true;
 }
 
-void end_frame() {
-  const ColumnDivider divider = column_divider();
-  find_crossing(divider);
-  const ImU32 color = divider.row != nullptr ? divider_color(*divider.row) : 0;
-  if (color == 0) {
-    return;
+void draw_column_divider() {
+  ImRect line(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+  const ImGuiDockNode *shown = nullptr;
+  for (const ImGuiDockNode *row : column_rows()) {
+    if (shows_divider(row)) {
+      line.Add(ImVec2(row->ChildNodes[0]->Rect().Max.x, row->Pos.y));
+      line.Add(ImVec2(row->ChildNodes[1]->Pos.x, row->Rect().Max.y));
+      shown = row;
+    }
   }
-  const ImGuiContext &g = *GImGui;
-  if (is_crossing(g.ActiveId != 0 ? g.ActiveId : g.HoveredId)) {
+  // Lit with ImGui's cursor for the divider between the rows, it moves with
+  // that one.
+  if (shown != nullptr &&
+      light_divider(*shown->HostWindow->DrawList, line, *shown) &&
+      ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeNS) {
     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
   }
-  const ImRect &line = divider.line;
-  ImDrawList *draw_list =
-      ImGui::DockNodeGetRootNode(divider.row)->HostWindow->DrawList;
-  draw_list->AddRectFilled(line.Min, line.Max,
-                           ImGui::GetColorU32(ImGuiCol_WindowBg));
-  draw_list->AddRectFilled(line.Min, line.Max, color);
 }
 
 bool window_is_narrow() {
@@ -297,16 +290,15 @@ void fit_footer_to_width() {
   if (footer == nullptr) {
     return;
   }
-  const ImGuiAxis was = footer->SplitAxis;
   const ImGuiAxis axis = window_is_narrow() ? ImGuiAxis_Y : ImGuiAxis_X;
-  if (axis == was) {
+  if (axis == footer->SplitAxis) {
     return;
   }
 
   ImGuiDockNode *above = waveform->DockNode;
   ImGuiDockNode *other = footer->ChildNodes[1];
   const float both = above->Size.y + other->Size.y;
-  if (was == ImGuiAxis_Y && both > 0.0f) {
+  if (axis == ImGuiAxis_X && both > 0.0f) {
     waveform_share_above = above->Size.y / both;
   }
   // The keyboard's area keeps its height: the footer grows by the
@@ -422,45 +414,39 @@ void fit_columns_to_width() {
     take(read_from->ChildNodes[0]->SizeRef.x);
   }
 
-  const ImGuiDockNode *held = nullptr;
-  for (const ImGuiDockNode *row : {library, waveform}) {
-    if (row != nullptr && g.ActiveId != 0 && g.ActiveId == divider_id(*row)) {
-      held = row;
-    }
-  }
-  const bool crossing_held = is_crossing(g.ActiveId);
-  if (held != nullptr || crossing_held) {
-    // ImGui moves the divider held; the other row's, or both where they are
-    // held with the one between them, are put at the same place for the same
-    // frame. Only once let go do the least widths hold, and does the column
-    // close.
+  const auto is_held = [&](const ImGuiDockNode *row) {
+    return row != nullptr && g.ActiveId == divider_id(*row);
+  };
+  if (moves_column(g.ActiveId)) {
+    const ImGuiDockNode &moved = is_held(waveform) ? *waveform : *read_from;
+    // ImGui moves the divider held, and the rest goes along in the same frame.
+    // Only once let go do the least widths hold, and does the column close.
     if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-      const float least_held = g.Style.WindowMinSize.x;
-      const float from_line =
-          crossing_held ? *crossing
-                        : g.ActiveIdClickOffset.x - g.WindowsBorderHoverPadding;
-      const float left =
-          ImClamp(g.IO.MousePos.x - from_line - read_from->Pos.x, least_held,
-                  ImMax(least_held, total - least_held));
+      const float limit = left_edge_limit(*moved.ChildNodes[1]) - moved.Pos.x -
+                          g.Style.DockingSeparatorSize;
+      const float left = ImMax(
+          ImMin(column_width() + g.IO.MousePos.x - g.IO.MouseClickedPos[0].x,
+                limit),
+          g.Style.WindowMinSize.x);
       for (ImGuiDockNode *row : {library, waveform}) {
-        if (row != held) {
+        if (!is_held(row)) {
           give(row, left);
         }
       }
       return;
     }
-    const float left =
-        (held != nullptr ? held : read_from)->ChildNodes[0]->SizeRef.x;
+    const float left = moved.ChildNodes[0]->SizeRef.x;
     if (left < ui::scale::px(kColumnCloseWidth)) {
       column_dragged_shut = true;
       return;
     }
-    take(left);
+    // Let go where it was, it leaves the widths to go back to as they are.
+    if (ImAbs(left - column_width()) >= 1.0f) {
+      take(left);
+    }
   }
-  const float left =
-      std::round(ImMax(least, ImMin(columns.left, total - columns.right)));
-  give(library, left);
-  give(waveform, left);
+  give(library, column_width());
+  give(waveform, column_width());
 }
 
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }

@@ -127,6 +127,7 @@ void render_all(UiContext &ctx) {
   }
   app::check_undo_offer(ctx.services.patch_session);
   render_status_toasts();
+  layouts::draw_column_divider();
   window_chrome::end_frame();
 
   handle_close_shortcut(ctx);
