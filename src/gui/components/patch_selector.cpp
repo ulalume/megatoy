@@ -18,7 +18,6 @@
 #include "platform/platform_config.hpp"
 
 #include "gui/fonts/megatoy_icons.hpp"
-#include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <optional>
@@ -31,58 +30,37 @@ namespace {
 
 using namespace selector_detail;
 
-/// Add Folder, a header button at the cursor.
-void render_add_folder_button(UiContext &ctx) {
+/// The room between the header's buttons: that between the buttons at the left
+/// of the editors' tabs, where some of them go as the library closes.
+float header_button_gap() { return ImGui::GetStyle().ItemInnerSpacing.x; }
+
+/// The buttons that bring in patches, at the right end of the header row, their
+/// right edge on the tree's below. Drawn before the row, which is kept clear of
+/// them; returns the width they take.
+float render_import_buttons(UiContext &ctx) {
+  const ImVec2 row = ImGui::GetCursorScreenPos();
+  const float size = ImGui::GetFrameHeight();
+  const ImGuiWindow *window = ImGui::GetCurrentWindow();
+  const float right = window->WorkRect.Max.x;
+  const float width =
+      platform::is_web() ? size * 2.0f + header_button_gap() : size;
+  const float left =
+      right + window->WindowPadding.x - ui::scale::px(1.0f) - width;
+  ImGui::SetCursorScreenPos(ImVec2(left, row.y));
   if (tab_style_button("##add_folder", ICON_MEGATOY_FOLDER_PLUS,
                        platform::is_web() ? "Import Folder..."
                                           : "Add Folder...")) {
     ctx.state.open_add_folder_dialog = true;
   }
-}
-
 #if defined(__EMSCRIPTEN__)
-/// Import Files, a header button at the cursor.
-void render_import_files_button(UiContext &ctx) {
+  ImGui::SameLine(0.0f, header_button_gap());
   if (tab_style_button("##import_files", ICON_MEGATOY_FILE_PLUS,
                        "Import Files...")) {
     app::request_files_import(ctx);
   }
-}
 #endif
-
-/// The buttons at the right end of the header row, its right edge on the tree's
-/// below. Drawn before the row, which is kept clear of them; returns the width
-/// they take.
-float render_header_end_buttons(UiContext &ctx, bool folded) {
-  const ImVec2 row = ImGui::GetCursorScreenPos();
-  const float size = ImGui::GetFrameHeight();
-  const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
-  ImGuiWindow *window = ImGui::GetCurrentWindow();
-  const float right = window->WorkRect.Max.x;
-  // The left edge of the next button, then of the last one drawn.
-  float left = right + window->WindowPadding.x - ui::scale::px(1.0f) + gap;
-  const auto next = [&] {
-    left -= gap + size;
-    ImGui::SetCursorScreenPos(ImVec2(left, row.y));
-  };
-  if (folded) {
-#if defined(__EMSCRIPTEN__)
-    next();
-    render_import_files_button(ctx);
-#endif
-    next();
-    render_add_folder_button(ctx);
-  } else {
-    next();
-    if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE,
-                         true)) {
-      ctx.state.prefs.show_patch_selector = false;
-    }
-    next();
-    render_search_button();
-  }
   ImGui::SetCursorScreenPos(row);
-  return std::max(0.0f, right - left + ImGui::GetStyle().ItemSpacing.x);
+  return right - left + ImGui::GetStyle().ItemSpacing.x;
 }
 
 /// The search row's band reaches this far below it, before the interface's
@@ -128,19 +106,17 @@ void render_tree(UiContext &ctx) {
 /// row, the search row below it, or in its place when folded, and the tree.
 void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
   // The row stands at the window's top, as tall as the editors' tabs beside
-  // it, its contents as far in as the folders' below.
+  // it, its contents level with them and as far in as the folders' below.
   ImGuiWindow *window = ImGui::GetCurrentWindow();
   if (window->DockNode != nullptr || folded) {
     ImGui::SetCursorPosY(0.0f);
   }
-  ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding,
-                       (tab_height() - ImGui::GetFontSize()) * 0.5f);
   // The row stands on a band of its own, across the whole window and from
   // a pixel above it, under the menu bar's edge, to kHeaderPadding below the
   // row; the tree starts kHeadingGap below that.
   const float header_top = ImGui::GetCursorScreenPos().y;
   const float header_bottom =
-      header_top + ImGui::GetFrameHeight() + ui::scale::px(kHeaderPadding);
+      header_top + tab_height() + ui::scale::px(kHeaderPadding);
   window->DrawList->PushClipRect(
       ImVec2(window->Pos.x, window->Pos.y - ui::scale::px(1.0f)),
       ImVec2(window->Pos.x + window->Size.x, window->Pos.y + window->Size.y));
@@ -149,6 +125,8 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
       ImVec2(window->Pos.x + window->Size.x, header_bottom),
       styles::color_u32(styles::MegatoyCol::BrowserHeaderBg));
   window->DrawList->PopClipRect();
+  ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
+                                   header_top + ui::scale::px(kTabRoomAbove)));
   const float work_right = window->WorkRect.Max.x;
   // In the window's header, the row stands clear of the window's buttons;
   // folded, it opens below the header.
@@ -163,19 +141,20 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
     }
   }
   const float row_left = window->WorkRect.Min.x;
-  window->WorkRect.Max.x -= render_header_end_buttons(ctx, folded);
+  window->WorkRect.Max.x -= render_import_buttons(ctx);
   if (folded) {
     render_search_row();
   } else {
     if (!native_menu::available()) {
       render_main_menu_button(ctx, ImGui::GetFrameHeight());
-      ImGui::SameLine();
+      ImGui::SameLine(0.0f, header_button_gap());
     }
-    render_add_folder_button(ctx);
-#if defined(__EMSCRIPTEN__)
-    ImGui::SameLine();
-    render_import_files_button(ctx);
-#endif
+    if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE,
+                         true)) {
+      ctx.state.prefs.show_patch_selector = false;
+    }
+    ImGui::SameLine(0.0f, header_button_gap());
+    render_search_button();
     const float start = ImGui::GetItemRectMax().x;
     // Between the buttons, the header moves the window.
     window_chrome::movable_area(
@@ -183,7 +162,6 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
                ImVec2(window->WorkRect.Max.x, header_bottom)));
   }
   window->WorkRect.Max.x = work_right;
-  ImGui::PopStyleVar();
 
   // The search row below the header, on a band of the same colour.
   float tree_top = header_bottom + ui::scale::px(kHeadingGap);

@@ -460,7 +460,10 @@ void keep_leading_room() {
   if (width <= 0.0f || !has_tab_bar(node)) {
     return;
   }
-  const float room = ImGui::GetMainViewport()->Pos.x + width - node->Pos.x;
+  // The next button starts where they end, as the library's first one does.
+  const float room = ImGui::GetMainViewport()->Pos.x + width -
+                     node->TabBar->BarRect.Min.x -
+                     ImGui::GetStyle().ItemInnerSpacing.x;
   tab_bar_spacer(node, kLeadingRoom, ImGuiTabItemFlags_Leading, room);
 }
 
