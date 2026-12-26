@@ -6,7 +6,7 @@
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/named_slider.hpp"
 #include "gui/components/panel.hpp"
-#include "gui/components/preferences.hpp"
+#include "gui/components/settings_dialog.hpp"
 #include "gui/components/tab_style_button.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/styles/megatoy_style.hpp"
@@ -160,7 +160,7 @@ void render_load_menu(UiContext &ctx, const LoadWindow &window) {
   if (ImGui::MenuItem(core_at_best ? "Switch Core to ymfm (Already Set)"
                                    : "Switch Core to ymfm...",
                       nullptr, false, !core_at_best)) {
-    ctx.state.open_sound_preferences = true;
+    ctx.state.open_sound_settings = true;
   }
 
   // Only where the app chooses the buffer: the web's audio worklet renders
@@ -176,7 +176,7 @@ void render_load_menu(UiContext &ctx, const LoadWindow &window) {
     if (ImGui::MenuItem(buffer_at_best ? "Increase Buffer Size (Already Set)"
                                        : "Increase Buffer Size...",
                         nullptr, false, !buffer_at_best)) {
-      ctx.state.open_sound_preferences = true;
+      ctx.state.open_sound_settings = true;
     }
   }
 }
@@ -269,14 +269,12 @@ void place_popup_over_last_item(const char *popup) {
   }
 }
 
-/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
-/// opens the popup above it, or closes it. The caller draws its label.
+/// A button of the bar at `x`, shown while `popup` is open. Pressing it opens
+/// the popup above it, or closes it. The caller draws its label.
 void bar_button(const char *id, const char *popup, float x, float width) {
   place_on_bar(x);
-  const bool open = ImGui::IsPopupOpen(popup);
-  if (ImGui::Selectable(id, open, ImGuiSelectableFlags_NoAutoClosePopups,
-                        ImVec2(width, ImGui::GetFrameHeight())) &&
-      !open) {
+  if (tab_style_item(id, ImVec2(width, ImGui::GetFrameHeight()),
+                     ImGui::IsPopupOpen(popup))) {
     ImGui::OpenPopup(popup);
   }
   place_popup_over_last_item(popup);
@@ -296,11 +294,8 @@ void lfo_button(ym2612::PlaybackSettings &playback, float x, float width) {
   bar_button("##lfo", "##lfo_menu", x, width);
   const bool on = playback.lfo_enable;
   const char *label = on ? "LFO On" : "LFO Off";
-  ImGui::GetWindowDrawList()->AddText(
-      centred_in_last_item(label),
-      on ? ImGui::GetColorU32(ImGuiCol_Text)
-         : styles::color_u32(styles::MegatoyCol::TextMuted),
-      label);
+  ImGui::GetWindowDrawList()->AddText(centred_in_last_item(label),
+                                      switch_icon_color(on), label);
   if (ui::begin_popup("##lfo_menu")) {
     lfo_menu_items(playback);
     ui::end_popup();
@@ -379,10 +374,8 @@ void load_meter(UiContext &ctx, float x, float width) {
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
   place_on_bar(x);
-  return tab_style_button(
-      id, icon, title, shown, false,
-      shown ? ImGui::GetColorU32(ImGuiCol_Text)
-            : styles::color_u32(styles::MegatoyCol::TextMuted));
+  return tab_style_button(id, icon, title, shown, false,
+                          switch_icon_color(shown));
 }
 
 /// The switches for the panels along the bottom, from `x`: the waveform,
@@ -394,14 +387,14 @@ void panel_switches(PreferenceManager::UIPreferences &prefs, float x) {
     prefs.show_waveform = !prefs.show_waveform;
   }
   x += step;
-  if (panel_switch("##patch_lab_switch", PATCH_LAB_ICON, PATCH_LAB_TITLE,
-                   prefs.show_patch_lab, x)) {
-    toggle_shared_footer_panel(prefs, prefs.show_patch_lab);
-  }
-  x += step;
   if (panel_switch("##soft_keyboard_switch", SOFT_KEYBOARD_ICON,
                    SOFT_KEYBOARD_TITLE, prefs.show_midi_keyboard, x)) {
     toggle_shared_footer_panel(prefs, prefs.show_midi_keyboard);
+  }
+  x += step;
+  if (panel_switch("##patch_lab_switch", PATCH_LAB_ICON, PATCH_LAB_TITLE,
+                   prefs.show_patch_lab, x)) {
+    toggle_shared_footer_panel(prefs, prefs.show_patch_lab);
   }
 }
 
@@ -437,11 +430,12 @@ void render_footer_bar(UiContext &ctx) {
     auto &session = ctx.services.patch_session;
     auto &playback = session.playback();
 
-    // From the right: the load graph, the operators, the LFO.
+    // From the right: Settings, the load graph, the operators, the LFO.
     const float spacing = style.ItemSpacing.x;
+    const float settings_x = bar->Pos.x + bar->Size.x - style.WindowPadding.x -
+                             ImGui::GetFrameHeight();
     const float meter_width = ui::scale::px(kLoadGraphWidth);
-    const float meter_x = bar->Pos.x + bar->Size.x - style.WindowPadding.x -
-                          meter_width;
+    const float meter_x = settings_x - spacing - meter_width;
     const float operators_width =
         button_width(ImGui::CalcTextSize(kOperatorLabel).x);
     const float operators_x = meter_x - spacing - operators_width;
@@ -456,6 +450,10 @@ void render_footer_bar(UiContext &ctx) {
                     session.current_patch().instrument.algorithm, operators_x,
                     operators_width);
     load_meter(ctx, meter_x, meter_width);
+    place_on_bar(settings_x);
+    if (tab_style_button("##settings_button", SETTINGS_ICON, SETTINGS_TITLE)) {
+      ctx.state.open_settings = true;
+    }
   }
   ImGui::End();
 }

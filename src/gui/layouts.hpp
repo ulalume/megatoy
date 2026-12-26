@@ -2,7 +2,9 @@
 
 #include <vector>
 
+struct ImDrawList;
 struct ImGuiDockNode;
+struct ImRect;
 
 namespace ui::layouts {
 
@@ -44,16 +46,27 @@ void fit_footer_to_width();
  */
 void fit_footer_to_waveform(bool waveform_shown);
 
-/// Narrows the library before the patch editor as the window narrows, each down
-/// to its least width, and folds the library away below the two together.
+/// Keeps the library and the waveform below it equally wide, shown or not. As
+/// the window narrows they do before the rest, each down to its least width.
 /// Called before the dock space is submitted.
-void fit_sidebar_to_width();
+void fit_columns_to_width();
 
 /// The library's least width beside the editor, and its width folded.
 float library_min_width();
 
-/// Whether the library's divider was let go far enough in to close it since
-/// this was last asked.
-bool take_library_dragged_shut();
+/// Fills `line`, the divider between `split`'s two parts, while it is pointed
+/// at or held, and returns whether it is. The library's and the waveform's
+/// light up as one.
+bool light_divider(ImDrawList &draw_list, const ImRect &line,
+                   const ImGuiDockNode &split);
+
+/// Once the windows are drawn: lights the library's and the waveform's divider
+/// as one line, the room between the two included. Where it meets the divider
+/// between them, the pointer holds both.
+void draw_column_divider();
+
+/// Whether the library's and the waveform's divider was let go far enough in to
+/// close them since this was last asked.
+bool take_column_dragged_shut();
 
 } // namespace ui::layouts

@@ -66,7 +66,7 @@ constexpr ChangelogItem kItems_0_9_2[] = {
 };
 
 constexpr ChangelogItem kItems_0_9_1[] = {
-    {"Nuked-OPN2 emulation core, in Preferences", {}},
+    {"Nuked-OPN2 emulation core, in Settings", {}},
     {"Audio load meter in the menu bar", {}},
 };
 
@@ -80,7 +80,7 @@ constexpr ChangelogItem kItems_0_8_4[] = {
 };
 
 constexpr ChangelogItem kItems_0_8_3[] = {
-    {"Interface scale option in Preferences", {}},
+    {"Interface scale option in Settings", {}},
     {"Added 7 built-in FM patches", {}},
 };
 
@@ -91,8 +91,8 @@ constexpr std::string_view kOperatorDetails[] = {
 
 constexpr ChangelogItem kItems_0_8_2[] = {
     {"Select operators and edit them together", kOperatorDetails},
-    {"Preferences are grouped into tabs", {}},
-    {"Audio buffer size can be set in Preferences", {}},
+    {"Settings are grouped into tabs", {}},
+    {"Audio buffer size can be set in Settings", {}},
     {"MML Console copies to the clipboard again on the web", {}},
 };
 

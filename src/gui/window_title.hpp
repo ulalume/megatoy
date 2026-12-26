@@ -14,13 +14,13 @@ constexpr char LIBRARY_TITLE[] = "Library";
 constexpr char LIBRARY_ID[] = "Patch Browser";
 constexpr char SOFT_KEYBOARD_TITLE[] = "Soft Keyboard";
 constexpr char WAVEFORM_TITLE[] = "Waveform";
-constexpr char PREFERENCES_TITLE[] = "Preferences";
+constexpr char SETTINGS_TITLE[] = "Settings";
 constexpr char PATCH_LAB_TITLE[] = "Patch Lab";
 
 constexpr char LIBRARY_ICON[] = ICON_MEGATOY_FOLDER_TREE;
 constexpr char SOFT_KEYBOARD_ICON[] = ICON_MEGATOY_PIANO;
 constexpr char WAVEFORM_ICON[] = ICON_MEGATOY_CHART_LINE;
-constexpr char PREFERENCES_ICON[] = ICON_MEGATOY_GEAR;
+constexpr char SETTINGS_ICON[] = ICON_MEGATOY_GEAR;
 constexpr char PATCH_LAB_ICON[] = ICON_MEGATOY_FLASK;
 
 /// The part of a panel's window name that identifies it, which saved layouts

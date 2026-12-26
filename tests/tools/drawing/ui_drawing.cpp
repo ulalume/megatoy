@@ -218,7 +218,7 @@ constexpr const char *kEditor = "###Patch Editor";
 constexpr const char *kLibrary = "###Patch Browser";
 constexpr const char *kLab = "###Patch Lab";
 constexpr const char *kKeyboard = "###Soft Keyboard";
-constexpr const char *kPreferences = "###Preferences";
+constexpr const char *kSettings = ui::SETTINGS_TITLE;
 
 class Stage : public DrawnApp {
 public:
@@ -256,15 +256,11 @@ public:
     write_patch(step);
   }
 
-  /// The `nth` item called `name` in a window whose name has `window` in it, as
-  /// the last frame had it.
+  /// find_item(), said to be missing when it is.
   ImRect find(std::string_view name, std::string_view window = "",
               int nth = 0) {
-    for (const ImGuiItem &item : imgui_items()) {
-      if (item.is(name) && item.rect.GetArea() > 0.0f &&
-          item.window.find(window) != std::string::npos && nth-- == 0) {
-        return item.rect;
-      }
+    if (const auto item = find_item(name, window, nth)) {
+      return *item;
     }
     std::printf(
         "%s | missing | item=%s\n", scene_.c_str(),
@@ -274,10 +270,7 @@ public:
 
   /// Whether find() finds it.
   bool has(std::string_view name, std::string_view window) {
-    return std::ranges::any_of(imgui_items(), [&](const ImGuiItem &item) {
-      return item.is(name) && item.rect.GetArea() > 0.0f &&
-             item.window.find(window) != std::string::npos;
-    });
+    return find_item(name, window).has_value();
   }
 
   void hover(std::string_view name, std::string_view window = "", int nth = 0) {
@@ -866,33 +859,33 @@ void patch_lab_settings(Stage &s) {
   s.shot("unreadable source");
 }
 
-void preferences(Stage &s) {
-  s.app.state.open_preferences = true;
+void settings(Stage &s) {
+  s.app.state.open_settings = true;
   s.shot("appearance");
-  s.click("Theme", kPreferences);
+  s.click("Theme", kSettings);
   s.shot("themes");
   s.press(ImGuiKey_Escape);
-  s.click("Interface scale", kPreferences);
+  s.click("Interface scale", kSettings);
   s.shot("scales");
   s.press(ImGuiKey_Escape);
   const char *pages[] = {"library", "editor", "sound", "MIDI", "keyboard"};
   for (int page = 0; page < 5; ++page) {
-    s.click("##page", kPreferences, page + 1);
+    s.click("##page", kSettings, page + 1);
     s.shot(pages[page]);
   }
-  s.click("Use custom keys", kPreferences);
+  s.click("Use custom keys", kSettings);
   s.shot("custom keys");
-  s.click("##piano", kPreferences);
+  s.click("##piano", kSettings);
   s.shot("key waited for");
   s.prefs.midi_keyboard_layout =
       static_cast<int>(ui::TypingKeyboardLayout::TwoKeyboards);
   s.shot("two keyboards");
 }
 
-/// Picks one of the choices in each of Preferences' lists.
-void preference_lists(Stage &s) {
+/// Picks one of the choices in each of Settings' lists.
+void settings_lists(Stage &s) {
   s.app.transport->default_frames = 512;
-  s.app.state.open_preferences = true;
+  s.app.state.open_settings = true;
   s.frames(3);
   struct {
     int page;
@@ -909,8 +902,8 @@ void preference_lists(Stage &s) {
       {0, "Interface scale", "125%"},
   };
   for (const auto &pick : picks) {
-    s.click("##page", kPreferences, pick.page);
-    s.click(pick.list, kPreferences);
+    s.click("##page", kSettings, pick.page);
+    s.click(pick.list, kSettings);
     s.shot(pick.list);
     s.click(pick.choice, "##Combo");
     s.shot(pick.choice);
@@ -1125,7 +1118,6 @@ void documents(Stage &s) {
 }
 
 void open_patches(Stage &s) {
-  s.app.state.open_preferences = true;
   s.open("patches/Bass/pluck.dmp");
   s.instrument().feedback = 5;
   s.click("patches/bank.opm", kLibrary);
@@ -1134,7 +1126,7 @@ void open_patches(Stage &s) {
     s.click("##open_patches");
     s.hover(name, "##Popup", nth);
   };
-  for (int nth = 0; nth < 4; ++nth) {
+  for (int nth = 0; nth < 3; ++nth) {
     row("##row", nth);
     s.shot("row " + std::to_string(nth));
     s.press(ImGuiKey_Escape);
@@ -1146,7 +1138,7 @@ void open_patches(Stage &s) {
   s.hold(false);
   s.leave();
   s.shot("closed");
-  for (int nth = 0; nth < 4; ++nth) {
+  for (int nth = 0; nth < 3; ++nth) {
     row("##row", nth);
     s.hold(true);
     s.hold(false);
@@ -1252,8 +1244,8 @@ void tour(Stage &s) {
   s.shot("menus");
   s.press(ImGuiKey_Escape);
   s.press(ImGuiKey_Escape);
-  s.app.state.open_preferences = true;
-  s.shot("preferences");
+  s.app.state.open_settings = true;
+  s.shot("settings");
   s.app.state.confirmation_state = {
       true, "You have unsaved changes. Do you want to discard them and exit?"};
   s.shot("dialog");
@@ -1309,8 +1301,8 @@ const Scene kScenes[] = {
     {"library drag", library_drag},
     {"patch lab", patch_lab, {1600, 1400}},
     {"patch lab settings", patch_lab_settings, {1600, 1400}},
-    {"preferences", preferences},
-    {"preference lists", preference_lists},
+    {"settings", settings},
+    {"settings lists", settings_lists},
     {"keyboard", keyboard},
     {"keyboard settings", keyboard_settings},
     {"sound", sound},

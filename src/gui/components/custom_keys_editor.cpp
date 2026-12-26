@@ -28,6 +28,14 @@ struct CustomKeysEditorState {
   std::size_t slot = 0;
   /// The places held when the editor last looked, to tell a key going down.
   std::array<bool, SDL_SCANCODE_COUNT> held{};
+  /// The layout and the frame the editor was last drawn with: a key waits only
+  /// while both go on.
+  TypingKeyboardLayout layout{};
+  int drawn = 0;
+
+  bool waits() const {
+    return waiting != Part::None && drawn >= ImGui::GetFrameCount() - 1;
+  }
 
   bool waits_for(Part part, std::size_t on_keyboard,
                  std::size_t on_slot = 0) const {
@@ -265,9 +273,7 @@ void octave_key_button(const char *id, int &stored_key,
 
 } // namespace
 
-void stop_custom_keys_capture() {
-  custom_keys_editor_state().waiting = CustomKeysEditorState::Part::None;
-}
+bool capturing_custom_key() { return custom_keys_editor_state().waits(); }
 
 void render_custom_keys_editor(UIPreferences &prefs,
                                TypingKeyboardLayout layout) {
@@ -279,6 +285,11 @@ void render_custom_keys_editor(UIPreferences &prefs,
   for (std::size_t i = 0; i < keyboards.size(); ++i) {
     fill_custom_typing_keys(*keyboards[i], standard[i]);
   }
+  if (!state.waits() || state.layout != layout) {
+    state.waiting = Part::None;
+  }
+  state.layout = layout;
+  state.drawn = ImGui::GetFrameCount();
   if (state.waiting != Part::None) {
     keep_typing_quiet();
   }

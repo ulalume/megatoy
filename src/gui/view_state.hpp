@@ -3,6 +3,7 @@
 #include "gui/components/about_dialog.hpp"
 #include "gui/components/midi_keyboard.hpp"
 #include "gui/components/patch_lab_window.hpp"
+#include "gui/components/patch_tree_cache.hpp"
 #include "patches/patch_document.hpp"
 #include "ym2612/operator_edit.hpp"
 #include "ym2612/patch.hpp"
@@ -97,6 +98,7 @@ struct SaveAsMenuPlace {
 
 /// What the library keeps while it is drawn, and between frames.
 struct LibraryState {
+  PatchTreeCache tree;
   /// What was asked for in the tree, done once the tree is no longer being
   /// drawn: it may rebuild the tree. Refers to entries by path only.
   std::function<void()> after_tree;

@@ -239,8 +239,8 @@ TEST_CASE("shortcuts close what has the keyboard and open a patch") {
   CHECK(!prefs.show_waveform);
 
   const auto a = app.open("patches/a.dmp");
-  press(ImGuiKey_N, "Preferences");
-  press(ImGuiKey_W, "Preferences");
+  press(ImGuiKey_N, "Elsewhere");
+  press(ImGuiKey_W, "Elsewhere");
   app.expect(R"(
 patches/a.dmp 1
 open "a" 1 patches/a.dmp

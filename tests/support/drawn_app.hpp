@@ -9,6 +9,8 @@
 #include "support/imgui_items.hpp"
 
 #include <initializer_list>
+#include <optional>
+#include <string_view>
 
 /// The app with its frames built but not shown, and a mouse and keys to use it
 /// with. One for each process: the system's menu bar keeps to the first app.
@@ -46,6 +48,20 @@ public:
     while (count-- > 0) {
       frame();
     }
+  }
+
+  /// The `nth` item called `name` in a window whose name has `window` in it, as
+  /// the last frame had it.
+  std::optional<ImRect> find_item(std::string_view name,
+                                  std::string_view window = "",
+                                  int nth = 0) const {
+    for (const ImGuiItem &item : imgui_items()) {
+      if (item.is(name) && item.rect.GetArea() > 0.0f &&
+          item.window.find(window) != std::string::npos && nth-- == 0) {
+        return item.rect;
+      }
+    }
+    return std::nullopt;
   }
 
   void point_at(ImVec2 position) {

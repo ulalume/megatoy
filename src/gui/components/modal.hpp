@@ -73,6 +73,10 @@ bool name_field(const char *label, const char *hint, std::string &name,
 /// goes.
 void warning_line(std::string_view message);
 
+/// Close at a dialog's right edge, which closes the popup. Returns whether it
+/// was pressed.
+bool close_button();
+
 enum class Answer { None, Cancel, Confirm };
 
 /// Cancel and the confirming button at a dialog's right edge, the popup closed

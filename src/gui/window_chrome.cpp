@@ -47,9 +47,8 @@ struct TrailingRooms {
 
 /**
  * Keeps the top right group's tabs in place: the editors', then the room
- * that pushes the rest to the bar's end, then the windows kept at the right
- * such as Preferences, the buttons such as New Patch, and the room for the
- * window's buttons outermost.
+ * that pushes the rest to the bar's end, then the buttons such as New Patch,
+ * and the room for the window's buttons outermost.
  */
 void arrange_top_right_tabs() {
   ImGuiDockNode *node = layouts::top_right_node();
@@ -63,10 +62,7 @@ void arrange_top_right_tabs() {
     if ((tab.Flags & ImGuiTabItemFlags_Trailing) == 0) {
       return tab.ID == rooms.stretch ? 2 : 1;
     }
-    if (tab.ID == rooms.buttons) {
-      return 5;
-    }
-    return tab.Window != nullptr ? 3 : 4;
+    return tab.ID == rooms.buttons ? 4 : 3;
   };
   ImVector<ImGuiTabItem> &tabs = node->TabBar->Tabs;
   const auto by_rank = [&rank](const ImGuiTabItem &a, const ImGuiTabItem &b) {
@@ -82,43 +78,15 @@ bool has_tab_bar(const ImGuiDockNode *node) {
          !node->IsHiddenTabBar();
 }
 
-/**
- * The colour of the divider between `left` and `right`, groups side by
- * side, while it is pointed at or held, as ImGui draws it: 0 at rest. ImGui
- * names a divider "##Splitter" under the split group's ID in the dock
- * space's window.
- */
-ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
-  const ImGuiDockNode *split = left.ParentNode;
-  while (split != nullptr) {
-    const ImGuiDockNode *above = &right;
-    while (above != nullptr && above != split) {
-      above = above->ParentNode;
-    }
-    if (above == split) {
-      break;
-    }
+/// The split whose divider stands between `left` and `right`, groups side by
+/// side.
+const ImGuiDockNode *split_between(const ImGuiDockNode &left,
+                                   ImGuiDockNode &right) {
+  ImGuiDockNode *split = left.ParentNode;
+  while (split != nullptr && !ImGui::DockNodeIsInHierarchyOf(&right, split)) {
     split = split->ParentNode;
   }
-  const ImGuiDockNode *root = split;
-  while (root != nullptr && root->ParentNode != nullptr) {
-    root = root->ParentNode;
-  }
-  if (split == nullptr || root == nullptr || root->HostWindow == nullptr) {
-    return 0;
-  }
-  const int split_id = static_cast<int>(split->ID);
-  const ImGuiID seed =
-      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID);
-  const ImGuiID id = ImHashStr("##Splitter", 0, seed);
-  const ImGuiContext &g = *GImGui;
-  if (g.ActiveId == id) {
-    return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
-  }
-  if (g.HoveredId == id) {
-    return ImGui::GetColorU32(ImGuiCol_SeparatorHovered);
-  }
-  return 0;
+  return split;
 }
 
 bool holds_library(const ImGuiDockNode *node) {
@@ -161,9 +129,11 @@ void draw_strip() {
                              ImVec2(node->Pos.x + node->Size.x, bottom),
                              color);
     if (i + 1 < nodes.size()) {
-      if (const ImU32 lit = divider_color(*node, *nodes[i + 1]); lit != 0) {
-        draw_list->AddRectFilled(ImVec2(node->Pos.x + node->Size.x, top),
-                                 ImVec2(nodes[i + 1]->Pos.x, bottom), lit);
+      if (const auto *split = split_between(*node, *nodes[i + 1])) {
+        layouts::light_divider(*draw_list,
+                               ImRect(node->Pos.x + node->Size.x, top,
+                                      nodes[i + 1]->Pos.x, bottom),
+                               *split);
       }
     }
   }
@@ -460,7 +430,10 @@ void keep_leading_room() {
   if (width <= 0.0f || !has_tab_bar(node)) {
     return;
   }
-  const float room = ImGui::GetMainViewport()->Pos.x + width - node->Pos.x;
+  // The next button starts where they end, as the library's first one does.
+  const float room = ImGui::GetMainViewport()->Pos.x + width -
+                     node->TabBar->BarRect.Min.x -
+                     ImGui::GetStyle().ItemInnerSpacing.x;
   tab_bar_spacer(node, kLeadingRoom, ImGuiTabItemFlags_Leading, room);
 }
 

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <utility>
 #include <vector>
 
 namespace ui {
@@ -29,12 +30,19 @@ bool clicked_outside() {
                                  ImGuiHoveredFlags_AllowWhenBlockedByPopup);
 }
 
+/// Whether the modal itself has the focus and had it when last drawn: Escape
+/// closes what stands over it before it is drawn. Nor does the press that
+/// opened it close it.
+bool answers() {
+  const bool now =
+      ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows |
+                             ImGuiFocusedFlags_NoPopupHierarchy);
+  bool *before = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("focused"));
+  return std::exchange(*before, now) && now && !ImGui::IsWindowAppearing();
+}
+
 bool should_dismiss(ModalDismiss dismiss) {
-  if (dismiss == ModalDismiss::None) {
-    return false;
-  }
-  // Stacked modals all draw; only the focused one should answer.
-  if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+  if (!answers() || dismiss == ModalDismiss::None) {
     return false;
   }
   if (escape_pressed()) {
@@ -52,7 +60,7 @@ ModalScope begin_modal(const char *title, ModalDismiss dismiss, float width,
   // ImGui clamps neither an explicit size nor auto-resize to the viewport,
   // and buttons past the bottom edge cannot be reached.
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
-  const ImVec2 margin = ui::scale::px(ImVec2(48.0f, 48.0f));
+  const ImVec2 margin = ui::scale::px(ImVec2(16.0f, 48.0f));
   ImGui::SetNextWindowSizeConstraints(
       ImVec2(0.0f, 0.0f),
       ImVec2(std::max(viewport->WorkSize.x - margin.x, ui::scale::px(240.0f)),
@@ -160,6 +168,15 @@ void align_buttons_right(std::initializer_list<float> widths) {
   if (offset > 0.0f) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
   }
+}
+
+bool close_button() {
+  align_buttons_right({dialog_button_width()});
+  if (!ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
+    return false;
+  }
+  ImGui::CloseCurrentPopup();
+  return true;
 }
 
 Answer answer_buttons(const char *confirm_label, bool can_confirm) {

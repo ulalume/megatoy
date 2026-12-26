@@ -1,13 +1,10 @@
-#include "preferences.hpp"
+#include "settings_dialog.hpp"
 #include "app/library_actions.hpp"
 #include "app/services.hpp"
-#include "gui/app_window.hpp"
-#include "gui/areas.hpp"
 #include "gui/components/custom_keys_editor.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
-#include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/styles/theme.hpp"
 #include "gui/ui_context.hpp"
@@ -15,16 +12,15 @@
 #include "gui/window_chrome.hpp"
 #include "gui/window_title.hpp"
 #include "midi/midi_backend.hpp"
+#include "modal.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/system_text.hpp"
 #include "side_list.hpp"
-#include "view_patch_drop.hpp"
 #include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 #include <algorithm>
 #include <cmath>
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <optional>
 #include <string>
 #include <utility>
@@ -279,16 +275,12 @@ void render_keyboard_page(UIPreferences &ui_prefs) {
   static constexpr TypingKeyboardLayout kLayouts[] = {
       TypingKeyboardLayout::OneKeyboard, TypingKeyboardLayout::TwoKeyboards};
   auto layout = clamp_layout_pref(ui_prefs.midi_keyboard_layout);
-  if (choice_combo("Layout", layout, kLayouts, [](TypingKeyboardLayout choice) {
-        return choice == TypingKeyboardLayout::OneKeyboard ? "One Keyboard"
-                                                           : "Two Keyboards";
-      })) {
-    stop_custom_keys_capture();
-  }
+  choice_combo("Layout", layout, kLayouts, [](TypingKeyboardLayout choice) {
+    return choice == TypingKeyboardLayout::OneKeyboard ? "One Keyboard"
+                                                       : "Two Keyboards";
+  });
   ui_prefs.midi_keyboard_layout = static_cast<int>(layout);
-  if (ImGui::Checkbox("Use custom keys", &ui_prefs.midi_keyboard_custom_keys)) {
-    stop_custom_keys_capture();
-  }
+  ImGui::Checkbox("Use custom keys", &ui_prefs.midi_keyboard_custom_keys);
   if (ui_prefs.midi_keyboard_custom_keys) {
     ImGui::Spacing();
     render_custom_keys_editor(ui_prefs, layout);
@@ -297,46 +289,35 @@ void render_keyboard_page(UIPreferences &ui_prefs) {
 
 } // namespace
 
-void render_preferences_window(const char *title, UiContext &ctx) {
+bool begin_settings_dialog(UiContext &ctx) {
   auto &state = ctx.state;
-  const bool open_sound_tab =
-      std::exchange(state.open_sound_preferences, false);
-  const bool focus =
-      std::exchange(state.open_preferences, false) || open_sound_tab;
-
-  ImGui::SetNextWindowSize(ui::scale::px(ImVec2(480, 260)),
-                           ImGuiCond_FirstUseEver);
-  if (focus) {
-    ImGui::SetNextWindowFocus();
+  const bool open_sound_page = std::exchange(state.open_sound_settings, false);
+  if ((std::exchange(state.open_settings, false) || open_sound_page) &&
+      ImGui::GetTopMostPopupModal() == nullptr) {
+    ImGui::OpenPopup(SETTINGS_TITLE);
+  }
+  // Escape is first for the custom key that waits for a press.
+  const auto dialog =
+      begin_modal(SETTINGS_TITLE,
+                  capturing_custom_key() ? ModalDismiss::None
+                                         : ModalDismiss::EscapeOrOutsideClick,
+                  720.0f, 480.0f);
+  if (!dialog.visible) {
+    return false;
   }
 
-  // A tab of its own at the right end of the top right group, which stays
-  // there.
-  areas::keep_in_area(areas::Area::Main, title, 0, 0,
-                      ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoReorder);
-  if (ImGuiDockNode *corner = layouts::top_right_node();
-      corner != nullptr && !areas::holds_side_view(*corner)) {
-    const ImGuiWindow *window = ImGui::FindWindowByName(title);
-    if (window != nullptr && window->DockId != corner->ID) {
-      ImGui::SetNextWindowDockID(corner->ID, ImGuiCond_Always);
-    }
-  }
-  const bool visible =
-      ui::begin_window(title, nullptr, ImGuiWindowFlags_NoMove);
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", PREFERENCES_TITLE);
-  }
-  if (visible) {
-    static constexpr const char *kPages[] = {"Appearance", "Library", "Editor",
-                                             "Sound",      "MIDI",    "Keyboard"};
+  const float close_row = ImGui::GetFrameHeightWithSpacing() +
+                          ImGui::GetStyle().ItemSpacing.y +
+                          ImGui::GetStyle().SeparatorSize;
+  if (ImGui::BeginChild("##settings", ImVec2(0.0f, -close_row))) {
+    static constexpr const char *kPages[] = {
+        "Appearance", "Library", "Editor", "Sound", "MIDI", "Keyboard"};
     constexpr int kSoundPage = 3;
-    const int page = side_list("##preference_pages", kPages,
-                               open_sound_tab ? kSoundPage : -1);
+    const int page = side_list("##settings_pages", kPages,
+                               open_sound_page ? kSoundPage : -1);
     // Each page scrolls on its own, beside the list, and keeps its own place.
-    // MIDI in particular is taller than the window once a few devices show
-    // up.
     ImGui::PushID(page);
-    if (ImGui::BeginChild("##preference_page")) {
+    if (ImGui::BeginChild("##settings_page")) {
       switch (page) {
       case 0:
         render_appearance_page(ctx);
@@ -362,8 +343,14 @@ void render_preferences_window(const char *title, UiContext &ctx) {
     ImGui::EndChild();
     ImGui::PopID();
   }
+  ImGui::EndChild();
 
-  view_patch_drop_target();
-  ImGui::End();
+  ImGui::Separator();
+  if (close_button() || dialog.dismissed) {
+    end_modal();
+    return false;
+  }
+  return true;
 }
+
 } // namespace ui

@@ -33,10 +33,9 @@ bool holds_side_view(const ImGuiDockNode &node);
 /// other windows, to splitting and to pulling its tabs out. A main view
 /// floating or docked outside the main area goes back to `main_dock_id`, or to
 /// the area's central group when that is 0. `node_flags` are added to the
-/// view's group, and `tab_flags` to its tab.
+/// view's group.
 void keep_in_area(Area area, const char *window_name,
-                  unsigned int node_flags = 0, unsigned int main_dock_id = 0,
-                  unsigned int tab_flags = 0);
+                  unsigned int node_flags = 0, unsigned int main_dock_id = 0);
 
 /**
  * Closes the central group of the main area once it holds no view and was

@@ -18,7 +18,6 @@
 #include <cfloat>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,13 +39,11 @@ std::string document_tab_label(const patches::PatchSession &session,
          document_label(document);
 }
 
-/// A row of the list of the editors' tabs: an open document, or Preferences
-/// when no document is given.
+/// A row of the list of the editors' tabs, an open document's.
 struct ListedTab {
-  std::optional<patches::DocumentId> document;
+  patches::DocumentId document = 0;
   ImGuiWindow *window = nullptr;
   const char *icon = nullptr;
-  float icon_scale = 1.0f;
   bool icon_muted = false;
   std::string name;
   bool active = false;
@@ -58,14 +55,8 @@ struct ListedTab {
   int order = 0;
 };
 
-/// The Preferences window.
-ImGuiWindow *preferences_window() {
-  static const std::string id = panel_window_id(PREFERENCES_TITLE);
-  return ImGui::FindWindowByName(id.c_str());
-}
-
-/// The open documents and Preferences in the order their tabs show: dock
-/// node by dock node from the top left, then along each node's tabs.
+/// The open documents in the order their tabs show: dock node by dock node
+/// from the top left, then along each node's tabs.
 std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
   const auto &session = ctx.services.patch_session;
   std::vector<ListedTab> tabs;
@@ -76,7 +67,6 @@ std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
                     .window = ImGui::FindWindowByName(
                         document_window_title(ctx, *document).c_str()),
                     .icon = icon,
-                    .icon_scale = ui::kPatchRowIconScale,
                     .icon_muted = std::string_view(icon) ==
                                   patches::instrument_icons::none_glyph(),
                     .name = document_label(*document),
@@ -84,11 +74,6 @@ std::vector<ListedTab> tabs_in_order(UiContext &ctx) {
                     .preview = !document->pinned(),
                     .modified = document->is_modified(),
                     .closable = session.can_close_document(document->id())});
-  }
-  if (ImGuiWindow *window = preferences_window()) {
-    tabs.push_back({.window = window,
-                    .icon = PREFERENCES_ICON,
-                    .name = PREFERENCES_TITLE});
   }
   for (ListedTab &tab : tabs) {
     ImGuiDockNode *node =
@@ -180,7 +165,7 @@ bool listed_row_selectable(const ListedTab &row, float width, bool &close) {
                      row.icon_muted ? ImGui::GetColorU32(styles::color(
                                           styles::MegatoyCol::TextMuted))
                                     : text,
-                     row.icon_scale);
+                     ui::kPatchRowIconScale);
   // Cut short when the row has no room for all of it.
   const ImVec2 name_pos(pos.x + listed_name_offset(),
                         pos.y + (height - ImGui::GetTextLineHeight()) * 0.5f);
@@ -206,14 +191,14 @@ bool listed_row_selectable(const ListedTab &row, float width, bool &close) {
   return chosen;
 }
 
-/// A button at the left of the editors' tabs listing every open patch and
-/// Preferences, those the bar has no room for too.
+/// A button at the left of the editors' tabs listing every open patch, those
+/// the bar has no room for too.
 void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
   static const ImGuiID popup_id = ImHashStr("##open_patches");
   static bool open_at_press = false;
-  const auto button =
-      folded_tab_button(node, "##open_patches", ICON_MEGATOY_ANGLE_DOWN,
-                        "Open Patches", /*filled=*/false);
+  const auto button = folded_tab_button(
+      node, "##open_patches", ICON_MEGATOY_ANGLE_DOWN, "Open Patches",
+      ImGui::IsPopupOpen(popup_id, ImGuiPopupFlags_None));
   if (!button) {
     return;
   }
@@ -250,20 +235,15 @@ void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
                 ImGui::GetStyle().ItemInnerSpacing.x + ui::patch_row_height(),
             room);
   for (const auto &tab : tabs) {
-    ImGui::PushID(tab.document ? static_cast<int>(*tab.document) : -1);
+    ImGui::PushID(static_cast<int>(tab.document));
     bool close = false;
     const bool chosen = listed_row_selectable(tab, width, close);
     ImGui::PopID();
-    if (tab.document) {
-      if (close) {
-        app::request_close_document(ctx, *tab.document);
-      } else if (chosen) {
-        app::activate_document(ctx, *tab.document);
-        app::reveal_document(ctx, *tab.document);
-      }
-    } else if (chosen && tab.window != nullptr) {
-      bring_window_forward(tab.window);
-      ImGui::FocusWindow(tab.window);
+    if (close) {
+      app::request_close_document(ctx, tab.document);
+    } else if (chosen) {
+      app::activate_document(ctx, tab.document);
+      app::reveal_document(ctx, tab.document);
     }
   }
   ImGui::EndPopup();
@@ -309,7 +289,7 @@ void render_patch_editor_tab_buttons(UiContext &ctx) {
   static bool new_patch_pressed = false;
   const auto new_patch = tab_bar_button(
       layouts::top_right_node(), "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
-      ImGuiTabItemFlags_Trailing, unshown_tab_height());
+      ImGuiTabItemFlags_Trailing);
   if (folded_tab_button_clicked(new_patch, new_patch_pressed)) {
     app::new_patch(ctx);
   }
