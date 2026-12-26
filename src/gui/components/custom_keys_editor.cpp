@@ -265,6 +265,11 @@ void octave_key_button(const char *id, int &stored_key,
 
 } // namespace
 
+bool capturing_custom_key() {
+  return custom_keys_editor_state().waiting !=
+         CustomKeysEditorState::Part::None;
+}
+
 void stop_custom_keys_capture() {
   custom_keys_editor_state().waiting = CustomKeysEditorState::Part::None;
 }

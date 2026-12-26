@@ -158,8 +158,6 @@ void build_default_layout(unsigned int dockspace_id) {
       dock_main_id, ImGuiDir_Left, kLeftColumnShare, nullptr, &dock_main_id);
   columns = {};
 
-  // This ImGui version clears DockOrder in DockBuilderDockWindow; render_all
-  // submits these windows in the same editor-then-Preferences tab order.
   ImGui::DockBuilderDockWindow(
       patch_editor_window_title(PATCH_EDITOR_TITLE, 1).c_str(), dock_main_id);
   // The other documents' editor windows join the first as tabs, those only
@@ -180,7 +178,6 @@ void build_default_layout(unsigned int dockspace_id) {
       settings->DockId = dock_main_id;
     }
   }
-  ImGui::DockBuilderDockWindow(ui::PREFERENCES_TITLE, dock_main_id);
   ImGui::DockBuilderDockWindow(ui::LIBRARY_ID, dock_id_left);
 
   ImGui::DockBuilderDockWindow(ui::SOFT_KEYBOARD_TITLE, doc_id_down);

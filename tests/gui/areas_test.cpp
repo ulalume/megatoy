@@ -41,7 +41,6 @@ TEST_CASE("every view has its area") {
   using ui::areas::Area;
   using ui::areas::area_of;
   CHECK(area_of(ui::LIBRARY_ID) == Area::Sidebar);
-  CHECK(area_of(ui::PREFERENCES_TITLE) == Area::Main);
   CHECK(area_of(ui::patch_editor_window_title("bass", 1)) == Area::Main);
   CHECK(area_of(ui::patch_editor_window_title("bass", 3)) == Area::Main);
   CHECK(area_of(ui::WAVEFORM_TITLE) == Area::FooterLeft);
@@ -77,7 +76,6 @@ TEST_CASE("saved layout accepts main splits and shared side tabs") {
                               &second_main);
   ImGui::DockBuilderDockWindow("Warm###Patch Editor", first_main);
   ImGui::DockBuilderDockWindow("Cold###Patch Editor 2", second_main);
-  ImGui::DockBuilderDockWindow(ui::PREFERENCES_TITLE, second_main);
   ImGui::DockBuilderDockWindow("Debug", second_main);
   CHECK(ui::areas::layout_fits_areas());
 }
@@ -85,9 +83,9 @@ TEST_CASE("saved layout accepts main splits and shared side tabs") {
 TEST_CASE("saved layout rejects mixed areas and separate side tabs") {
   TestEnvironment env;
   env.dock_side_views();
-  ImGui::DockBuilderDockWindow(ui::PREFERENCES_TITLE, env.left);
+  ImGui::DockBuilderDockWindow(ui::PATCH_EDITOR_TITLE, env.left);
   CHECK(!ui::areas::layout_fits_areas());
-  ImGui::DockBuilderDockWindow(ui::PREFERENCES_TITLE, env.main);
+  ImGui::DockBuilderDockWindow(ui::PATCH_EDITOR_TITLE, env.main);
   CHECK(ui::areas::layout_fits_areas());
   ImGuiID first_footer = 0;
   ImGuiID second_footer = 0;

@@ -1,30 +1,25 @@
 #include "preferences.hpp"
 #include "app/library_actions.hpp"
 #include "app/services.hpp"
-#include "gui/app_window.hpp"
-#include "gui/areas.hpp"
 #include "gui/components/custom_keys_editor.hpp"
 #include "gui/components/menu_rows.hpp"
 #include "gui/gui_manager.hpp"
 #include "gui/input/typing_keyboard_layout.hpp"
-#include "gui/layouts.hpp"
 #include "gui/styles/megatoy_style.hpp"
 #include "gui/styles/theme.hpp"
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_chrome.hpp"
-#include "gui/window_title.hpp"
 #include "midi/midi_backend.hpp"
+#include "modal.hpp"
 #include "platform/platform_config.hpp"
 #include "platform/system_text.hpp"
 #include "side_list.hpp"
-#include "view_patch_drop.hpp"
 #include "ym2612/envelope_curve.hpp"
 #include "ym2612/note.hpp"
 #include <algorithm>
 #include <cmath>
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <optional>
 #include <string>
 #include <utility>
@@ -297,44 +292,42 @@ void render_keyboard_page(UIPreferences &ui_prefs) {
 
 } // namespace
 
-void render_preferences_window(const char *title, UiContext &ctx) {
+bool begin_preferences_dialog(UiContext &ctx) {
+  // An ID of its own: layouts saved while Preferences was a docked window have
+  // a place for that one.
+  constexpr const char *kTitle = "Preferences###PreferencesDialog";
   auto &state = ctx.state;
-  const bool open_sound_tab =
+  const bool open_sound_page =
       std::exchange(state.open_sound_preferences, false);
-  const bool focus =
-      std::exchange(state.open_preferences, false) || open_sound_tab;
-
-  ImGui::SetNextWindowSize(ui::scale::px(ImVec2(480, 260)),
-                           ImGuiCond_FirstUseEver);
-  if (focus) {
-    ImGui::SetNextWindowFocus();
+  if ((std::exchange(state.open_preferences, false) || open_sound_page) &&
+      ImGui::GetTopMostPopupModal() == nullptr) {
+    ImGui::OpenPopup(kTitle);
+  }
+  // Escape is first for the custom key that waits for a press.
+  const auto dialog =
+      begin_modal(kTitle,
+                  capturing_custom_key() ? ModalDismiss::None
+                                         : ModalDismiss::EscapeOrOutsideClick,
+                  720.0f, 480.0f);
+  if (!dialog.visible) {
+    stop_custom_keys_capture();
+    return false;
   }
 
-  // A tab of its own at the right end of the top right group, which stays
-  // there.
-  areas::keep_in_area(areas::Area::Main, title, 0, 0,
-                      ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoReorder);
-  if (ImGuiDockNode *corner = layouts::top_right_node();
-      corner != nullptr && !areas::holds_side_view(*corner)) {
-    const ImGuiWindow *window = ImGui::FindWindowByName(title);
-    if (window != nullptr && window->DockId != corner->ID) {
-      ImGui::SetNextWindowDockID(corner->ID, ImGuiCond_Always);
-    }
-  }
-  const bool visible =
-      ui::begin_window(title, nullptr, ImGuiWindowFlags_NoMove);
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("%s", PREFERENCES_TITLE);
-  }
-  if (visible) {
+  const float close_row = ImGui::GetStyle().ItemSpacing.y * 2.0f +
+                          ImGui::GetStyle().SeparatorSize +
+                          ImGui::GetFrameHeight();
+  if (ImGui::BeginChild("##preferences", ImVec2(0.0f, -close_row))) {
     static constexpr const char *kPages[] = {"Appearance", "Library", "Editor",
                                              "Sound",      "MIDI",    "Keyboard"};
     constexpr int kSoundPage = 3;
+    constexpr int kKeyboardPage = 5;
     const int page = side_list("##preference_pages", kPages,
-                               open_sound_tab ? kSoundPage : -1);
+                               open_sound_page ? kSoundPage : -1);
+    if (page != kKeyboardPage) {
+      stop_custom_keys_capture();
+    }
     // Each page scrolls on its own, beside the list, and keeps its own place.
-    // MIDI in particular is taller than the window once a few devices show
-    // up.
     ImGui::PushID(page);
     if (ImGui::BeginChild("##preference_page")) {
       switch (page) {
@@ -362,8 +355,14 @@ void render_preferences_window(const char *title, UiContext &ctx) {
     ImGui::EndChild();
     ImGui::PopID();
   }
+  ImGui::EndChild();
 
-  view_patch_drop_target();
-  ImGui::End();
+  ImGui::Separator();
+  align_buttons_right({dialog_button_width()});
+  if (ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
+    ImGui::CloseCurrentPopup();
+  }
+  return true;
 }
+
 } // namespace ui

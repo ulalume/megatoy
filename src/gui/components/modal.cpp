@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <utility>
 #include <vector>
 
 namespace ui {
@@ -23,14 +24,26 @@ bool escape_pressed() {
 
 bool clicked_outside() {
   // The modal swallows everything behind it, so it has to notice for itself
-  // that it is not the window under the cursor.
+  // that it is not the window under the cursor. The press that opened it is not
+  // one outside it.
   return ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+         !ImGui::IsWindowAppearing() &&
          !ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows |
                                  ImGuiHoveredFlags_AllowWhenBlockedByPopup);
 }
 
+/// Whether a popup stands over the modal, a list of its own or another dialog,
+/// or stood there until this frame: Escape closes that one before the modal
+/// is drawn.
+bool covered() {
+  const ImGuiContext &g = *GImGui;
+  bool *covered = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("covered"));
+  const bool now = g.OpenPopupStack.Size > g.BeginPopupStack.Size;
+  return std::exchange(*covered, now) || now;
+}
+
 bool should_dismiss(ModalDismiss dismiss) {
-  if (dismiss == ModalDismiss::None) {
+  if (covered() || dismiss == ModalDismiss::None) {
     return false;
   }
   // Stacked modals all draw; only the focused one should answer.

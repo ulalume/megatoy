@@ -1125,7 +1125,6 @@ void documents(Stage &s) {
 }
 
 void open_patches(Stage &s) {
-  s.app.state.open_preferences = true;
   s.open("patches/Bass/pluck.dmp");
   s.instrument().feedback = 5;
   s.click("patches/bank.opm", kLibrary);
@@ -1134,7 +1133,7 @@ void open_patches(Stage &s) {
     s.click("##open_patches");
     s.hover(name, "##Popup", nth);
   };
-  for (int nth = 0; nth < 4; ++nth) {
+  for (int nth = 0; nth < 3; ++nth) {
     row("##row", nth);
     s.shot("row " + std::to_string(nth));
     s.press(ImGuiKey_Escape);
@@ -1146,7 +1145,7 @@ void open_patches(Stage &s) {
   s.hold(false);
   s.leave();
   s.shot("closed");
-  for (int nth = 0; nth < 4; ++nth) {
+  for (int nth = 0; nth < 3; ++nth) {
     row("##row", nth);
     s.hold(true);
     s.hold(false);

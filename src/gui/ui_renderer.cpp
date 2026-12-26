@@ -10,6 +10,7 @@
 #include "gui/components/footer_bar.hpp"
 #include "gui/components/main_menu.hpp"
 #include "gui/components/midi_keyboard.hpp"
+#include "gui/components/modal.hpp"
 #include "gui/components/patch_drop.hpp"
 #include "gui/components/patch_editor.hpp"
 #include "gui/components/patch_editor_tabs.hpp"
@@ -67,14 +68,19 @@ void render_all(UiContext &ctx) {
   render_main_menu(ctx);
   render_footer_bar(ctx);
   render_patch_drop_feedback(ctx);
-  render_confirmation_dialog(ctx);
   render_patch_duplicate_dialog(ctx);
+  // The dialogs Preferences leads to stand over it while it is open.
+  const bool over_preferences = begin_preferences_dialog(ctx);
+  render_confirmation_dialog(ctx);
 #if defined(__EMSCRIPTEN__)
   render_folder_import_ui();
   render_awaited_flush_ui();
 #else
   render_folder_scan_dialog();
 #endif
+  if (over_preferences) {
+    end_modal();
+  }
   render_patch_editors(ctx);
   // Each panel's title in full and as its icon alone, for a narrow window.
   struct PanelTitle {
@@ -89,15 +95,12 @@ void render_all(UiContext &ctx) {
     }
   };
   static const PanelTitle library(LIBRARY_ICON, LIBRARY_TITLE, LIBRARY_ID);
-  static const PanelTitle preferences(PREFERENCES_ICON, PREFERENCES_TITLE);
   static const PanelTitle soft_keyboard(SOFT_KEYBOARD_ICON,
                                         SOFT_KEYBOARD_TITLE);
   static const PanelTitle patch_lab(PATCH_LAB_ICON, PATCH_LAB_TITLE);
   static const PanelTitle waveform(WAVEFORM_ICON, WAVEFORM_TITLE);
   window_chrome::keep_leading_room();
   render_patch_selector(library.get(), ctx);
-  // Preferences keeps its icon alone, at the window's top right.
-  render_preferences_window(preferences.icon.c_str(), ctx);
   render_midi_keyboard(soft_keyboard.get(), ctx);
   render_patch_lab(patch_lab.get(), ctx);
   render_waveform(waveform.get(), ctx);

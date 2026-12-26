@@ -10,6 +10,9 @@ namespace ui {
 void render_custom_keys_editor(UIPreferences &prefs,
                                TypingKeyboardLayout layout);
 
+/// Whether a key in it waits for a press.
+bool capturing_custom_key();
+
 /// The key in it that waits for a press waits no longer, as when its keyboard
 /// goes.
 void stop_custom_keys_capture();

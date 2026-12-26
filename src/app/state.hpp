@@ -30,7 +30,7 @@ struct AppState {
   bool exit_requested = false;
 
   bool open_add_folder_dialog = false;
-  /// Raised to bring up Preferences on its Sound tab.
+  /// Raised to bring up Preferences on its Sound page.
   bool open_sound_preferences = false;
   bool open_preferences = false;
   bool open_about = false;

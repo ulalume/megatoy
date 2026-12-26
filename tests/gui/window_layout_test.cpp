@@ -2,6 +2,9 @@
 #include "gui/window_title.hpp"
 #include "support/drawn_app.hpp"
 
+#include <string>
+#include <string_view>
+
 namespace {
 
 struct Screen : DrawnApp {
@@ -37,6 +40,31 @@ struct Screen : DrawnApp {
     ImGui::GetIO().DisplaySize.x = width;
     frames(4);
   }
+
+  /// The `nth` item called `name` in a window whose name has `window` in it, as
+  /// the last frame had it.
+  ImRect find(std::string_view name, std::string_view window, int nth) const {
+    for (const ImGuiItem &item : imgui_items()) {
+      if (item.is(name) && item.rect.GetArea() > 0.0f &&
+          item.window.find(window) != std::string::npos && nth-- == 0) {
+        return item.rect;
+      }
+    }
+    CHECK(false);
+    return {};
+  }
+  void click_at(ImVec2 at) {
+    point_at(at);
+    hold(true);
+    hold(false);
+    frames(2);
+  }
+  void click(std::string_view name, std::string_view window, int nth = 0) {
+    click_at(find(name, window, nth).GetCenter());
+  }
+
+  /// How many popups are open, one over the other.
+  int popups() const { return GImGui->OpenPopupStack.Size; }
 };
 
 TEST_CASE("the library and the waveform are equally wide") {
@@ -94,6 +122,70 @@ TEST_CASE("the library and the waveform are equally wide") {
   CHECK(screen.waveform() == 450.0f);
   screen.resize(1200.0f);
   check_widths(380.0f);
+}
+
+TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
+  Screen screen;
+  auto &state = screen.app.state;
+  constexpr const char *kPreferences = "###PreferencesDialog";
+  const ImVec2 outside(20.0f, 400.0f);
+  const auto open = [&] {
+    screen.click("##preferences_button", "##footer_bar");
+    CHECK(screen.popups() == 1);
+  };
+
+  open();
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 0);
+  open();
+  screen.click_at(outside);
+  CHECK(screen.popups() == 0);
+  open();
+  screen.click("Close", kPreferences);
+  CHECK(screen.popups() == 0);
+
+  // A list in it takes Escape and a click outside first.
+  open();
+  for (const bool escape : {true, false}) {
+    screen.click("Theme", kPreferences);
+    CHECK(screen.popups() == 2);
+    if (escape) {
+      screen.press(ImGuiKey_Escape);
+    } else {
+      screen.click_at(outside);
+    }
+    CHECK(screen.popups() == 1);
+  }
+
+  // So does a custom key that waits for a press, while its page shows.
+  screen.prefs.midi_keyboard_custom_keys = true;
+  screen.click("##page", kPreferences, 5);
+  screen.click("##piano", kPreferences);
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 1);
+  screen.click("##page", kPreferences, 0);
+
+  const auto ask = [&] {
+    state.danger_confirmation = {"Remove Folder?", "Remove it?", "Remove",
+                                 [] {}};
+    screen.frames(3);
+  };
+  ask();
+  CHECK(screen.popups() == 2);
+  screen.press(ImGuiKey_Escape);
+  CHECK(!state.danger_confirmation);
+  CHECK(screen.popups() == 1);
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 0);
+
+  // It does not open over another dialog.
+  ask();
+  state.open_preferences = true;
+  screen.frames(3);
+  CHECK(screen.popups() == 1);
+  screen.press(ImGuiKey_Escape);
+  CHECK(!state.danger_confirmation);
+  CHECK(screen.popups() == 0);
 }
 
 } // namespace

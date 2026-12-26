@@ -47,9 +47,8 @@ struct TrailingRooms {
 
 /**
  * Keeps the top right group's tabs in place: the editors', then the room
- * that pushes the rest to the bar's end, then the windows kept at the right
- * such as Preferences, the buttons such as New Patch, and the room for the
- * window's buttons outermost.
+ * that pushes the rest to the bar's end, then the buttons such as New Patch,
+ * and the room for the window's buttons outermost.
  */
 void arrange_top_right_tabs() {
   ImGuiDockNode *node = layouts::top_right_node();
@@ -63,10 +62,7 @@ void arrange_top_right_tabs() {
     if ((tab.Flags & ImGuiTabItemFlags_Trailing) == 0) {
       return tab.ID == rooms.stretch ? 2 : 1;
     }
-    if (tab.ID == rooms.buttons) {
-      return 5;
-    }
-    return tab.Window != nullptr ? 3 : 4;
+    return tab.ID == rooms.buttons ? 4 : 3;
   };
   ImVector<ImGuiTabItem> &tabs = node->TabBar->Tabs;
   const auto by_rank = [&rank](const ImGuiTabItem &a, const ImGuiTabItem &b) {
