@@ -62,8 +62,8 @@ unsigned int divider_color(const ImGuiDockNode &split);
 /// the two included, while it is lit. Called as the frame ends.
 void draw_column_divider();
 
-/// Whether the library's divider was let go far enough in to close it since
-/// this was last asked.
-bool take_library_dragged_shut();
+/// Whether the library's and the waveform's divider was let go far enough in to
+/// close them since this was last asked.
+bool take_column_dragged_shut();
 
 } // namespace ui::layouts

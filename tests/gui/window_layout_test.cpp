@@ -93,7 +93,7 @@ TEST_CASE("the library and the waveform are equally wide") {
   check_widths(350.0f);
 
   // Let go, they leave the least widths to either side.
-  screen.drag_divider(ui::WAVEFORM_TITLE, 60.0f);
+  screen.drag_divider(ui::WAVEFORM_TITLE, 150.0f);
   check_widths(least);
   screen.drag_divider(ui::LIBRARY_ID, 1100.0f);
   check_widths(900.0f);
@@ -112,13 +112,16 @@ TEST_CASE("the library and the waveform are equally wide") {
   screen.frames(1);
   check_widths(380.0f);
 
-  // The library dragged shut comes back as wide as it was.
-  screen.drag_divider(ui::LIBRARY_ID, 50.0f);
-  CHECK(!prefs.show_patch_selector);
-  CHECK(screen.waveform() == 380.0f);
-  prefs.show_patch_selector = true;
-  screen.frames(3);
-  check_widths(380.0f);
+  // Dragged shut by either's divider they both close, and come back as wide as
+  // they were.
+  for (const char *id : {ui::LIBRARY_ID, ui::WAVEFORM_TITLE}) {
+    screen.drag_divider(id, 50.0f);
+    CHECK(!prefs.show_patch_selector);
+    CHECK(!prefs.show_waveform);
+    prefs.show_patch_selector = prefs.show_waveform = true;
+    screen.frames(3);
+    check_widths(380.0f);
+  }
 
   // They narrow before the rest as the window does, and come back with it.
   screen.resize(1000.0f);

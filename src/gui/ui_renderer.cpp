@@ -100,6 +100,10 @@ void render_all(UiContext &ctx) {
   static const PanelTitle patch_lab(PATCH_LAB_ICON, PATCH_LAB_TITLE);
   static const PanelTitle waveform(WAVEFORM_ICON, WAVEFORM_TITLE);
   window_chrome::keep_leading_room();
+  if (layouts::take_column_dragged_shut()) {
+    ctx.state.prefs.show_patch_selector = false;
+    ctx.state.prefs.show_waveform = false;
+  }
   render_patch_selector(library.get(), ctx);
   render_midi_keyboard(soft_keyboard.get(), ctx);
   render_patch_lab(patch_lab.get(), ctx);

@@ -255,9 +255,6 @@ void render_patch_selector(const char *title, UiContext &ctx) {
     render_folded_patch_selector(ctx);
     return;
   }
-  if (layouts::take_library_dragged_shut()) {
-    prefs.show_patch_selector = false;
-  }
   if (!prefs.show_patch_selector) {
     render_closed_patch_selector(ctx);
     return;

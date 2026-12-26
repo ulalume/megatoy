@@ -19,12 +19,12 @@ namespace {
 
 constexpr float kEditorMinWidth = 300.0f;
 constexpr float kBrowserMinWidth = 210.0f;
-// The library let go narrower than this by its divider closes.
-constexpr float kBrowserCloseWidth = 120.0f;
+// The library and the waveform let go narrower than this by a divider close.
+constexpr float kColumnCloseWidth = 120.0f;
 
-/// Set as the library's divider is let go narrow enough to close it, until
-/// take_library_dragged_shut.
-bool library_dragged_shut = false;
+/// Set as either's divider is let go narrow enough to close them, until
+/// take_column_dragged_shut.
+bool column_dragged_shut = false;
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
@@ -379,7 +379,7 @@ void fit_columns_to_width() {
     }
     // ImGui moves the divider held; the other row's is put at the same place
     // for the same frame. Only once let go do the least widths hold, and does
-    // the library's divider close the library.
+    // the column close.
     if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
       const float least_held = g.Style.WindowMinSize.x;
       give(row == library ? waveform : library,
@@ -389,11 +389,11 @@ void fit_columns_to_width() {
       return;
     }
     const float left = row->ChildNodes[0]->Size.x;
-    if (row == library && left < ui::scale::px(kBrowserCloseWidth)) {
-      library_dragged_shut = true;
-    } else {
-      take(left);
+    if (left < ui::scale::px(kColumnCloseWidth)) {
+      column_dragged_shut = true;
+      return;
     }
+    take(left);
   }
   const float left =
       std::round(ImMax(least, ImMin(columns.left, total - columns.right)));
@@ -403,8 +403,8 @@ void fit_columns_to_width() {
 
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }
 
-bool take_library_dragged_shut() {
-  return std::exchange(library_dragged_shut, false);
+bool take_column_dragged_shut() {
+  return std::exchange(column_dragged_shut, false);
 }
 
 } // namespace ui::layouts
