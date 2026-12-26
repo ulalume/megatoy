@@ -213,12 +213,9 @@ patches::SearchQuery library_search() {
 void render_search_button() {
   auto &row = search_row();
   const bool filtering = is_filtering();
-  if (tab_style_button(
-          "##search_button", ICON_MEGATOY_MAGNIFYING_GLASS, "Search", row.open,
-          filtering,
-          row.open || filtering
-              ? ImGui::GetColorU32(ImGuiCol_Text)
-              : styles::color_u32(styles::MegatoyCol::TextMuted))) {
+  if (tab_style_button("##search_button", ICON_MEGATOY_MAGNIFYING_GLASS,
+                       "Search", row.open, filtering,
+                       switch_icon_color(row.open || filtering))) {
     row.open = !row.open;
     row.focus = row.open;
   }

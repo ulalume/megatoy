@@ -269,14 +269,12 @@ void place_popup_over_last_item(const char *popup) {
   }
 }
 
-/// A button of the bar at `x`, highlighted while `popup` is open. Pressing it
-/// opens the popup above it, or closes it. The caller draws its label.
+/// A button of the bar at `x`, shown while `popup` is open. Pressing it opens
+/// the popup above it, or closes it. The caller draws its label.
 void bar_button(const char *id, const char *popup, float x, float width) {
   place_on_bar(x);
-  const bool open = ImGui::IsPopupOpen(popup);
-  if (ImGui::Selectable(id, open, ImGuiSelectableFlags_NoAutoClosePopups,
-                        ImVec2(width, ImGui::GetFrameHeight())) &&
-      !open) {
+  if (tab_style_item(id, ImVec2(width, ImGui::GetFrameHeight()),
+                     ImGui::IsPopupOpen(popup))) {
     ImGui::OpenPopup(popup);
   }
   place_popup_over_last_item(popup);
@@ -296,11 +294,8 @@ void lfo_button(ym2612::PlaybackSettings &playback, float x, float width) {
   bar_button("##lfo", "##lfo_menu", x, width);
   const bool on = playback.lfo_enable;
   const char *label = on ? "LFO On" : "LFO Off";
-  ImGui::GetWindowDrawList()->AddText(
-      centred_in_last_item(label),
-      on ? ImGui::GetColorU32(ImGuiCol_Text)
-         : styles::color_u32(styles::MegatoyCol::TextMuted),
-      label);
+  ImGui::GetWindowDrawList()->AddText(centred_in_last_item(label),
+                                      switch_icon_color(on), label);
   if (ui::begin_popup("##lfo_menu")) {
     lfo_menu_items(playback);
     ui::end_popup();
@@ -379,10 +374,8 @@ void load_meter(UiContext &ctx, float x, float width) {
 bool panel_switch(const char *id, const char *icon, const char *title,
                   bool shown, float x) {
   place_on_bar(x);
-  return tab_style_button(
-      id, icon, title, shown, false,
-      shown ? ImGui::GetColorU32(ImGuiCol_Text)
-            : styles::color_u32(styles::MegatoyCol::TextMuted));
+  return tab_style_button(id, icon, title, shown, false,
+                          switch_icon_color(shown));
 }
 
 /// The switches for the panels along the bottom, from `x`: the waveform,

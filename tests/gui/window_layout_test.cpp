@@ -1,4 +1,5 @@
 #include "gui/layouts.hpp"
+#include "gui/styles/megatoy_style.hpp"
 #include "gui/window_title.hpp"
 #include "support/drawn_app.hpp"
 
@@ -239,6 +240,47 @@ TEST_CASE("where the dividers cross both are moved") {
   screen.hold(false);
   screen.frames(2);
   CHECK(!screen.prefs.show_patch_selector);
+}
+
+TEST_CASE("the Library's button stays as it is while the Library closes") {
+  Screen screen;
+  // The room what is drawn in `color` takes in the item called `name`.
+  const auto drawn = [&](ImU32 color, const char *name) {
+    auto item = screen.find_item(name);
+    CHECK(item.has_value());
+    item->Expand(1.0f);
+    ImRect room(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    for (const ImGuiWindow *window : GImGui->Windows) {
+      for (const ImDrawVert &vert : window->DrawList->VtxBuffer) {
+        if (window->Active && vert.col == color && item->Contains(vert.pos)) {
+          room.Add(vert.pos);
+        }
+      }
+    }
+    return room;
+  };
+  const auto check_same = [](const ImRect &a, const ImRect &b) {
+    CHECK(a.Min.x == b.Min.x);
+    CHECK(a.Min.y == b.Min.y);
+    CHECK(a.Max.x == b.Max.x);
+    CHECK(a.Max.y == b.Max.y);
+  };
+
+  const ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
+  const ImU32 faint = ui::styles::color_u32(ui::styles::MegatoyCol::TextMuted);
+  const ImRect fill =
+      drawn(ImGui::GetColorU32(ImGuiCol_TabSelected), "##sidebar");
+  const ImRect icon = drawn(text, "##sidebar");
+  CHECK(icon.GetWidth() > 0.0f);
+
+  screen.click("##sidebar", ui::LIBRARY_ID);
+  CHECK(!screen.prefs.show_patch_selector);
+  screen.point_at(screen.find_item("##folded_library")->GetCenter());
+  screen.frame();
+  const ImRect closed =
+      drawn(ImGui::GetColorU32(ImGuiCol_TabHovered), "##folded_library");
+  check_same(closed, fill);
+  check_same(drawn(faint, "##folded_library"), icon);
 }
 
 TEST_CASE("the keyboard and the waveform on it keep their heights") {

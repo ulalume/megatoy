@@ -106,7 +106,7 @@ void render_tree(UiContext &ctx) {
 /// row, the search row below it, or in its place when folded, and the tree.
 void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
   // The row stands at the window's top, as tall as the editors' tabs beside
-  // it, its contents level with them and as far in as the folders' below.
+  // it, its contents level with them.
   ImGuiWindow *window = ImGui::GetCurrentWindow();
   if (window->DockNode != nullptr || folded) {
     ImGui::SetCursorPosY(0.0f);
@@ -133,12 +133,11 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
   if (!folded) {
     window->WorkRect.Max.x -=
         window_chrome::clear_of_right_buttons(work_right, header_top);
-    if (const float inset = window_chrome::clear_of_left_buttons(
-            ImGui::GetCursorScreenPos().x, header_top);
-        inset > 0.0f) {
-      ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + inset,
-                                       ImGui::GetCursorScreenPos().y));
-    }
+    // Where the editors' tabs start when the library is closed.
+    const float left = window->Pos.x + tab_bar_left();
+    ImGui::SetCursorScreenPos(
+        ImVec2(left + window_chrome::clear_of_left_buttons(left, header_top),
+               ImGui::GetCursorScreenPos().y));
   }
   const float row_left = window->WorkRect.Min.x;
   window->WorkRect.Max.x -= render_import_buttons(ctx);
@@ -146,7 +145,7 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
     render_search_row();
   } else {
     if (!native_menu::available()) {
-      render_main_menu_button(ctx, ImGui::GetFrameHeight());
+      render_main_menu_button(ctx);
       ImGui::SameLine(0.0f, header_button_gap());
     }
     if (tab_style_button("##sidebar", ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE,
@@ -187,15 +186,16 @@ void render_patch_selector_contents(UiContext &ctx, bool folded = false) {
 }
 
 /// The folded or closed library's button at the left of the top left
-/// editors' tabs, after the menu button; the node it stands in.
+/// editors' tabs, after the menu button, `shown` as it is open over them; the
+/// node it stands in.
 std::pair<ImGuiDockNode *, std::optional<FoldedTabButton>>
-library_tab_button(UiContext &ctx) {
+library_tab_button(UiContext &ctx, bool shown) {
   ImGuiDockNode *node = layouts::top_left_editor_node();
   if (!native_menu::available()) {
     render_main_menu_tab_button(ctx, node);
   }
   return {node, folded_tab_button(node, "##folded_library",
-                                  ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE)};
+                                  ICON_MEGATOY_SIDEBAR, LIBRARY_TITLE, shown)};
 }
 
 /// The library folded into a button at the left of the editors' tabs. It opens
@@ -205,7 +205,8 @@ void render_folded_patch_selector(UiContext &ctx) {
   static const ImGuiID popup_id = ImHashStr("##folded_library");
   static bool open_at_press = false;
 
-  const auto [node, button] = library_tab_button(ctx);
+  const auto [node, button] = library_tab_button(
+      ctx, ImGui::IsPopupOpen(popup_id, ImGuiPopupFlags_None));
   if (!button) {
     return;
   }
@@ -239,7 +240,7 @@ void render_folded_patch_selector(UiContext &ctx) {
 /// the sidebar back.
 void render_closed_patch_selector(UiContext &ctx) {
   static bool pressed = false;
-  const auto button = library_tab_button(ctx).second;
+  const auto button = library_tab_button(ctx, false).second;
   if (folded_tab_button_clicked(button, pressed)) {
     ctx.state.prefs.show_patch_selector = true;
   }

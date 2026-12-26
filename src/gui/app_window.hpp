@@ -39,6 +39,11 @@ inline float tab_bar_height() {
   return ImGui::GetFontSize() + window_tab_padding().y * 2.0f;
 }
 
+/// How far in from its dock a tab bar starts, as ImGui lays it out.
+inline float tab_bar_left() {
+  return ImGui::GetStyle().WindowBorderSize + window_tab_padding().x;
+}
+
 /// How far above the line under a dock's tabs those not shown stop, before
 /// the interface's scale.
 inline constexpr float kTabRoomBelow = 2.0f;
@@ -47,12 +52,6 @@ inline constexpr float kTabRoomBelow = 2.0f;
 /// line under them.
 inline float tab_height() {
   return tab_bar_height() - scale::px(kTabRoomAbove + kTabLineWidth);
-}
-
-/// How tall the tabs not shown are drawn, stopping kTabRoomBelow above the
-/// line.
-inline float unshown_tab_height() {
-  return tab_height() - scale::px(kTabRoomBelow);
 }
 
 /// Where the tabs not shown stand in a dock's tab bar `bar`, from the room

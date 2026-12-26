@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/app_window.hpp"
-#include "gui/components/centred_glyph.hpp"
+#include "gui/components/tab_style_button.hpp"
 #include "gui/tab_bar_lines.hpp"
 
 #include <algorithm>
@@ -11,7 +11,7 @@
 
 namespace ui {
 
-/// A folded view's button at the left of a dock's tabs, as last drawn.
+/// A button among a dock's tabs, as last drawn.
 struct FoldedTabButton {
   bool hovered = false;
   /// Under the pointer, even while a popup blocks it.
@@ -65,30 +65,29 @@ inline void add_tab_button(ImGuiTabBar &bar, const char *id,
   }
 }
 
-/// Draws a button with `icon` among `node`'s tabs, placed as by
-/// add_tab_button(), its title as a tooltip, with a fill of its own unless not
-/// `filled`. It does not take clicks itself: the caller reads them from what
-/// this returns. Nothing when the node has no tab bar to add to.
+/// Draws a tab_style_button() among `node`'s tabs, placed as by
+/// add_tab_button(). It does not take clicks itself: the caller reads them from
+/// what this returns. Nothing when the node has no tab bar to add to.
 inline std::optional<FoldedTabButton>
 tab_bar_button(ImGuiDockNode *node, const char *id, const char *icon,
-               const char *title, ImGuiTabItemFlags placement, float width,
-               bool filled = true) {
+               const char *title, ImGuiTabItemFlags placement,
+               bool shown = false,
+               ImU32 icon_color = ImGui::GetColorU32(ImGuiCol_Text)) {
   if (node == nullptr || !ImGui::DockNodeBeginAmendTabBar(node)) {
     return std::nullopt;
   }
-  if (!filled) {
-    leave_button_unfilled(ImGui::GetID(id));
-  }
-  add_tab_button(*node->TabBar, id, placement, width);
+  const float size = ImGui::GetFrameHeight();
+  add_tab_button(*node->TabBar, id, placement, size);
+  const ImVec2 min(ImGui::GetItemRectMin().x,
+                   unshown_tab_span(node->TabBar->BarRect).top);
   const FoldedTabButton button{
       ImGui::IsItemHovered(),
-      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup),
-      ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
-  // The icon in the middle of the fill, which stops as far above the line
-  // as the tabs not shown do.
-  const TabSpan span = unshown_tab_span(node->TabBar->BarRect);
-  draw_centred_glyph(icon, ImVec2(button.min.x, span.top),
-                     ImVec2(button.max.x, span.bottom));
+      ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup), min,
+      ImVec2(min.x + size, min.y + size)};
+  ImGui::GetWindowDrawList()->AddRectFilled(
+      button.min, button.max, tab_style_fill(shown, button.hovered),
+      ImGui::GetStyle().TabRounding);
+  draw_centred_glyph(icon, button.min, button.max, icon_color);
   ImGui::DockNodeEndAmendTabBar();
   if (button.hovered) {
     ImGui::SetTooltip("%s", title);
@@ -106,7 +105,6 @@ inline ImGuiID tab_bar_spacer(ImGuiDockNode *node, const char *id,
     return 0;
   }
   const ImGuiID tab_id = ImGui::GetID(id);
-  leave_button_undrawn(tab_id);
   ImGui::BeginDisabled();
   add_tab_button(*node->TabBar, id, placement, width);
   ImGui::EndDisabled();
@@ -114,13 +112,12 @@ inline ImGuiID tab_bar_spacer(ImGuiDockNode *node, const char *id,
   return tab_id;
 }
 
-/// A folded view's button at the left of `node`'s tabs, as wide as the tabs
-/// beside it are tall, its fill drawn with theirs unless not `filled`.
+/// A tab_bar_button() at the left of `node`'s tabs for what is `shown` or not.
 inline std::optional<FoldedTabButton>
 folded_tab_button(ImGuiDockNode *node, const char *id, const char *icon,
-                  const char *title, bool filled = true) {
-  return tab_bar_button(node, id, icon, title, ImGuiTabItemFlags_Leading,
-                        unshown_tab_height(), filled);
+                  const char *title, bool shown) {
+  return tab_bar_button(node, id, icon, title, ImGuiTabItemFlags_Leading, shown,
+                        switch_icon_color(shown));
 }
 
 /// Whether a press on the button has just been let go over it. `pressed`

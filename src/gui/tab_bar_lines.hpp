@@ -30,14 +30,6 @@ inline float trailing_tab_offset(const ImGuiTabBar &bar,
   return ImMax(tab.Offset, bar.BarRect.GetWidth() - tab.Width - after);
 }
 
-/// Draws the button among the tabs with id `tab_id` with a fill only while
-/// the pointer is over it.
-void leave_button_unfilled(ImGuiID tab_id);
-
-/// Draws nothing for the button among the tabs with id `tab_id`: it only
-/// keeps room.
-void leave_button_undrawn(ImGuiID tab_id);
-
 /// Whether `node`'s tab bar is drawn as the focused node's.
 bool tab_bar_lit(const ImGuiDockNode &node);
 

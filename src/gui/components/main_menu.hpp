@@ -19,8 +19,8 @@ struct MainMenu {
 };
 extern const std::array<MainMenu, 3> kMainMenus;
 
-/// The menu button, `size` square at the cursor, and the menus it opens.
-void render_main_menu_button(UiContext &ctx, float size);
+/// The menu button at the cursor, and the menus it opens.
+void render_main_menu_button(UiContext &ctx);
 
 /// The menu button at the left of `node`'s tabs.
 void render_main_menu_tab_button(UiContext &ctx, ImGuiDockNode *node);

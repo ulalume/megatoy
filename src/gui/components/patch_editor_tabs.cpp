@@ -196,9 +196,9 @@ bool listed_row_selectable(const ListedTab &row, float width, bool &close) {
 void render_open_patches_button(UiContext &ctx, ImGuiDockNode *node) {
   static const ImGuiID popup_id = ImHashStr("##open_patches");
   static bool open_at_press = false;
-  const auto button =
-      folded_tab_button(node, "##open_patches", ICON_MEGATOY_ANGLE_DOWN,
-                        "Open Patches", /*filled=*/false);
+  const auto button = folded_tab_button(
+      node, "##open_patches", ICON_MEGATOY_ANGLE_DOWN, "Open Patches",
+      ImGui::IsPopupOpen(popup_id, ImGuiPopupFlags_None));
   if (!button) {
     return;
   }
@@ -289,7 +289,7 @@ void render_patch_editor_tab_buttons(UiContext &ctx) {
   static bool new_patch_pressed = false;
   const auto new_patch = tab_bar_button(
       layouts::top_right_node(), "##new_patch", ICON_MEGATOY_PLUS, "New Patch",
-      ImGuiTabItemFlags_Trailing, unshown_tab_height());
+      ImGuiTabItemFlags_Trailing);
   if (folded_tab_button_clicked(new_patch, new_patch_pressed)) {
     app::new_patch(ctx);
   }

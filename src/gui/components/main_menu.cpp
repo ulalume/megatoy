@@ -312,19 +312,17 @@ const std::array<MainMenu, 3> kMainMenus{
      {"Edit", ICON_MEGATOY_PEN_TO_SQUARE, edit_rows},
      {"View", ICON_MEGATOY_EYE, view_rows}}};
 
-void render_main_menu_button(UiContext &ctx, float size) {
+void render_main_menu_button(UiContext &ctx) {
   const bool open = ImGui::IsPopupOpen(menu_popup_id(), ImGuiPopupFlags_None);
-  if (ImGui::Selectable("##main_menu_button", open,
-                        ImGuiSelectableFlags_NoAutoClosePopups,
-                        ImVec2(size, size)) &&
-      !open) {
+  const float size = ImGui::GetFrameHeight();
+  if (tab_style_item("##main_menu_button", ImVec2(size, size), open)) {
     ImGui::OpenPopupEx(menu_popup_id());
   }
   const ImVec2 min = ImGui::GetItemRectMin();
   const ImVec2 max = ImGui::GetItemRectMax();
   draw_menu_glyph(ImGui::GetWindowDrawList(), min, max,
-                  ImGui::GetColorU32(ImGuiCol_Text));
-  if (ImGui::IsItemHovered() && !open) {
+                  switch_icon_color(open));
+  if (ImGui::IsItemHovered()) {
     ImGui::SetTooltip("Menu");
   }
   menu_popup_below(ctx, min, max);
@@ -332,14 +330,14 @@ void render_main_menu_button(UiContext &ctx, float size) {
 
 void render_main_menu_tab_button(UiContext &ctx, ImGuiDockNode *node) {
   static bool open_at_press = false;
+  const bool open = ImGui::IsPopupOpen(menu_popup_id(), ImGuiPopupFlags_None);
   const auto button =
-      tab_bar_button(node, "##main_menu_tab", "", "Menu",
-                     ImGuiTabItemFlags_Leading, unshown_tab_height(), false);
+      folded_tab_button(node, "##main_menu_tab", "", "Menu", open);
   if (!button) {
     return;
   }
   draw_menu_glyph(node->HostWindow->DrawList, button->min, button->max,
-                  ImGui::GetColorU32(ImGuiCol_Text));
+                  switch_icon_color(open));
   open_popup_from(*button, menu_popup_id(), open_at_press);
   menu_popup_below(ctx, button->min, button->max);
 }
