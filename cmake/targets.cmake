@@ -148,9 +148,9 @@ add_library(megatoy_core
   src/gui/components/patch_selector.cpp
   src/gui/components/patch_selector_shared.cpp
   src/gui/components/patch_tree_view.cpp
-  src/gui/components/preferences.cpp
   src/gui/components/preview/algorithm_preview.cpp
   src/gui/components/preview/ssg_preview.cpp
+  src/gui/components/settings_dialog.cpp
   src/gui/components/star_rating.cpp
   src/gui/components/status_toasts.cpp
   src/gui/components/view_patch_drop.cpp

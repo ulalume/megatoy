@@ -182,7 +182,9 @@ MenuRows app_rows(UiContext &ctx) {
   auto &state = ctx.state;
   MenuRows rows = {
       {"About megatoy", [&state] { state.open_about = true; }},
-      {"Change Log...", [&state] { state.open_change_log = true; }}};
+      {"Change Log...", [&state] { state.open_change_log = true; }},
+      menu_separator(),
+      {"Settings...", [&state] { state.open_settings = true; }}};
   if (!platform::is_web()) {
     rows.push_back(menu_separator());
     rows.push_back(
@@ -210,7 +212,7 @@ void install_native_menu(UiContext &ctx) {
   auto &state = ctx.state;
   hooks.about = [&state] { state.open_about = true; };
   hooks.change_log = [&state] { state.open_change_log = true; };
-  hooks.settings = [&state] { state.open_preferences = true; };
+  hooks.settings = [&state] { state.open_settings = true; };
   hooks.chosen = [](std::function<void()> action) {
     native_choices().push_back(std::move(action));
   };

@@ -6,7 +6,7 @@
 #include "gui/components/menu_rows.hpp"
 #include "gui/components/named_slider.hpp"
 #include "gui/components/panel.hpp"
-#include "gui/components/preferences.hpp"
+#include "gui/components/settings_dialog.hpp"
 #include "gui/components/tab_style_button.hpp"
 #include "gui/fonts/megatoy_icons.hpp"
 #include "gui/styles/megatoy_style.hpp"
@@ -160,7 +160,7 @@ void render_load_menu(UiContext &ctx, const LoadWindow &window) {
   if (ImGui::MenuItem(core_at_best ? "Switch Core to ymfm (Already Set)"
                                    : "Switch Core to ymfm...",
                       nullptr, false, !core_at_best)) {
-    ctx.state.open_sound_preferences = true;
+    ctx.state.open_sound_settings = true;
   }
 
   // Only where the app chooses the buffer: the web's audio worklet renders
@@ -176,7 +176,7 @@ void render_load_menu(UiContext &ctx, const LoadWindow &window) {
     if (ImGui::MenuItem(buffer_at_best ? "Increase Buffer Size (Already Set)"
                                        : "Increase Buffer Size...",
                         nullptr, false, !buffer_at_best)) {
-      ctx.state.open_sound_preferences = true;
+      ctx.state.open_sound_settings = true;
     }
   }
 }
@@ -437,12 +437,12 @@ void render_footer_bar(UiContext &ctx) {
     auto &session = ctx.services.patch_session;
     auto &playback = session.playback();
 
-    // From the right: Preferences, the load graph, the operators, the LFO.
+    // From the right: Settings, the load graph, the operators, the LFO.
     const float spacing = style.ItemSpacing.x;
-    const float preferences_x = bar->Pos.x + bar->Size.x -
-                                style.WindowPadding.x - ImGui::GetFrameHeight();
+    const float settings_x = bar->Pos.x + bar->Size.x - style.WindowPadding.x -
+                             ImGui::GetFrameHeight();
     const float meter_width = ui::scale::px(kLoadGraphWidth);
-    const float meter_x = preferences_x - spacing - meter_width;
+    const float meter_x = settings_x - spacing - meter_width;
     const float operators_width =
         button_width(ImGui::CalcTextSize(kOperatorLabel).x);
     const float operators_x = meter_x - spacing - operators_width;
@@ -457,10 +457,9 @@ void render_footer_bar(UiContext &ctx) {
                     session.current_patch().instrument.algorithm, operators_x,
                     operators_width);
     load_meter(ctx, meter_x, meter_width);
-    place_on_bar(preferences_x);
-    if (tab_style_button("##preferences_button", PREFERENCES_ICON,
-                         PREFERENCES_TITLE)) {
-      ctx.state.open_preferences = true;
+    place_on_bar(settings_x);
+    if (tab_style_button("##settings_button", SETTINGS_ICON, SETTINGS_TITLE)) {
+      ctx.state.open_settings = true;
     }
   }
   ImGui::End();

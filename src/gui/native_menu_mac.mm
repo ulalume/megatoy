@@ -152,7 +152,7 @@ void install(Hooks given) {
     }
 
     // The app's menu: its About shows the app's own, followed by the change
-    // log, and Settings opens the preferences.
+    // log, and its Settings the app's own too.
     NSMenu *app_menu = [[bar itemAtIndex:0] submenu];
     for (NSMenuItem *item in [app_menu itemArray]) {
       if ([item action] == @selector(orderFrontStandardAboutPanel:)) {

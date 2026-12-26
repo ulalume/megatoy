@@ -1,4 +1,4 @@
-#include "preferences.hpp"
+#include "settings_dialog.hpp"
 #include "app/library_actions.hpp"
 #include "app/services.hpp"
 #include "gui/components/custom_keys_editor.hpp"
@@ -10,6 +10,7 @@
 #include "gui/ui_context.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_chrome.hpp"
+#include "gui/window_title.hpp"
 #include "midi/midi_backend.hpp"
 #include "modal.hpp"
 #include "platform/platform_config.hpp"
@@ -292,20 +293,16 @@ void render_keyboard_page(UIPreferences &ui_prefs) {
 
 } // namespace
 
-bool begin_preferences_dialog(UiContext &ctx) {
-  // An ID of its own: layouts saved while Preferences was a docked window have
-  // a place for that one.
-  constexpr const char *kTitle = "Preferences###PreferencesDialog";
+bool begin_settings_dialog(UiContext &ctx) {
   auto &state = ctx.state;
-  const bool open_sound_page =
-      std::exchange(state.open_sound_preferences, false);
-  if ((std::exchange(state.open_preferences, false) || open_sound_page) &&
+  const bool open_sound_page = std::exchange(state.open_sound_settings, false);
+  if ((std::exchange(state.open_settings, false) || open_sound_page) &&
       ImGui::GetTopMostPopupModal() == nullptr) {
-    ImGui::OpenPopup(kTitle);
+    ImGui::OpenPopup(SETTINGS_TITLE);
   }
   // Escape is first for the custom key that waits for a press.
   const auto dialog =
-      begin_modal(kTitle,
+      begin_modal(SETTINGS_TITLE,
                   capturing_custom_key() ? ModalDismiss::None
                                          : ModalDismiss::EscapeOrOutsideClick,
                   720.0f, 480.0f);
@@ -317,19 +314,19 @@ bool begin_preferences_dialog(UiContext &ctx) {
   const float close_row = ImGui::GetStyle().ItemSpacing.y * 2.0f +
                           ImGui::GetStyle().SeparatorSize +
                           ImGui::GetFrameHeight();
-  if (ImGui::BeginChild("##preferences", ImVec2(0.0f, -close_row))) {
-    static constexpr const char *kPages[] = {"Appearance", "Library", "Editor",
-                                             "Sound",      "MIDI",    "Keyboard"};
+  if (ImGui::BeginChild("##settings", ImVec2(0.0f, -close_row))) {
+    static constexpr const char *kPages[] = {
+        "Appearance", "Library", "Editor", "Sound", "MIDI", "Keyboard"};
     constexpr int kSoundPage = 3;
     constexpr int kKeyboardPage = 5;
-    const int page = side_list("##preference_pages", kPages,
+    const int page = side_list("##settings_pages", kPages,
                                open_sound_page ? kSoundPage : -1);
     if (page != kKeyboardPage) {
       stop_custom_keys_capture();
     }
     // Each page scrolls on its own, beside the list, and keeps its own place.
     ImGui::PushID(page);
-    if (ImGui::BeginChild("##preference_page")) {
+    if (ImGui::BeginChild("##settings_page")) {
       switch (page) {
       case 0:
         render_appearance_page(ctx);

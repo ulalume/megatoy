@@ -16,7 +16,7 @@
 #include "gui/components/patch_editor_tabs.hpp"
 #include "gui/components/patch_lab_window.hpp"
 #include "gui/components/patch_selector.hpp"
-#include "gui/components/preferences.hpp"
+#include "gui/components/settings_dialog.hpp"
 #include "gui/components/status_toasts.hpp"
 #include "gui/components/view_patch_drop.hpp"
 #include "gui/components/waveform.hpp"
@@ -69,8 +69,8 @@ void render_all(UiContext &ctx) {
   render_footer_bar(ctx);
   render_patch_drop_feedback(ctx);
   render_patch_duplicate_dialog(ctx);
-  // The dialogs Preferences leads to stand over it while it is open.
-  const bool over_preferences = begin_preferences_dialog(ctx);
+  // The dialogs Settings leads to stand over it while it is open.
+  const bool over_settings = begin_settings_dialog(ctx);
   render_confirmation_dialog(ctx);
 #if defined(__EMSCRIPTEN__)
   render_folder_import_ui();
@@ -78,7 +78,7 @@ void render_all(UiContext &ctx) {
 #else
   render_folder_scan_dialog();
 #endif
-  if (over_preferences) {
+  if (over_settings) {
     end_modal();
   }
   render_patch_editors(ctx);

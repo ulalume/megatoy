@@ -140,13 +140,12 @@ TEST_CASE("the keyboard and the waveform on it keep their heights") {
   CHECK(screen.view(ui::WAVEFORM_TITLE).Size.y == waveform);
 }
 
-TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
+TEST_CASE("Settings closes as a dialog and stays under what it asks") {
   Screen screen;
   auto &state = screen.app.state;
-  constexpr const char *kPreferences = "###PreferencesDialog";
   const ImVec2 outside(20.0f, 400.0f);
   const auto open = [&] {
-    screen.click("##preferences_button", "##footer_bar");
+    screen.click("##settings_button", "##footer_bar");
     CHECK(screen.popups() == 1);
   };
 
@@ -157,13 +156,13 @@ TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
   screen.click_at(outside);
   CHECK(screen.popups() == 0);
   open();
-  screen.click("Close", kPreferences);
+  screen.click("Close", ui::SETTINGS_TITLE);
   CHECK(screen.popups() == 0);
 
   // A list in it takes Escape and a click outside first.
   open();
   for (const bool escape : {true, false}) {
-    screen.click("Theme", kPreferences);
+    screen.click("Theme", ui::SETTINGS_TITLE);
     CHECK(screen.popups() == 2);
     if (escape) {
       screen.press(ImGuiKey_Escape);
@@ -173,13 +172,21 @@ TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
     CHECK(screen.popups() == 1);
   }
 
+  // Once something is chosen in the list, they are Settings' again.
+  screen.click("Theme", ui::SETTINGS_TITLE);
+  screen.click("ImGui Dark", "##Combo");
+  CHECK(screen.popups() == 1);
+  screen.press(ImGuiKey_Escape);
+  CHECK(screen.popups() == 0);
+  open();
+
   // So does a custom key that waits for a press, while its page shows.
   screen.prefs.midi_keyboard_custom_keys = true;
-  screen.click("##page", kPreferences, 5);
-  screen.click("##piano", kPreferences);
+  screen.click("##page", ui::SETTINGS_TITLE, 5);
+  screen.click("##piano", ui::SETTINGS_TITLE);
   screen.press(ImGuiKey_Escape);
   CHECK(screen.popups() == 1);
-  screen.click("##page", kPreferences, 0);
+  screen.click("##page", ui::SETTINGS_TITLE, 0);
 
   const auto ask = [&] {
     state.danger_confirmation = {"Remove Folder?", "Remove it?", "Remove",
@@ -196,7 +203,7 @@ TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
 
   // It does not open over another dialog.
   ask();
-  state.open_preferences = true;
+  state.open_settings = true;
   screen.frames(3);
   CHECK(screen.popups() == 1);
   screen.press(ImGuiKey_Escape);

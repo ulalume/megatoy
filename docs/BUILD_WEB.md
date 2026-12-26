@@ -58,4 +58,4 @@ emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
   edits never reach the original folder -- use Download to get them back out.
 - Clearing site data removes the library. Download anything you want to keep.
 - MIDI input needs a browser with Web MIDI (Chromium-based) and one-time
-  permission, granted from Preferences.
+  permission, granted from Settings.
