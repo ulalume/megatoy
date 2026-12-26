@@ -3,9 +3,10 @@
 #include "gui/areas.hpp"
 #include "gui/ui_scale.hpp"
 #include "gui/window_title.hpp"
+#include <algorithm>
+#include <cmath>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
@@ -25,23 +26,21 @@ bool library_dragged_shut = false;
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
-/// The waveform's share of the footer side by side, as the default lays out.
-constexpr float kWaveformShareBeside = 0.20f;
+/// The left column's share of the window's width, as the default lays out.
+constexpr float kLeftColumnShare = 0.26f;
 constexpr float kWaveformShareAbove = 0.40f;
 
-/// The waveform's share of the footer in each direction, kept from the last
-/// time it was split that way so dragging it sticks.
-float waveform_share[2] = {kWaveformShareBeside, kWaveformShareAbove};
+/// The waveform's share of the footer above the keyboard, kept from the last
+/// time it was there so dragging it sticks.
+float waveform_share_above = kWaveformShareAbove;
 
-/// The widths the browser and the editor were given last, by a drag of the
-/// divider or a layout, and the browser width this code set since.
-struct SidebarWidths {
-  float browser = 0.0f;
-  float editor = 0.0f;
-  float set = -1.0f;
-  /// Whether the divider is held with the browser below its least width.
-  bool narrowing = false;
-} sidebar;
+/// The widths of the left column, the library's and the waveform's, and of the
+/// rest, given last by a drag of either's divider or a layout; 0 until they are
+/// read from the layout.
+struct ColumnWidths {
+  float left = 0.0f;
+  float right = 0.0f;
+} columns;
 
 /// The group `node` is the part `side` of; null when there is none.
 ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
@@ -50,6 +49,29 @@ ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
                  split->ChildNodes[side] == node
              ? split
              : nullptr;
+}
+
+/// The row across the window whose left part is the group the view `name` is
+/// docked in, whether or not it shows; null when there is none.
+ImGuiDockNode *row_of(const char *name) {
+  const ImGuiID id = ImHashStr(name);
+  const ImGuiWindow *window = ImGui::FindWindowByID(id);
+  const ImGuiWindowSettings *saved = ImGui::FindWindowSettingsByID(id);
+  const ImGuiID dock_id = window != nullptr  ? window->DockId
+                          : saved != nullptr ? saved->DockId
+                                             : 0;
+  ImGuiDockNode *row =
+      split_of(ImGui::DockContextFindNodeByID(GImGui, dock_id), 0);
+  if (row == nullptr || row->SplitAxis != ImGuiAxis_X) {
+    return nullptr;
+  }
+  for (const ImGuiDockNode *above = row->ParentNode; above != nullptr;
+       above = above->ParentNode) {
+    if (above->SplitAxis == ImGuiAxis_X) {
+      return nullptr;
+    }
+  }
+  return row;
 }
 
 void collect_top_nodes(ImGuiDockNode *node, float top,
@@ -102,6 +124,21 @@ ImGuiDockNode *top_right_node() {
   return nodes.empty() ? nullptr : nodes.back();
 }
 
+ImGuiID divider_id(const ImGuiDockNode &split) {
+  const ImGuiDockNode *root = &split;
+  while (root->ParentNode != nullptr) {
+    root = root->ParentNode;
+  }
+  if (root->HostWindow == nullptr) {
+    return 0;
+  }
+  // ImGui names it under the split's ID in the dock space's window.
+  const int split_id = static_cast<int>(split.ID);
+  return ImHashStr(
+      "##Splitter", 0,
+      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID));
+}
+
 bool window_is_narrow() {
   return ImGui::GetMainViewport()->WorkSize.x <
          ui::scale::px(kEditorMinWidth + kBrowserMinWidth);
@@ -114,12 +151,12 @@ void build_default_layout(unsigned int dockspace_id) {
       dock_main_id, ImGuiDir_Down, 0.23f, nullptr, &dock_main_id);
 
   ImGuiID doc_id_down_left = ImGui::DockBuilderSplitNode(
-      doc_id_down, ImGuiDir_Left, kWaveformShareBeside, nullptr, &doc_id_down);
-  waveform_share[ImGuiAxis_X] = kWaveformShareBeside;
-  waveform_share[ImGuiAxis_Y] = kWaveformShareAbove;
+      doc_id_down, ImGuiDir_Left, kLeftColumnShare, nullptr, &doc_id_down);
+  waveform_share_above = kWaveformShareAbove;
 
   ImGuiID dock_id_left = ImGui::DockBuilderSplitNode(
-      dock_main_id, ImGuiDir_Left, 0.26f, nullptr, &dock_main_id);
+      dock_main_id, ImGuiDir_Left, kLeftColumnShare, nullptr, &dock_main_id);
+  columns = {};
 
   // This ImGui version clears DockOrder in DockBuilderDockWindow; render_all
   // submits these windows in the same editor-then-Preferences tab order.
@@ -167,15 +204,15 @@ void fit_footer_to_width() {
     return;
   }
 
-  if (footer->Size[was] > 0.0f) {
-    waveform_share[was] = waveform->DockNode->Size[was] / footer->Size[was];
+  if (was == ImGuiAxis_Y && footer->Size.y > 0.0f) {
+    waveform_share_above = waveform->DockNode->Size.y / footer->Size.y;
   }
   // The keyboard's area keeps its height: the footer grows by the
   // waveform's when stacking it on top, and gives that back after.
   const ImGuiDockNode *frame = split_of(footer, 1);
   ImVec2 size = footer->Size;
   if (frame != nullptr && frame->SplitAxis == ImGuiAxis_Y) {
-    const float keyboard_share = 1.0f - waveform_share[ImGuiAxis_Y];
+    const float keyboard_share = 1.0f - waveform_share_above;
     size.y = ImMin(axis == ImGuiAxis_Y ? size.y / keyboard_share
                                        : size.y * keyboard_share,
                    frame->Size.y * kFooterMaxShare);
@@ -185,9 +222,12 @@ void fit_footer_to_width() {
 
   ImGuiDockNode *other = footer->ChildNodes[1];
   footer->SplitAxis = axis;
-  waveform->DockNode->SizeRef[axis] = size[axis] * waveform_share[axis];
-  other->SizeRef[axis] = size[axis] - waveform->DockNode->SizeRef[axis];
-  waveform->DockNode->SizeRef[was] = other->SizeRef[was] = size[was];
+  waveform->DockNode->SizeRef = other->SizeRef = size;
+  // Side by side, fit_columns_to_width gives them their widths.
+  if (axis == ImGuiAxis_Y) {
+    waveform->DockNode->SizeRef.y = size.y * waveform_share_above;
+    other->SizeRef.y = size.y - waveform->DockNode->SizeRef.y;
+  }
   ImGui::MarkIniSettingsDirty();
 }
 
@@ -240,7 +280,7 @@ void fit_footer_to_waveform(bool now) {
         waveform_height > 0.0f && measured_footer == footer->ID &&
         ImAbs(measured_frame_height - frame->Size.y) < 1.0f;
     height = measured_here ? height + waveform_height
-                           : height / (1.0f - waveform_share[ImGuiAxis_Y]);
+                           : height / (1.0f - waveform_share_above);
     height = ImMin(height, frame->Size.y * kFooterMaxShare);
   } else {
     height = ImMax(height - (node->Size.y + separator),
@@ -251,57 +291,61 @@ void fit_footer_to_waveform(bool now) {
   ImGui::MarkIniSettingsDirty();
 }
 
-void fit_sidebar_to_width() {
+void fit_columns_to_width() {
   if (window_is_narrow()) {
     return;
   }
-  const ImGuiWindow *browser = ImGui::FindWindowByName(ui::LIBRARY_ID);
-  if (browser == nullptr || !browser->WasActive) {
+  ImGuiDockNode *library = row_of(ui::LIBRARY_ID);
+  ImGuiDockNode *waveform = row_of(ui::WAVEFORM_TITLE);
+  const ImGuiDockNode *read_from = library != nullptr ? library : waveform;
+  if (read_from == nullptr) {
     return;
   }
-  ImGuiDockNode *node = browser->DockNode;
-  const ImGuiDockNode *top = split_of(node, 0);
-  if (top == nullptr || top->SplitAxis != ImGuiAxis_X || top->Size.x <= 0.0f) {
-    return;
+  const ImGuiContext &g = *GImGui;
+  const float total = ImGui::GetMainViewport()->WorkSize.x;
+  const float least = ui::scale::px(kBrowserMinWidth);
+  const auto give = [&](ImGuiDockNode *row, float left) {
+    if (row != nullptr) {
+      row->ChildNodes[0]->SizeRef.x = left;
+      row->ChildNodes[1]->SizeRef.x =
+          ImMax(total - g.Style.DockingSeparatorSize - left, 1.0f);
+    }
+  };
+  const auto take = [&](float left) {
+    columns.left = ImClamp(
+        left, least, ImMax(least, total - ui::scale::px(kEditorMinWidth)));
+    columns.right = total - columns.left;
+  };
+  if (columns.left <= 0.0f) {
+    take(read_from->ChildNodes[0]->SizeRef.x);
   }
 
-  // A width this code did not set came from the divider or a layout, and
-  // is what the two go back to as the window widens. Neither is taken
-  // below its least width, but while the divider is held the browser
-  // follows it narrower; let go narrower than kBrowserCloseWidth, it
-  // closes.
-  const float browser_min = ui::scale::px(kBrowserMinWidth);
-  const bool held = ImGui::IsMouseDown(ImGuiMouseButton_Left);
-  bool dragged = node->SizeRef.x != sidebar.set;
-  if (dragged && held && node->SizeRef.x < browser_min) {
-    sidebar.narrowing = true;
-  }
-  if (sidebar.narrowing) {
-    if (held && node->SizeRef.x < browser_min) {
-      sidebar.set = node->SizeRef.x;
+  for (ImGuiDockNode *row : {library, waveform}) {
+    if (row == nullptr || g.ActiveId == 0 || g.ActiveId != divider_id(*row)) {
+      continue;
+    }
+    // ImGui moves the divider held; the other row's is put at the same place
+    // for the same frame. Only once let go do the least widths hold, and does
+    // the library's divider close the library.
+    if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+      const float least_held = g.Style.WindowMinSize.x;
+      give(row == library ? waveform : library,
+           ImClamp(g.IO.MousePos.x - g.ActiveIdClickOffset.x +
+                       g.WindowsBorderHoverPadding - row->Pos.x,
+                   least_held, ImMax(least_held, total - least_held)));
       return;
     }
-    sidebar.narrowing = false;
-    dragged = true;
-    if (!held && node->SizeRef.x < ui::scale::px(kBrowserCloseWidth)) {
+    const float left = row->ChildNodes[0]->Size.x;
+    if (row == library && left < ui::scale::px(kBrowserCloseWidth)) {
       library_dragged_shut = true;
-      sidebar.browser = browser_min;
-      sidebar.editor = top->Size.x - browser_min;
-      node->SizeRef.x = browser_min;
-      sidebar.set = browser_min;
-      return;
+    } else {
+      take(left);
     }
   }
-  if (dragged) {
-    sidebar.browser = ImClamp(
-        node->SizeRef.x, browser_min,
-        ImMax(browser_min, top->Size.x - ui::scale::px(kEditorMinWidth)));
-    sidebar.editor = top->Size.x - sidebar.browser;
-  }
-  const float width = ImMin(
-      sidebar.browser, ImMax(top->Size.x - sidebar.editor, browser_min));
-  node->SizeRef.x = width;
-  sidebar.set = width;
+  const float left =
+      std::round(ImMax(least, ImMin(columns.left, total - columns.right)));
+  give(library, left);
+  give(waveform, left);
 }
 
 float library_min_width() { return ui::scale::px(kBrowserMinWidth); }

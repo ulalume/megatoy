@@ -255,7 +255,7 @@ void GuiManager::begin_layout(bool waveform_shown) {
   ui::touch::drag_to_scroll();
   ui::layouts::fit_footer_to_width();
   ui::layouts::fit_footer_to_waveform(waveform_shown);
-  ui::layouts::fit_sidebar_to_width();
+  ui::layouts::fit_columns_to_width();
   ui::areas::close_empty_main_group();
 
   ui::window_chrome::begin_frame();

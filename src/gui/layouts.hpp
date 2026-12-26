@@ -44,13 +44,19 @@ void fit_footer_to_width();
  */
 void fit_footer_to_waveform(bool waveform_shown);
 
-/// Narrows the library before the patch editor as the window narrows, each down
-/// to its least width, and folds the library away below the two together.
-/// Called before the dock space is submitted.
-void fit_sidebar_to_width();
+/// Keeps the library above and the waveform below equally wide, whichever's
+/// divider is dragged and whether or not each shows. As the window narrows,
+/// that column narrows before the rest, each down to its least width, and below
+/// the two together the library folds away. Called before the dock space is
+/// submitted.
+void fit_columns_to_width();
 
 /// The library's least width beside the editor, and its width folded.
 float library_min_width();
+
+/// ImGui's ID of the divider between `split`'s two parts; 0 before the dock
+/// space is laid out.
+unsigned int divider_id(const ImGuiDockNode &split);
 
 /// Whether the library's divider was let go far enough in to close it since
 /// this was last asked.

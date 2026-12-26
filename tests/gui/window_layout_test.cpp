@@ -1,0 +1,99 @@
+#include "gui/layouts.hpp"
+#include "gui/window_title.hpp"
+#include "support/drawn_app.hpp"
+
+namespace {
+
+struct Screen : DrawnApp {
+  Screen() : DrawnApp(ImVec2(1200, 800)) { frames(5); }
+
+  PreferenceManager::UIPreferences &prefs = app.state.prefs;
+
+  const ImGuiWindow &view(const char *id) const {
+    const ImGuiWindow *window = ImGui::FindWindowByName(id);
+    CHECK(window != nullptr);
+    return *window;
+  }
+  float library() const { return view(ui::LIBRARY_ID).Size.x; }
+  float waveform() const { return view(ui::WAVEFORM_TITLE).Size.x; }
+
+  /// Moves the divider at the right of `id` to `x` as the pointer holds it, to
+  /// be let go by hold(false).
+  void hold_divider(const char *id, float x) {
+    const ImGuiWindow &left = view(id);
+    const float y = left.Pos.y + left.Size.y * 0.5f;
+    point_at(ImVec2(left.Pos.x + left.Size.x + 1.0f, y));
+    frame();
+    hold(true);
+    point_at(ImVec2(x + 1.0f, y));
+  }
+  void drag_divider(const char *id, float x) {
+    hold_divider(id, x);
+    hold(false);
+    frames(2);
+  }
+
+  void resize(float width) {
+    ImGui::GetIO().DisplaySize.x = width;
+    frames(4);
+  }
+};
+
+TEST_CASE("the library and the waveform are equally wide") {
+  Screen screen;
+  auto &prefs = screen.prefs;
+  const float least = ui::layouts::library_min_width();
+  const auto check_widths = [&](float width) {
+    CHECK(screen.library() == width);
+    CHECK(screen.waveform() == width);
+  };
+  CHECK(screen.library() == screen.waveform());
+
+  // Whichever's divider is held, the other's goes along in the same frame.
+  screen.hold_divider(ui::LIBRARY_ID, 400.0f);
+  check_widths(400.0f);
+  screen.hold(false);
+  screen.hold_divider(ui::WAVEFORM_TITLE, 350.0f);
+  check_widths(350.0f);
+  screen.hold(false);
+  screen.frames(2);
+  check_widths(350.0f);
+
+  // Let go, they leave the least widths to either side.
+  screen.drag_divider(ui::WAVEFORM_TITLE, 60.0f);
+  check_widths(least);
+  screen.drag_divider(ui::LIBRARY_ID, 1100.0f);
+  check_widths(900.0f);
+
+  // Dragged while the other is hidden.
+  prefs.show_patch_selector = false;
+  screen.frames(3);
+  screen.drag_divider(ui::WAVEFORM_TITLE, 420.0f);
+  prefs.show_patch_selector = true;
+  screen.frames(1);
+  check_widths(420.0f);
+  prefs.show_waveform = false;
+  screen.frames(3);
+  screen.drag_divider(ui::LIBRARY_ID, 380.0f);
+  prefs.show_waveform = true;
+  screen.frames(1);
+  check_widths(380.0f);
+
+  // The library dragged shut comes back as wide as it was.
+  screen.drag_divider(ui::LIBRARY_ID, 50.0f);
+  CHECK(!prefs.show_patch_selector);
+  CHECK(screen.waveform() == 380.0f);
+  prefs.show_patch_selector = true;
+  screen.frames(3);
+  check_widths(380.0f);
+
+  // They narrow before the rest as the window does, and come back with it.
+  screen.resize(1000.0f);
+  check_widths(least);
+  screen.resize(450.0f);
+  CHECK(screen.waveform() == 450.0f);
+  screen.resize(1200.0f);
+  check_widths(380.0f);
+}
+
+} // namespace

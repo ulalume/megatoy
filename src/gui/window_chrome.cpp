@@ -84,9 +84,7 @@ bool has_tab_bar(const ImGuiDockNode *node) {
 
 /**
  * The colour of the divider between `left` and `right`, groups side by
- * side, while it is pointed at or held, as ImGui draws it: 0 at rest. ImGui
- * names a divider "##Splitter" under the split group's ID in the dock
- * space's window.
+ * side, while it is pointed at or held, as ImGui draws it: 0 at rest.
  */
 ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
   const ImGuiDockNode *split = left.ParentNode;
@@ -100,17 +98,10 @@ ImU32 divider_color(const ImGuiDockNode &left, const ImGuiDockNode &right) {
     }
     split = split->ParentNode;
   }
-  const ImGuiDockNode *root = split;
-  while (root != nullptr && root->ParentNode != nullptr) {
-    root = root->ParentNode;
-  }
-  if (split == nullptr || root == nullptr || root->HostWindow == nullptr) {
+  const ImGuiID id = split != nullptr ? layouts::divider_id(*split) : 0;
+  if (id == 0) {
     return 0;
   }
-  const int split_id = static_cast<int>(split->ID);
-  const ImGuiID seed =
-      ImHashData(&split_id, sizeof(split_id), root->HostWindow->ID);
-  const ImGuiID id = ImHashStr("##Splitter", 0, seed);
   const ImGuiContext &g = *GImGui;
   if (g.ActiveId == id) {
     return ImGui::GetColorU32(ImGuiCol_SeparatorActive);
