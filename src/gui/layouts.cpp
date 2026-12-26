@@ -201,29 +201,33 @@ void fit_footer_to_width() {
     return;
   }
 
-  if (was == ImGuiAxis_Y && footer->Size.y > 0.0f) {
-    waveform_share_above = waveform->DockNode->Size.y / footer->Size.y;
+  ImGuiDockNode *above = waveform->DockNode;
+  ImGuiDockNode *other = footer->ChildNodes[1];
+  const float both = above->Size.y + other->Size.y;
+  if (was == ImGuiAxis_Y && both > 0.0f) {
+    waveform_share_above = above->Size.y / both;
   }
   // The keyboard's area keeps its height: the footer grows by the
-  // waveform's when stacking it on top, and gives that back after.
+  // waveform's when stacking it on top, and gives that back after. The frame
+  // still has its height from before the window changed.
   const ImGuiDockNode *frame = split_of(footer, 1);
   ImVec2 size = footer->Size;
   if (frame != nullptr && frame->SplitAxis == ImGuiAxis_Y) {
-    const float keyboard_share = 1.0f - waveform_share_above;
-    size.y = ImMin(axis == ImGuiAxis_Y ? size.y / keyboard_share
-                                       : size.y * keyboard_share,
-                   frame->Size.y * kFooterMaxShare);
+    size.y = axis == ImGuiAxis_Y ? size.y / (1.0f - waveform_share_above) +
+                                       GImGui->Style.DockingSeparatorSize
+                                 : other->Size.y;
+    size.y =
+        ImMin(size.y, ImGui::GetMainViewport()->WorkSize.y * kFooterMaxShare);
     footer->SizeRef.y = size.y;
-    frame->ChildNodes[0]->SizeRef.y = frame->Size.y - size.y;
+    frame->ChildNodes[0]->SizeRef.y = ImMax(frame->Size.y - size.y, 1.0f);
   }
 
-  ImGuiDockNode *other = footer->ChildNodes[1];
   footer->SplitAxis = axis;
-  waveform->DockNode->SizeRef = other->SizeRef = size;
+  above->SizeRef = other->SizeRef = size;
   // Side by side, fit_columns_to_width gives them their widths.
   if (axis == ImGuiAxis_Y) {
-    waveform->DockNode->SizeRef.y = size.y * waveform_share_above;
-    other->SizeRef.y = size.y - waveform->DockNode->SizeRef.y;
+    above->SizeRef.y = size.y * waveform_share_above;
+    other->SizeRef.y = size.y - above->SizeRef.y;
   }
   ImGui::MarkIniSettingsDirty();
 }

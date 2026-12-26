@@ -36,8 +36,8 @@ struct Screen : DrawnApp {
     frames(2);
   }
 
-  void resize(float width) {
-    ImGui::GetIO().DisplaySize.x = width;
+  void resize(float width, float height = 800.0f) {
+    ImGui::GetIO().DisplaySize = ImVec2(width, height);
     frames(4);
   }
 
@@ -122,6 +122,22 @@ TEST_CASE("the library and the waveform are equally wide") {
   CHECK(screen.waveform() == 450.0f);
   screen.resize(1200.0f);
   check_widths(380.0f);
+}
+
+TEST_CASE("the keyboard and the waveform on it keep their heights") {
+  Screen screen;
+  const float keyboard = screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y;
+  screen.resize(390.0f);
+  const float waveform = screen.view(ui::WAVEFORM_TITLE).Size.y;
+  for (const float height : {800.0f, 350.0f}) {
+    CHECK(screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y == keyboard);
+    CHECK(screen.view(ui::WAVEFORM_TITLE).Size.y == waveform);
+    screen.resize(840.0f, height);
+    CHECK(screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y == keyboard);
+    screen.resize(390.0f);
+  }
+  CHECK(screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y == keyboard);
+  CHECK(screen.view(ui::WAVEFORM_TITLE).Size.y == waveform);
 }
 
 TEST_CASE("Preferences closes as a dialog and stays under what it asks") {
