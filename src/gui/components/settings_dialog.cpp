@@ -275,16 +275,12 @@ void render_keyboard_page(UIPreferences &ui_prefs) {
   static constexpr TypingKeyboardLayout kLayouts[] = {
       TypingKeyboardLayout::OneKeyboard, TypingKeyboardLayout::TwoKeyboards};
   auto layout = clamp_layout_pref(ui_prefs.midi_keyboard_layout);
-  if (choice_combo("Layout", layout, kLayouts, [](TypingKeyboardLayout choice) {
-        return choice == TypingKeyboardLayout::OneKeyboard ? "One Keyboard"
-                                                           : "Two Keyboards";
-      })) {
-    stop_custom_keys_capture();
-  }
+  choice_combo("Layout", layout, kLayouts, [](TypingKeyboardLayout choice) {
+    return choice == TypingKeyboardLayout::OneKeyboard ? "One Keyboard"
+                                                       : "Two Keyboards";
+  });
   ui_prefs.midi_keyboard_layout = static_cast<int>(layout);
-  if (ImGui::Checkbox("Use custom keys", &ui_prefs.midi_keyboard_custom_keys)) {
-    stop_custom_keys_capture();
-  }
+  ImGui::Checkbox("Use custom keys", &ui_prefs.midi_keyboard_custom_keys);
   if (ui_prefs.midi_keyboard_custom_keys) {
     ImGui::Spacing();
     render_custom_keys_editor(ui_prefs, layout);
@@ -307,23 +303,18 @@ bool begin_settings_dialog(UiContext &ctx) {
                                          : ModalDismiss::EscapeOrOutsideClick,
                   720.0f, 480.0f);
   if (!dialog.visible) {
-    stop_custom_keys_capture();
     return false;
   }
 
-  const float close_row = ImGui::GetStyle().ItemSpacing.y * 2.0f +
-                          ImGui::GetStyle().SeparatorSize +
-                          ImGui::GetFrameHeight();
+  const float close_row = ImGui::GetFrameHeightWithSpacing() +
+                          ImGui::GetStyle().ItemSpacing.y +
+                          ImGui::GetStyle().SeparatorSize;
   if (ImGui::BeginChild("##settings", ImVec2(0.0f, -close_row))) {
     static constexpr const char *kPages[] = {
         "Appearance", "Library", "Editor", "Sound", "MIDI", "Keyboard"};
     constexpr int kSoundPage = 3;
-    constexpr int kKeyboardPage = 5;
     const int page = side_list("##settings_pages", kPages,
                                open_sound_page ? kSoundPage : -1);
-    if (page != kKeyboardPage) {
-      stop_custom_keys_capture();
-    }
     // Each page scrolls on its own, beside the list, and keeps its own place.
     ImGui::PushID(page);
     if (ImGui::BeginChild("##settings_page")) {
@@ -355,9 +346,9 @@ bool begin_settings_dialog(UiContext &ctx) {
   ImGui::EndChild();
 
   ImGui::Separator();
-  align_buttons_right({dialog_button_width()});
-  if (ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
-    ImGui::CloseCurrentPopup();
+  if (close_button() || dialog.dismissed) {
+    end_modal();
+    return false;
   }
   return true;
 }

@@ -24,30 +24,25 @@ bool escape_pressed() {
 
 bool clicked_outside() {
   // The modal swallows everything behind it, so it has to notice for itself
-  // that it is not the window under the cursor. The press that opened it is not
-  // one outside it.
+  // that it is not the window under the cursor.
   return ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
-         !ImGui::IsWindowAppearing() &&
          !ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows |
                                  ImGuiHoveredFlags_AllowWhenBlockedByPopup);
 }
 
-/// Whether a popup stands over the modal, a list of its own or another dialog,
-/// or stood there until this frame: Escape closes that one before the modal
-/// is drawn.
-bool covered() {
-  const ImGuiContext &g = *GImGui;
-  bool *covered = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("covered"));
-  const bool now = g.OpenPopupStack.Size > g.BeginPopupStack.Size;
-  return std::exchange(*covered, now) || now;
+/// Whether the modal itself has the focus and had it when last drawn: Escape
+/// closes what stands over it before it is drawn. Nor does the press that
+/// opened it close it.
+bool answers() {
+  const bool now =
+      ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows |
+                             ImGuiFocusedFlags_NoPopupHierarchy);
+  bool *before = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("focused"));
+  return std::exchange(*before, now) && now && !ImGui::IsWindowAppearing();
 }
 
 bool should_dismiss(ModalDismiss dismiss) {
-  if (covered() || dismiss == ModalDismiss::None) {
-    return false;
-  }
-  // Stacked modals all draw; only the focused one should answer.
-  if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
+  if (!answers() || dismiss == ModalDismiss::None) {
     return false;
   }
   if (escape_pressed()) {
@@ -173,6 +168,15 @@ void align_buttons_right(std::initializer_list<float> widths) {
   if (offset > 0.0f) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
   }
+}
+
+bool close_button() {
+  align_buttons_right({dialog_button_width()});
+  if (!ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
+    return false;
+  }
+  ImGui::CloseCurrentPopup();
+  return true;
 }
 
 Answer answer_buttons(const char *confirm_label, bool can_confirm) {

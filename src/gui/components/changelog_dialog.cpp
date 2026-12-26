@@ -79,10 +79,7 @@ void render_changelog_dialog(bool &open_requested) {
   ImGui::EndChild();
 
   ImGui::Separator();
-  align_buttons_right({dialog_button_width()});
-  if (ImGui::Button("Close", ImVec2(dialog_button_width(), 0.0f))) {
-    ImGui::CloseCurrentPopup();
-  }
+  close_button();
 
   end_modal();
 }
