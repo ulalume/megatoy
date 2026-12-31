@@ -299,6 +299,80 @@ TEST_CASE("the keyboard and the waveform on it keep their heights") {
   CHECK(screen.view(ui::WAVEFORM_TITLE).Size.y == waveform);
 }
 
+TEST_CASE("the footer comes back from a window too low for it") {
+  Screen screen;
+  auto &prefs = screen.prefs;
+  const float low = 30.0f;
+  const float high = 1300.0f;
+  const auto keyboard = [&] {
+    return screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y;
+  };
+  const auto waveform = [&] { return screen.view(ui::WAVEFORM_TITLE).Size.y; };
+  const float height = keyboard();
+  screen.resize(390.0f, high);
+  const float above = waveform();
+  CHECK(keyboard() == height);
+
+  // Widened while low, and narrowed.
+  screen.resize(390.0f, low);
+  screen.resize(1300.0f, low);
+  screen.resize(1300.0f, high);
+  CHECK(keyboard() == height);
+  CHECK(waveform() == height);
+  screen.resize(1300.0f, low);
+  screen.resize(390.0f, low);
+  screen.resize(390.0f, high);
+  CHECK(keyboard() == height);
+  CHECK(waveform() == above);
+
+  // The waveform closed while low, and shown again.
+  screen.resize(390.0f, low);
+  prefs.show_waveform = false;
+  screen.frames(3);
+  screen.resize(390.0f, high);
+  CHECK(keyboard() == height);
+  screen.resize(390.0f, low);
+  prefs.show_waveform = true;
+  screen.frames(3);
+  screen.resize(390.0f, high);
+  CHECK(keyboard() == height);
+  CHECK(waveform() == above);
+}
+
+TEST_CASE("a footer laid out with no height gets one") {
+  Screen screen;
+  auto &prefs = screen.prefs;
+  const float least = 60.0f;
+  const auto flatten = [&] {
+    ImGuiDockNode *footer =
+        screen.view(ui::WAVEFORM_TITLE).DockNode->ParentNode;
+    for (ImGuiDockNode *node :
+         {footer, footer->ChildNodes[0], footer->ChildNodes[1]}) {
+      node->SizeRef.y = 0.0f;
+    }
+    screen.frames(3);
+  };
+  const auto check_shown = [&] {
+    CHECK(screen.view(ui::SOFT_KEYBOARD_TITLE).Size.y >= least);
+    CHECK(screen.view(ui::WAVEFORM_TITLE).Size.y >= least);
+  };
+
+  for (const float width : {1300.0f, 390.0f}) {
+    screen.resize(width, 1300.0f);
+    flatten();
+    check_shown();
+  }
+  screen.resize(1300.0f, 1300.0f);
+  check_shown();
+
+  // The default arrangement, built in a window with no room for the footer.
+  screen.resize(1300.0f, 30.0f);
+  screen.reset_layout();
+  screen.frames(3);
+  screen.resize(1300.0f, 1300.0f);
+  check_shown();
+}
+
 TEST_CASE("Settings closes as a dialog and stays under what it asks") {
   Screen screen;
   auto &state = screen.app.state;
