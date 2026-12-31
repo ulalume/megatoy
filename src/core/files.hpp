@@ -34,7 +34,8 @@ bool replace(const std::filesystem::path &source,
  * Has `write` write the file at a temporary path beside `path`, then moves
  * that over `path`: a write that fails or is interrupted leaves what was at
  * `path` as it was. The temporary is hidden, so a scan of the folder passes
- * it by. True once `path` holds what was written.
+ * it by. True once `path` holds what was written. A link stays one, and the
+ * file it leads to is replaced; permissions stay.
  */
 bool write_through_temporary(
     const std::filesystem::path &path,

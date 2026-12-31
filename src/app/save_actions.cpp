@@ -51,8 +51,9 @@ void save_in_place(patches::PatchSession &session) {
 
 #if defined(__EMSCRIPTEN__)
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
-                       const std::string &stem) {
-  if (web::download_patch(patch, extension, stem)) {
+                       const std::string &stem,
+                       const std::filesystem::path &source) {
+  if (web::download_patch(patch, extension, stem, source)) {
     megatoy::status::success("Download started.");
   } else {
     megatoy::status::error("Failed to prepare " + extension + " download.");
@@ -61,8 +62,8 @@ void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
 
 void download_current_patch(patches::PatchSession &session,
                             const std::string &extension) {
-  download_patch_as(session.current_patch(), extension,
-                    suggested_stem(session));
+  download_patch_as(session.current_patch(), extension, suggested_stem(session),
+                    session.active_document().source().file);
 }
 
 void ask_save_to_storage(const patches::PatchSession &session,

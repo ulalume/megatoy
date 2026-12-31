@@ -75,8 +75,8 @@ PatchLoadResult load_patch_from_file(const std::filesystem::path &path) {
           .patches = std::move(patches)};
 }
 
-bool write_patch(const ym2612::Patch &patch,
-                 const std::filesystem::path &path) {
+bool write_patch(const ym2612::Patch &patch, const std::filesystem::path &path,
+                 const std::filesystem::path &source) {
   const auto *info = format_info(path);
   if (info != nullptr && info->format == Format::Ginpkg) {
     return ginpkg::save_patch(path, patch);
@@ -84,7 +84,12 @@ bool write_patch(const ym2612::Patch &patch,
   if (info == nullptr || !is_saved_in(*info)) {
     return false;
   }
-  const auto bytes = adapter::serialize(info->format, patch);
+  const auto original =
+      info->format == Format::Fui && readable_format(source) == Format::Fui
+          ? megatoy::files::read_bytes(source)
+          : std::nullopt;
+  const auto bytes = adapter::serialize(
+      info->format, patch, original.value_or(std::vector<std::uint8_t>{}));
   return bytes &&
          megatoy::files::write_through_temporary(
              path, [&](const std::filesystem::path &temporary) {

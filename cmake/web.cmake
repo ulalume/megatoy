@@ -46,7 +46,7 @@ set_target_properties(megatoy_audio PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${MEGATOY_WEB_DIST})
 target_include_directories(megatoy_audio PRIVATE src)
 target_link_libraries(megatoy_audio PRIVATE
-  ymfm_core nuked_opn2_core nlohmann_json::nlohmann_json)
+  ymfm_core nuked_opn2_core nlohmann_json::nlohmann_json ym2612_format)
 target_link_options(megatoy_audio PRIVATE
   -sSTANDALONE_WASM
   --no-entry

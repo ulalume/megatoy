@@ -105,14 +105,15 @@ bool download_workspace_path(const std::filesystem::path &path) {
 }
 
 bool download_patch(const ym2612::Patch &patch, std::string_view extension,
-                    std::string_view filename_stem) {
+                    std::string_view filename_stem,
+                    const std::filesystem::path &source) {
   auto named = patch;
   named.name = file_stem(
       filename_stem.empty() ? patch.name : std::string(filename_stem), "patch");
   const std::string suffix(extension);
   const auto temporary = std::filesystem::temp_directory_path() /
                          ("megatoy-patch-download" + suffix);
-  const bool downloaded = formats::write_patch(named, temporary) &&
+  const bool downloaded = formats::write_patch(named, temporary, source) &&
                           download_file(temporary, named.name + suffix);
   std::error_code ignored;
   std::filesystem::remove(temporary, ignored);

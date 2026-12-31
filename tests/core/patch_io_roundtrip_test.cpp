@@ -113,6 +113,28 @@ TEST_CASE("mml names the lfo of a patch it reaches") {
   CHECK(mml_of(patch, settings).find("lfo") == std::string::npos);
 }
 
+// The other formats have no macros, and MML does not name them.
+TEST_CASE("macros are saved in .fui alone") {
+  const TempDir dir;
+  auto patch = make_sample_patch();
+  patch.macros.channel.pitch.values = {-300, 5, 70000};
+  patch.macros.operators[3].tl = {.values = {1, 2},
+                                  .type = ym2612_format::MacroType::LFO,
+                                  .loop = 1,
+                                  .release = 0,
+                                  .speed = 2,
+                                  .delay = 3};
+  for (const auto &info : formats::save_formats()) {
+    DOCTEST_CAPTURE(info.extension);
+    const auto path = dir / ("macros" + info.extension);
+    CHECK(formats::write_patch(patch, path));
+    const auto loaded = formats::load_patch_from_file(path).patches.at(0);
+    CHECK(loaded.macros ==
+          (info.extension == ".fui" ? patch.macros : ym2612::Macros{}));
+  }
+  CHECK(mml_of(patch, {}).find("@M") == std::string::npos);
+}
+
 // Driving this from save_formats() means a format added upstream is covered
 // here the moment it appears.
 TEST_CASE("every writable format survives a save and a load") {
