@@ -28,6 +28,8 @@ bool column_dragged_shut = false;
 
 /// The most of the window's height the footer takes when it grows.
 constexpr float kFooterMaxShare = 0.6f;
+/// The keyboard's area's height where the layout has none for the footer.
+constexpr float kFooterHeight = 180.0f;
 /// The left column's share of the window's width, as the default lays out.
 constexpr float kLeftColumnShare = 0.26f;
 constexpr float kWaveformShareAbove = 0.40f;
@@ -53,9 +55,9 @@ ImGuiDockNode *split_of(const ImGuiDockNode *node, int side) {
              : nullptr;
 }
 
-/// The row across the window whose left part is the group the view `name` is
-/// docked in, whether or not it shows; null when there is none.
-ImGuiDockNode *row_of(const char *name) {
+/// The group the view `name` is docked in, whether or not it shows; null when
+/// there is none.
+ImGuiDockNode *group_of(const char *name) {
   const ImGuiID id = ImHashStr(name);
   ImGuiID dock_id = 0;
   if (const ImGuiWindow *window = ImGui::FindWindowByID(id)) {
@@ -63,8 +65,13 @@ ImGuiDockNode *row_of(const char *name) {
   } else if (const auto *saved = ImGui::FindWindowSettingsByID(id)) {
     dock_id = saved->DockId;
   }
-  ImGuiDockNode *row =
-      split_of(ImGui::DockContextFindNodeByID(GImGui, dock_id), 0);
+  return ImGui::DockContextFindNodeByID(GImGui, dock_id);
+}
+
+/// The row across the window whose left part is the group the view `name` is
+/// docked in; null when there is none.
+ImGuiDockNode *row_of(const char *name) {
+  ImGuiDockNode *row = split_of(group_of(name), 0);
   if (row == nullptr || row->SplitAxis != ImGuiAxis_X) {
     return nullptr;
   }
@@ -80,6 +87,56 @@ ImGuiDockNode *row_of(const char *name) {
 /// The rows the left column is in, the library's and the waveform's.
 std::array<ImGuiDockNode *, 2> column_rows() {
   return {row_of(ui::LIBRARY_ID), row_of(ui::WAVEFORM_TITLE)};
+}
+
+/// Whether `footer` lies below the rest, with a height of its own.
+bool is_below_the_rest(const ImGuiDockNode &footer) {
+  const ImGuiDockNode *frame = split_of(&footer, 1);
+  return frame != nullptr && frame->SplitAxis == ImGuiAxis_Y;
+}
+
+// The footer's heights are worked out from SizeRef, the one the layout keeps
+// while the window is too low for it; Size is what the window has room for.
+
+/// Reads the waveform's share from `footer`, where it is above the keyboard.
+void read_waveform_share(const ImGuiDockNode &footer) {
+  const float above = footer.ChildNodes[0]->SizeRef.y;
+  const float both = above + footer.ChildNodes[1]->SizeRef.y;
+  if (both > 0.0f) {
+    waveform_share_above = above / both;
+  }
+}
+
+/// The footer's height with the waveform on the keyboard's area, which is
+/// `keyboard` high and stays so while the footer is within its most.
+float height_with_waveform(float keyboard) {
+  const float both = std::round(keyboard / (1.0f - waveform_share_above)) +
+                     GImGui->Style.DockingSeparatorSize;
+  // A window lower than the keyboard's area alone does not lower them for good.
+  const float room = ImGui::GetMainViewport()->WorkSize.y;
+  return room > keyboard ? ImMax(keyboard, ImMin(both, room * kFooterMaxShare))
+                         : both;
+}
+
+/// The height of the keyboard's area in `footer` with the waveform on it.
+float height_without_waveform(const ImGuiDockNode &footer) {
+  const float both = footer.SizeRef.y - GImGui->Style.DockingSeparatorSize;
+  return ImMax(std::round(both * (1.0f - waveform_share_above)),
+               GImGui->Style.WindowMinSize.y);
+}
+
+void set_footer_height(ImGuiDockNode &footer, float height) {
+  const ImGuiDockNode &frame = *footer.ParentNode;
+  footer.SizeRef.y = height;
+  frame.ChildNodes[0]->SizeRef.y = ImMax(frame.Size.y - height, 1.0f);
+  ImGui::MarkIniSettingsDirty();
+}
+
+/// Shares `footer`'s height out between the waveform and the keyboard under it.
+void share_footer_height(ImGuiDockNode &footer) {
+  const float height = footer.SizeRef.y;
+  footer.ChildNodes[0]->SizeRef.y = height * waveform_share_above;
+  footer.ChildNodes[1]->SizeRef.y = height * (1.0f - waveform_share_above);
 }
 
 /// ImGui's ID of the divider between `split`'s two parts; 0 before the dock
@@ -295,95 +352,65 @@ void fit_footer_to_width() {
     return;
   }
 
-  ImGuiDockNode *above = waveform->DockNode;
-  ImGuiDockNode *other = footer->ChildNodes[1];
-  const float both = above->Size.y + other->Size.y;
-  if (axis == ImGuiAxis_X && both > 0.0f) {
-    waveform_share_above = above->Size.y / both;
+  if (axis == ImGuiAxis_X) {
+    read_waveform_share(*footer);
   }
   // The keyboard's area keeps its height: the footer grows by the
-  // waveform's when stacking it on top, and gives that back after. The frame
-  // still has its height from before the window changed.
-  const ImGuiDockNode *frame = split_of(footer, 1);
-  ImVec2 size = footer->Size;
-  if (frame != nullptr && frame->SplitAxis == ImGuiAxis_Y) {
-    size.y = axis == ImGuiAxis_Y ? size.y / (1.0f - waveform_share_above) +
-                                       GImGui->Style.DockingSeparatorSize
-                                 : other->Size.y;
-    size.y =
-        ImMin(size.y, ImGui::GetMainViewport()->WorkSize.y * kFooterMaxShare);
-    footer->SizeRef.y = size.y;
-    frame->ChildNodes[0]->SizeRef.y = ImMax(frame->Size.y - size.y, 1.0f);
+  // waveform's when stacking it on top, and gives that back after.
+  if (is_below_the_rest(*footer)) {
+    set_footer_height(*footer, axis == ImGuiAxis_Y
+                                   ? height_with_waveform(footer->SizeRef.y)
+                                   : height_without_waveform(*footer));
   }
 
   footer->SplitAxis = axis;
-  above->SizeRef = other->SizeRef = size;
   // Side by side, fit_columns_to_width gives them their widths.
+  for (ImGuiDockNode *part : footer->ChildNodes) {
+    part->SizeRef = ImVec2(footer->Size.x, footer->SizeRef.y);
+  }
   if (axis == ImGuiAxis_Y) {
-    above->SizeRef.y = size.y * waveform_share_above;
-    other->SizeRef.y = size.y - above->SizeRef.y;
+    share_footer_height(*footer);
   }
   ImGui::MarkIniSettingsDirty();
 }
 
 void fit_footer_to_waveform(bool now) {
-  // Whether the waveform was wanted last frame; its height when last laid
-  // out, and the footer and frame height it was measured in.
+  // Whether the waveform was wanted last frame.
   static std::optional<bool> shown;
-  static float waveform_height = 0.0f;
-  static ImGuiID measured_footer = 0;
-  static float measured_frame_height = 0.0f;
 
   // Closed, the window leaves its group but keeps its id, which keeps the
   // group in the tree.
-  const ImGuiWindow *waveform = ImGui::FindWindowByName(ui::WAVEFORM_TITLE);
-  const ImGuiDockNode *node =
-      waveform != nullptr && waveform->DockId != 0
-          ? ImGui::DockContextFindNodeByID(GImGui, waveform->DockId)
-          : nullptr;
-  ImGuiDockNode *footer = split_of(node, 0);
+  ImGuiDockNode *footer = split_of(group_of(ui::WAVEFORM_TITLE), 0);
   if (footer == nullptr) {
     return;
   }
-  const ImGuiDockNode *frame = split_of(footer, 1);
-  const bool stacked = footer->SplitAxis == ImGuiAxis_Y && frame != nullptr &&
-                       frame->SplitAxis == ImGuiAxis_Y;
-
   // `now` is the preference, so the footer changes in the frame the
   // waveform first goes or comes, before the dockspace moves anything.
   const bool changed = shown.has_value() && *shown != now;
   shown = now;
-  const float separator = GImGui->Style.DockingSeparatorSize;
-  if (!changed) {
-    if (now && node->IsVisible && stacked) {
-      waveform_height = node->Size.y + separator;
-      measured_footer = footer->ID;
-      measured_frame_height = frame->Size.y;
-    }
+  if (!is_below_the_rest(*footer)) {
     return;
   }
-  if (!stacked) {
+
+  const bool stacked = footer->SplitAxis == ImGuiAxis_Y;
+  // No divider leaves it lower than the least height of a window.
+  if (footer->SizeRef.y < GImGui->Style.WindowMinSize.y) {
+    waveform_share_above = kWaveformShareAbove;
+    const float keyboard = ui::scale::px(kFooterHeight);
+    set_footer_height(*footer, stacked && now ? height_with_waveform(keyboard)
+                                              : keyboard);
+    if (stacked) {
+      share_footer_height(*footer);
+    }
     return;
   }
   // Stacked on the keyboard, the waveform's height comes from the editor
   // and goes back to it: the keyboard keeps its own.
-  float height = footer->Size.y;
-  if (now) {
-    // A height measured in another layout, or at another window height,
-    // does not fit this one; the default share does.
-    const bool measured_here =
-        waveform_height > 0.0f && measured_footer == footer->ID &&
-        ImAbs(measured_frame_height - frame->Size.y) < 1.0f;
-    height = measured_here ? height + waveform_height
-                           : height / (1.0f - waveform_share_above);
-    height = ImMin(height, frame->Size.y * kFooterMaxShare);
-  } else {
-    height = ImMax(height - (node->Size.y + separator),
-                   GImGui->Style.WindowMinSize.y);
+  if (changed && stacked) {
+    read_waveform_share(*footer);
+    set_footer_height(*footer, now ? height_with_waveform(footer->SizeRef.y)
+                                   : height_without_waveform(*footer));
   }
-  footer->SizeRef.y = height;
-  frame->ChildNodes[0]->SizeRef.y = frame->Size.y - height;
-  ImGui::MarkIniSettingsDirty();
 }
 
 void fit_columns_to_width() {
