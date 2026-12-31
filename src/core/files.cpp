@@ -5,9 +5,38 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace megatoy::files {
+namespace {
+
+/// True once the disk has the content of the file.
+bool flush_to_disk(const std::filesystem::path &path) {
+#if defined(_WIN32)
+  const HANDLE file =
+      ::CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    return false;
+  }
+  const bool flushed = ::FlushFileBuffers(file);
+  ::CloseHandle(file);
+  return flushed;
+#else
+  const int file = ::open(path.c_str(), O_RDONLY);
+  if (file < 0) {
+    return false;
+  }
+  const bool flushed = ::fsync(file) == 0;
+  ::close(file);
+  return flushed;
+#endif
+}
+
+} // namespace
 
 std::filesystem::path normalize_path(const std::filesystem::path &path) {
   std::error_code ec;
@@ -65,11 +94,21 @@ bool replace(const std::filesystem::path &source,
 bool write_through_temporary(
     const std::filesystem::path &path,
     const std::function<bool(const std::filesystem::path &temporary)> &write) {
-  const auto temporary =
-      path.parent_path() / ("." + path.filename().string() + ".tmp");
   std::error_code error;
-  if (write(temporary) && replace(temporary, path, error)) {
-    return true;
+  const auto linked = std::filesystem::is_symlink(path, error)
+                          ? std::filesystem::canonical(path, error)
+                          : std::filesystem::path{};
+  const auto &target = linked.empty() ? path : linked;
+  const auto temporary =
+      target.parent_path() / ("." + target.filename().string() + ".tmp");
+  if (write(temporary) && flush_to_disk(temporary)) {
+    const auto old = std::filesystem::status(target, error);
+    if (std::filesystem::is_regular_file(old)) {
+      std::filesystem::permissions(temporary, old.permissions(), error);
+    }
+    if (replace(temporary, target, error)) {
+      return true;
+    }
   }
   std::filesystem::remove(temporary, error);
   return false;
