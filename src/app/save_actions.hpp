@@ -13,10 +13,11 @@ namespace app {
 void save_in_place(patches::PatchSession &session);
 
 #if defined(__EMSCRIPTEN__)
-/// Hand `patch` to the browser as a download named `stem`, and say how it
-/// went.
+/// Hand `patch`, opened from the file `source` if any, to the browser as a
+/// download named `stem`, and say how it went.
 void download_patch_as(const ym2612::Patch &patch, const std::string &extension,
-                       const std::string &stem);
+                       const std::string &stem,
+                       const std::filesystem::path &source);
 /// Serialize the editor's patch in one format and hand it to the browser.
 void download_current_patch(patches::PatchSession &session,
                             const std::string &extension);

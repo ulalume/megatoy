@@ -46,6 +46,7 @@ ym2612::Patch from_library(const ym2612_format::Patch &patch) {
     target.amplitude_modulation_enable = source.am;
   }
 
+  out.macros = {patch.macros, patch.operator_macros};
   return out;
 }
 
@@ -113,9 +114,16 @@ std::vector<ym2612::Patch> read_file(ym2612_format::Format format,
                : std::vector<ym2612::Patch>{};
 }
 
-std::optional<std::vector<uint8_t>> serialize(ym2612_format::Format format,
-                                              const ym2612::Patch &patch) {
-  auto result = ym2612_format::serialize(format, to_library(patch));
+std::optional<std::vector<std::uint8_t>>
+serialize(ym2612_format::Format format, const ym2612::Patch &patch,
+          const std::vector<std::uint8_t> &original) {
+  auto source = to_library(patch);
+  if (format == ym2612_format::Format::Fui) {
+    source.macros = patch.macros.channel;
+    source.operator_macros = patch.macros.operators;
+  }
+  auto result = ym2612_format::serialize_over(format, source, original.data(),
+                                              original.size());
   if (!ym2612_format::is_ok(result)) {
     return std::nullopt;
   }

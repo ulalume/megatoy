@@ -630,7 +630,8 @@ void download_patch_entry(AppContext &ctx, const patches::PatchEntry &entry,
     megatoy::status::error("Could not read \"" + entry.name + "\".");
     return;
   }
-  download_patch_as(patch, extension, patches::entry_stem(entry));
+  download_patch_as(patch, extension, patches::entry_stem(entry),
+                    entry.full_path);
 }
 #endif
 
@@ -652,6 +653,7 @@ void request_patch_duplicate(AppContext &ctx,
   // No file dialog to name the copy, so the dialog at the top level does.
   auto &duplicate = ctx.state.patch_duplicate_state;
   duplicate.patch = std::move(patch);
+  duplicate.source = entry.full_path;
   duplicate.metadata = entry.metadata;
   duplicate.dialog = {
       stem, extension,
@@ -675,7 +677,7 @@ void request_patch_duplicate(AppContext &ctx,
   const auto selected =
       patches::with_save_extension(std::move(answer.path), formats, extension);
   patch.name = selected.stem().string();
-  if (!formats::write_patch(patch, selected)) {
+  if (!formats::write_patch(patch, selected, entry.full_path)) {
     megatoy::status::error("Failed to write " + session.path_label(selected));
     return;
   }
@@ -695,7 +697,7 @@ void save_patch_duplicate(AppContext &ctx,
   const auto &duplicate = ctx.state.patch_duplicate_state;
   const auto result = repository.save_patch_in(
       answer.folder, duplicate.patch, answer.stem, answer.overwrites,
-      answer.extension, duplicate.metadata);
+      answer.extension, duplicate.metadata, duplicate.source);
   if (result.is_success()) {
     open_duplicate(ctx, result.path, duplicate.patch);
   } else {

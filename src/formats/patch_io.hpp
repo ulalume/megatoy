@@ -27,8 +27,11 @@ struct PatchLoadResult {
 PatchLoadResult load_patch_from_file(const std::filesystem::path &path);
 
 /// Writes `patch` over the file at `path`, which a failed write leaves as it
-/// was. A .ginpkg gains a version instead.
-bool write_patch(const ym2612::Patch &patch, const std::filesystem::path &path);
+/// was. A .ginpkg gains a version instead. `source` is the file that `patch`
+/// was opened from, if any: from one .fui to another goes what megatoy does not
+/// know.
+bool write_patch(const ym2612::Patch &patch, const std::filesystem::path &path,
+                 const std::filesystem::path &source = {});
 
 struct SaveFormatInfo {
   std::string extension;

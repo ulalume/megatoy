@@ -42,7 +42,7 @@ SaveResult PatchSession::save_current_patch() {
   const auto file = document.source().file;
   auto patch = written_patch();
   patch.name = file.stem().string();
-  if (!formats::write_patch(patch, file)) {
+  if (!formats::write_patch(patch, file, file)) {
     return SaveResult::error("Failed to write " + path_label(file));
   }
   document.patch().name = patch.name;
@@ -64,11 +64,10 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
 
   // The copy takes the metadata of the patch it was opened from.
   std::shared_ptr<const PatchMetadata> source_metadata;
-  std::filesystem::path source_file;
   if (const auto *source = document_entry(active_document())) {
     source_metadata = source->metadata;
-    source_file = source->full_path;
   }
+  const auto source_file = active_document().source().file;
 
   std::filesystem::path written;
   if (!request.folder.empty() || !save_path_prompt_) {
@@ -109,7 +108,7 @@ SaveResult PatchSession::save_as(const SaveAsRequest &request) {
         with_save_extension(std::move(answer.path), formats, request.extension);
     auto patch = written_patch();
     patch.name = written.stem().string();
-    if (!formats::write_patch(patch, written)) {
+    if (!formats::write_patch(patch, written, source_file)) {
       return SaveResult::error("Failed to write " + path_label(written));
     }
     preferences_.set_last_save_directory(written.parent_path());

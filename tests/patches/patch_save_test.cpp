@@ -1,3 +1,4 @@
+#include "core/files.hpp"
 #include "formats/patch_io.hpp"
 #include "patches/patch_metadata.hpp"
 #include "support/files.hpp"
@@ -190,6 +191,82 @@ TEST_CASE("a damaged ginpkg lists the versions it holds") {
   CHECK(patch.name == "unread");
   CHECK(repository.load_patch(versions[0], patch));
   CHECK(patch.name == "third");
+}
+
+/// A Furnace instrument with a volume, an operator 2 AR, and an unknown macro.
+/// Its operator 4 is off, which a patch does not know.
+std::vector<std::uint8_t> furnace_instrument() {
+  std::vector<std::uint8_t> bytes = {'F', 'I', 'N', 'S', 201,  0,    1, 0,
+                                     'F', 'M', 36,  0,   0x74, 0x20, 0, 0};
+  for (int op = 0; op < 4; ++op) {
+    bytes.insert(bytes.end(), {0x31, 10, 31, 5, 0x40, 0x1F, 0, 0});
+  }
+  // The size of the headers; code, length, loop, release, mode, type, delay,
+  // speed, values; and the end
+  bytes.insert(bytes.end(), {'M', 'A', 23, 0, 8, 0});
+  bytes.insert(bytes.end(), {0, 3, 1, 255, 0, 1, 0, 1, 127, 90, 60});
+  bytes.insert(bytes.end(), {17, 1, 255, 255, 0, 1, 0, 1, 9, 255});
+  bytes.insert(bytes.end(), {'O', '2', 12, 0, 8, 0});
+  bytes.insert(bytes.end(), {1, 1, 255, 255, 0, 1, 0, 1, 20, 255});
+  return bytes;
+}
+
+TEST_CASE("a furnace instrument keeps its macros when it is saved") {
+  LaunchedEnvironment env;
+  const auto path = env.folder / "lead.fui";
+  const auto original = furnace_instrument();
+  write_bytes(path, original);
+  env.session.repository().refresh();
+  CHECK(env.session.open_path(path, /*pinned=*/true));
+  auto &patch = env.session.current_patch();
+  CHECK(patch.macros.channel.volume.values == std::vector{127, 90, 60});
+  CHECK(patch.macros.operators[1].ar.values == std::vector{20});
+  const auto macros = patch.macros;
+
+  // Only the changed byte and the name, which is the file's.
+  patch.instrument.operators[0].total_level = 11;
+  auto expected = original;
+  expected[17] = 11;
+  expected.insert(expected.end(), {'N', 'A', 5, 0, 'l', 'e', 'a', 'd', 0});
+  CHECK(env.session.save_current_patch().is_success());
+  CHECK(megatoy::files::read_bytes(path) == expected);
+
+  // Under another name too, and over a file that holds other things.
+  const auto copy = env.folder / "copy.fui";
+  auto other = original;
+  other[12] = 0x14;
+  write_bytes(copy, other);
+  CHECK(env.session
+            .save_as({.folder = env.folder,
+                      .extension = ".fui",
+                      .stem = "copy",
+                      .overwrite = true})
+            .is_success());
+  std::copy_n("copy", 4, expected.end() - 5);
+  CHECK(megatoy::files::read_bytes(copy) == expected);
+  CHECK(env.session.current_patch().macros == macros);
+
+  // Also from a file outside the library.
+  const TempDir outside;
+  const auto dropped = outside / "dropped.fui";
+  write_bytes(dropped, original);
+  env.session.open_or_activate_patch(
+      formats::load_patch_from_file(dropped).patches.at(0), dropped,
+      /*pinned=*/true);
+  CHECK(env.session
+            .save_as({.folder = env.folder,
+                      .extension = ".fui",
+                      .stem = "kept",
+                      .overwrite = false})
+            .is_success());
+  expected[17] = original[17];
+  std::copy_n("kept", 4, expected.end() - 5);
+  CHECK(megatoy::files::read_bytes(env.folder / "kept.fui") == expected);
+
+  // Another program's change of a macro alone is a change.
+  auto changed = env.session.current_patch();
+  changed.macros.channel.volume.values = {1};
+  CHECK(!ym2612::same_sound(changed, env.session.current_patch()));
 }
 
 TEST_CASE("a failed save names the file from its folder on") {

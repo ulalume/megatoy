@@ -222,7 +222,7 @@ SaveResult PatchRepository::save_patch_in(
   if (!overwrite && std::filesystem::exists(target, ec)) {
     return SaveResult::duplicated();
   }
-  if (!formats::write_patch(written, target)) {
+  if (!formats::write_patch(written, target, source)) {
     return SaveResult::error("Failed to save patch");
   }
   if (target != source) {

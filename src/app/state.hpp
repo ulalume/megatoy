@@ -126,6 +126,7 @@ struct AppState {
   struct PatchDuplicateState {
     std::optional<PatchSaveRequest> dialog;
     ym2612::Patch patch;
+    std::filesystem::path source;
     std::shared_ptr<const patches::PatchMetadata> metadata;
   } patch_duplicate_state;
 
